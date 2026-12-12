@@ -14,6 +14,7 @@ const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")
 const ActionEntry = preload("res://scripts/server/action_entry.gd")
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 const BotTurnPlanner = preload("res://scripts/server/bot_turn_planner.gd")
+const BotActionPlanner = preload("res://scripts/server/bot_action_planner.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
@@ -289,75 +290,50 @@ func schedule_bot_turn(room: Room, base_now: int = -1) -> void:
 	runtime["botAt"] = now + BOT_ACTION_DELAY_MS
 
 
-func _apply_bot_bid(room: Room, player: Dictionary) -> void:
-	var has_positive := false
-	for bid in room.bids:
-		if bid != null and int(bid) > 0:
-			has_positive = true
-			break
-	var score := 0 if has_positive else 1
-	room.bids[int(player["seat"])] = score
-	room.push_history("%s 选择了 %s" % [str(player["name"]), "不叫" if score == 0 else "%d 分" % score])
-	room.bidTurnSeat = (int(player["seat"]) + 1) % room.seats.size()
-	var all_bid := true
-	for bid in room.bids:
-		if bid == null:
-			all_bid = false
-			break
-	if all_bid:
-		room.resolve_bidding()
-
-
 ## 兼容代理：兜底选牌已由纯读取的 BotTurnPlanner 负责。
 func choose_bot_card(room: Room, seat: int) -> Variant:
 	return BotTurnPlanner.choose_bot_card(room, seat)
 
 
+## 应用机器人动作：状态写入仍留在 GameServer，动作选择由 BotActionPlanner 完成。
 func _run_bot_step(room: Room) -> void:
 	var player: Variant = current_bot_turn_player(room)
 	if player == null:
 		return
+	var plan: Variant = BotActionPlanner.plan(room, player)
+	if plan == null:
+		return
 	var seat := int(player["seat"])
-	match room.phase:
-		"landlordAssignment":
+	match str(plan.get("action", "")):
+		"keepLandlordAssignment":
 			room.push_history("%s 自己保留全部地主名额" % str(player["name"]))
 			room.begin_landlord_card_selection()
-		"landlordCardSelection":
+		"claimGroup":
 			var group: Variant = null
-			if room.landlordGroupPlan is Dictionary:
-				for group_id in room.landlordGroupPlan.keys():
-					if int(room.landlordGroupPlan[group_id]) != seat:
-						continue
-					for item in room.landlordGroups:
-						if item["id"] == group_id and item["claimedBy"] == null:
-							group = item
-							break
-					if group != null:
-						break
-			if group == null:
-				group = Agent.choose_bot_group(room, seat)
-			if group == null:
-				for item in room.landlordGroups:
-					if item["claimedBy"] == null:
-						group = item
-						break
-			if group != null:
+			for item in room.landlordGroups:
+				if item["id"] == str(plan.get("groupId", "")):
+					group = item
+					break
+			if group != null and group["claimedBy"] == null:
 				room.claim_landlord_group(seat, group)
-		"firstPlayerSelection":
-			var first_seat = seat if room.firstPlayerCandidates.has(seat) else room.firstPlayerCandidates[0]
-			room.start_playing(int(first_seat))
-		"bidding":
-			_apply_bot_bid(room, player)
-		"playing":
-			var action: Variant = Agent.choose_bot_action(room, seat)
-			if action != null and action.get("action") == "play" and action.get("move") != null:
-				room.commit_play(player, action["move"]["cards"], action["move"]["combo"])
-			elif room.currentCombo != null and not room.currentCombo.is_empty():
-				room.commit_pass(player)
-			else:
-				var card = choose_bot_card(room, seat)
-				if card != null:
-					room.commit_play(player, [card], Combo.analyze_combo([card]))
+		"firstPlayer":
+			room.start_playing(int(plan["firstSeat"]))
+		"bid":
+			var score := int(plan.get("score", 0))
+			room.bids[seat] = score
+			room.push_history("%s 选择了 %s" % [str(player["name"]), "不叫" if score == 0 else "%d 分" % score])
+			room.bidTurnSeat = (seat + 1) % room.seats.size()
+			var all_bid := true
+			for bid in room.bids:
+				if bid == null:
+					all_bid = false
+					break
+			if all_bid:
+				room.resolve_bidding()
+		"play":
+			room.commit_play(player, plan["cards"], plan["combo"])
+		"pass":
+			room.commit_pass(player)
 
 
 # ---------------------------------------------------------------------------

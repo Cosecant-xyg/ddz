@@ -62,19 +62,31 @@ static func _setup_group_pick(room: Room, picks: Dictionary) -> void:
 			room.landlordGroups.append({ "id": "group-%d" % serial, "cards": [], "claimedBy": null })
 
 
+static func _bot_seat(room: Room) -> Variant:
+	var player = BotTurnPlanner.current_bot_turn_player(room)
+	return int(player["seat"]) if player != null else null
+
+
 static func _selection_priority(t) -> void:
+	# 场景 1：机器人依次完成自己的选组额度，不重复行动。
 	var room := _room()
 	_set_bot(room, 0, true)
 	_set_bot(room, 1, true)
 	_setup_group_pick(room, {0: 1, 1: 1})
-	t.eq(int(BotTurnPlanner.current_bot_turn_player(room)["seat"]), 0, "全 AI 地主依次选组")
-	room.landlordGroups[0]["claimedBy"] = 1
-	t.eq(int(BotTurnPlanner.current_bot_turn_player(room)["seat"]), 0, "已选完的 AI 不重复行动")
+	t.eq(_bot_seat(room), 0, "全 AI 地主依次选组")
+	room.landlordGroups[0]["claimedBy"] = 0
+	t.eq(_bot_seat(room), 1, "已选完的 AI 不重复行动")
+	room.landlordGroups[1]["claimedBy"] = 1
+	t.eq(BotTurnPlanner.current_bot_turn_player(room), null, "全部 AI 完成选组后返回空")
 
+	# 场景 2：真人待选时机器人不抢答，真人完成后机器人继续。
+	room = _room()
 	_set_bot(room, 0, false)
+	_set_bot(room, 1, true)
+	_setup_group_pick(room, {0: 1, 1: 1})
 	t.eq(BotTurnPlanner.current_bot_turn_player(room), null, "真人地主待选组时机器人不抢答")
 	room.landlordGroups[1]["claimedBy"] = 0
-	t.eq(int(BotTurnPlanner.current_bot_turn_player(room)["seat"]), 1, "真人选完后机器人继续")
+	t.eq(_bot_seat(room), 1, "真人选完后机器人继续")
 	_set_bot(room, 1, false)
 	t.eq(BotTurnPlanner.current_bot_turn_player(room), null, "没有机器人待选组时返回空")
 
@@ -87,7 +99,7 @@ static func _first_player_priority(t) -> void:
 	_set_bot(room, 1, false)
 	t.eq(BotTurnPlanner.current_bot_turn_player(room), null, "地主有真人时机器人不抢首家")
 	_set_bot(room, 1, true)
-	t.eq(int(BotTurnPlanner.current_bot_turn_player(room)["seat"]), 0, "全 AI 地主时返回首家机器人")
+	t.eq(_bot_seat(room), 0, "全 AI 地主时返回首家机器人")
 
 
 static func _turn_seats(t) -> void:
@@ -95,13 +107,13 @@ static func _turn_seats(t) -> void:
 	room.phase = "bidding"
 	room.bidTurnSeat = 1
 	_set_bot(room, 1, true)
-	t.eq(int(BotTurnPlanner.current_bot_turn_player(room)["seat"]), 1, "叫分阶段识别当前机器人")
+	t.eq(_bot_seat(room), 1, "叫分阶段识别当前机器人")
 	room.bidTurnSeat = 2
 	t.eq(BotTurnPlanner.current_bot_turn_player(room), null, "非机器人叫分座位返回空")
 	room.phase = "playing"
 	room.turnSeat = 2
 	_set_bot(room, 2, true)
-	t.eq(int(BotTurnPlanner.current_bot_turn_player(room)["seat"]), 2, "出牌阶段识别当前机器人")
+	t.eq(_bot_seat(room), 2, "出牌阶段识别当前机器人")
 	room.turnSeat = 0
 	t.eq(BotTurnPlanner.current_bot_turn_player(room), null, "真人出牌座位返回空")
 
