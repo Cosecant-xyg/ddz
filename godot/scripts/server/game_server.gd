@@ -13,6 +13,7 @@ const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 const BotTurnPlanner = preload("res://scripts/server/bot_turn_planner.gd")
 const BotActionPlanner = preload("res://scripts/server/bot_action_planner.gd")
 const BotActionExecutor = preload("res://scripts/server/bot_action_executor.gd")
+const TurnTimerPlanner = preload("res://scripts/server/turn_timer_planner.gd")
 const AutoPlayPlanner = preload("res://scripts/server/auto_play_planner.gd")
 const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
 
@@ -282,12 +283,11 @@ func current_bot_turn_player(room: Room) -> Variant:
 
 func schedule_bot_turn(room: Room, base_now: int = -1) -> void:
 	var runtime := _runtime(room)
-	if int(runtime["botAt"]) > 0 or not BOT_PHASES.has(room.phase):
-		return
-	if current_bot_turn_player(room) == null:
+	var has_bot := current_bot_turn_player(room) != null
+	if not TurnTimerPlanner.should_schedule_bot(room, runtime, has_bot):
 		return
 	var now := (Room.now_ms() if scheduling_measurement_now_ms < 0 else scheduling_measurement_now_ms) if base_now < 0 else base_now
-	runtime["botAt"] = now + BOT_ACTION_DELAY_MS
+	runtime["botAt"] = TurnTimerPlanner.bot_deadline(now, BOT_ACTION_DELAY_MS)
 
 
 ## 兼容代理：兜底选牌已由纯读取的 BotTurnPlanner 负责。
@@ -466,23 +466,15 @@ func _run_auto_restart(room: Room) -> void:
 func _sync_turn_timer(room: Room, now: int = -1) -> void:
 	var runtime := _runtime(room)
 	var current := Room.now_ms() if now < 0 else now
-	if room.phase != "playing" or room.turnSeat == null:
-		runtime["turnAt"] = 0
-		runtime["turnSeat"] = -1
-		room.turnDeadline = 0
-		return
-	var seat := int(room.turnSeat)
-	# 机器人由原有 1.5 秒节奏推进，不占用真人 30 秒超时窗口。
+	var seat := int(room.turnSeat) if room.turnSeat != null else -1
 	var player: Variant = _seat_player(room, seat)
-	if player == null or bool(player.get("isBot", false)):
-		runtime["turnAt"] = 0
-		runtime["turnSeat"] = -1
-		room.turnDeadline = 0
-		return
-	if int(runtime["turnSeat"]) != seat or int(runtime["turnAt"]) <= 0:
-		runtime["turnSeat"] = seat
-		runtime["turnAt"] = current + TURN_TIMEOUT_MS
-	room.turnDeadline = int(runtime["turnAt"])
+	var player_is_bot := player == null or bool(player.get("isBot", false))
+	var snapshot := TurnTimerPlanner.sync_turn_timer(
+		room, runtime, player_is_bot, current, TURN_TIMEOUT_MS,
+	)
+	runtime["turnAt"] = snapshot["turnAt"]
+	runtime["turnSeat"] = snapshot["turnSeat"]
+	room.turnDeadline = snapshot["turnDeadline"]
 
 
 func _handle_turn_timeout(room: Room, now: int) -> void:
@@ -491,13 +483,7 @@ func _handle_turn_timeout(room: Room, now: int) -> void:
 		_sync_turn_timer(room, now)
 		return
 	var seat := int(room.turnSeat)
-	if not AutomationPlanner.should_handle_timeout(
-		room.phase,
-		room.turnSeat,
-		int(runtime["turnSeat"]),
-		int(runtime["turnAt"]),
-		now,
-	):
+	if not TurnTimerPlanner.should_handle_turn_timeout(room, runtime, now):
 		return
 	var player: Variant = _seat_player(room, seat)
 	if player == null:
@@ -541,22 +527,24 @@ func tick(now: int = -1) -> void:
 		var room: Room = rooms[code]
 		var runtime := _runtime(room)
 		_sync_turn_timer(room, current)
-		if int(runtime["turnAt"]) > 0 and int(runtime["turnAt"]) <= current:
+		var due := TurnTimerPlanner.due_tasks(runtime, current)
+		if bool(due["turnTimeout"]):
 			_handle_turn_timeout(room, current)
 		var guard := 0
-		while int(runtime["botAt"]) > 0 and int(runtime["botAt"]) <= current and guard < 500:
+		while bool(due["bot"]) and int(runtime["botAt"]) > 0 and int(runtime["botAt"]) <= current \
+				and guard < int(due["maxBotSteps"]):
 			runtime["botAt"] = 0
 			guard += 1
 			_run_bot_step(room)
 			broadcast(room)
 			schedule_bot_turn(room, current)
-		if int(runtime["autoPlayAt"]) > 0 and int(runtime["autoPlayAt"]) <= current:
+		if bool(due["autoPlay"]):
 			runtime["autoPlayAt"] = 0
 			_run_auto_play(room)
 			# 托管动作可能把回合交给机器人；马上补排一次，避免同一 tick
 			# 结束前这段时间完全没有计时任务，导致下一手无人推进。
 			schedule_bot_turn(room, current)
-		if int(runtime["autoRestartAt"]) > 0 and int(runtime["autoRestartAt"]) <= current:
+		if bool(due["autoRestart"]):
 			runtime["autoRestartAt"] = 0
 			_run_auto_restart(room)
 
