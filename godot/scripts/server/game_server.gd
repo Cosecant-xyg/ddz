@@ -466,8 +466,7 @@ func _run_auto_restart(room: Room) -> void:
 func _sync_turn_timer(room: Room, now: int = -1) -> void:
 	var runtime := _runtime(room)
 	var current := Room.now_ms() if now < 0 else now
-	var seat := int(room.turnSeat) if room.turnSeat != null else -1
-	var player: Variant = _seat_player(room, seat)
+	var player: Variant = _seat_player(room, int(room.turnSeat)) if room.turnSeat != null else null
 	var player_is_bot := player == null or bool(player.get("isBot", false))
 	var snapshot := TurnTimerPlanner.sync_turn_timer(
 		room, runtime, player_is_bot, current, TURN_TIMEOUT_MS,
