@@ -23,6 +23,7 @@ var state: Dictionary = {}
 var _last_seq := 0
 var _selected_ids: Array = []
 var _pending_play_ids: Array = []
+var _play_button: Button = null
 var _preview_deadline := 0
 var _preview_server_deadline := 0
 var _preview_base_text := ""
@@ -548,6 +549,7 @@ func _update_preview_countdown() -> void:
 
 
 func _refresh_actions() -> void:
+	_play_button = null
 	for child in _actions.get_children():
 		child.queue_free()
 	var phase := str(state.get("phase", ""))
@@ -603,6 +605,7 @@ func _refresh_actions() -> void:
 
 	if phase == "playing" and my_turn:
 		var play_btn := UiTheme.make_button("出牌", true)
+		_play_button = play_btn
 		play_btn.disabled = _selected_ids.is_empty()
 		play_btn.pressed.connect(_send_play)
 		_actions.add_child(play_btn)
@@ -735,6 +738,12 @@ func _on_selection_changed(ids: Array) -> void:
 	_selected_ids = ids
 	if state.has("yourHand"):
 		_refresh_hand_hint()
+	_refresh_play_button()
+
+
+func _refresh_play_button() -> void:
+	if is_instance_valid(_play_button):
+		_play_button.disabled = _selected_ids.is_empty()
 
 
 func _process(_delta: float) -> void:

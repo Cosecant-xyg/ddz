@@ -92,6 +92,27 @@ func _test_bidding_flow() -> void:
 	_check(str(table.get("_hand_hint").text).contains("手牌"), "出牌阶段手牌提示正常")
 	_check(not str(table.get("_history_log").text).is_empty(), "历史记录已渲染")
 
+	# 回归：选牌后“出牌”按钮必须立即从禁用变为可用，并能发送当前选牌。
+	var play_actions: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: play_actions.append(body))
+	var hand_view = table.get("_hand_view")
+	var first_card = hand_view.get("_views")[0]
+	var first_card_id: String = first_card.card_id()
+	first_card.set_selected(true)
+	first_card.clicked.emit(first_card_id)
+	_check(_array_size(table.get("_selected_ids")) == 1, "点击手牌后记录 1 张选牌")
+	var play_button = table.get("_play_button")
+	_check(play_button != null, "轮到自己时显示出牌按钮")
+	if play_button != null:
+		_check(not play_button.disabled, "选牌后出牌按钮立即启用")
+		play_button.pressed.emit()
+		_check(play_actions.size() == 1, "点击出牌按钮会发送动作")
+		if play_actions.size() == 1:
+			var play_body: Dictionary = play_actions[0]
+			_check(str(play_body.get("action", "")) == "play", "出牌动作名正确")
+			var sent_ids: Array = play_body.get("cardIds", [])
+			_check(sent_ids == [first_card_id], "出牌动作携带当前选中的牌")
+
 	# 回归：叫分按钮必须把 action/score 送到服务器，并推进叫分状态。
 	var bid_actions: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: bid_actions.append(body))
