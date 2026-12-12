@@ -10,9 +10,9 @@ const Room = preload("res://scripts/room/room.gd")
 const Actions = preload("res://scripts/room/actions.gd")
 const State = preload("res://scripts/room/state.gd")
 const Agent = preload("res://scripts/ai/agent.gd")
-const Movegen = preload("res://scripts/ai/movegen.gd")
 const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")
 const ActionEntry = preload("res://scripts/server/action_entry.gd")
+const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
@@ -562,9 +562,9 @@ func schedule_auto_play(room: Room) -> void:
 				"seat": int(seat),
 				"action": "claimGroup",
 				"groupId": group["id"],
-				"groupIndex": _group_index(group["id"]),
+				"groupIndex": HintPlanner.group_index(str(group["id"])),
 				"cards": Cards.clone_cards(group["cards"]),
-				"label": "第 %d 组地主牌" % _group_index(group["id"]),
+				"label": "第 %d 组地主牌" % HintPlanner.group_index(str(group["id"])),
 			}
 		"firstPlayerSelection":
 			var first_seat = int(seat) if room.firstPlayerCandidates.has(int(seat)) \
@@ -606,14 +606,6 @@ func schedule_auto_play(room: Room) -> void:
 	preview["deadline"] = now + AUTO_PLAY_DELAY_MS
 	room.autoPlayPreview = preview
 	runtime["autoPlayAt"] = preview["deadline"]
-
-
-func _group_index(group_id: String) -> int:
-	var parts := group_id.split("-")
-	if parts.size() < 2:
-		return 0
-	return int(parts[1])
-
 
 func _run_auto_play(room: Room) -> void:
 	var preview = room.autoPlayPreview
@@ -747,7 +739,7 @@ func _handle_turn_timeout(room: Room, now: int) -> void:
 	var hand: Array = room.hands[seat]
 	var legal_moves: Array = []
 	if room.currentCombo == null or room.currentCombo.is_empty():
-		legal_moves = _sorted_hint_moves(room, hand)
+		legal_moves = HintPlanner.sorted_hint_moves(room, hand)
 	var timeout_plan := AutomationPlanner.timeout_action(
 		room.currentCombo,
 		not legal_moves.is_empty(),
@@ -796,153 +788,6 @@ func tick(now: int = -1) -> void:
 			_run_auto_restart(room)
 
 
-## 计算正常斗地主式“提示”，不落子。
-## 有合法压制牌时一定返回可出牌组；只有确实压不过时才返回 pass。
+## 兼容旧调用：提示逻辑已移至 HintPlanner，GameServer 仅保留代理。
 func hint_for(room: Room, seat: int, hint_index: int = 0) -> Variant:
-	if room.phase == "landlordCardSelection":
-		if room.pending_group_picks(seat) <= 0:
-			return null
-		var group = Agent.choose_bot_group(room, seat)
-		if group == null:
-			return null
-		return {
-			"action": "claimGroup",
-			"groupId": group["id"],
-			"groupIndex": _group_index(str(group["id"])),
-			"cards": Cards.cards_to_dicts(group["cards"]),
-			"label": "第 %d 组地主牌" % _group_index(str(group["id"])),
-		}
-	if room.phase == "firstPlayerSelection":
-		if not room.is_landlord_seat(seat):
-			return null
-		var candidates: Array = room.firstPlayerCandidates
-		var first_seat = seat if candidates.has(seat) else (candidates[0] if not candidates.is_empty() else null)
-		if first_seat == null:
-			return null
-		return {
-			"action": "firstPlayer",
-			"firstSeat": int(first_seat),
-			"cards": [],
-			"label": "由 %s 先出" % room.seat_player_name(int(first_seat)),
-		}
-	if room.phase != "playing" or room.turnSeat == null or int(room.turnSeat) != seat:
-		return null
-	var hand: Array = room.hands[seat] if seat >= 0 and seat < room.hands.size() else []
-	var hinted_moves := _sorted_hint_moves(room, hand)
-	if hinted_moves.is_empty():
-		if room.currentCombo != null and not room.currentCombo.is_empty():
-			return {
-				"action": "pass", "cards": [], "combo": null, "label": "要不起",
-				"hintIndex": 0, "hintCount": 0,
-			}
-		return null
-	var hint_count := hinted_moves.size()
-	var safe_index := wrapi(hint_index, 0, hint_count)
-	var move: Dictionary = hinted_moves[safe_index]
-	return {
-		"action": "play",
-		"cards": Cards.cards_to_dicts(move["cards"]),
-		"combo": Combo.public_combo(move["combo"]),
-		"label": str(move["combo"].get("label", "")),
-		"hintIndex": safe_index,
-		"hintCount": hint_count,
-	}
-
-
-func _hint_moves(room: Room, hand: Array) -> Array:
-	var legal: Array = []
-	for move in Movegen.generate_moves(hand):
-		if room.can_beat_current(move["combo"]):
-			legal.append(move)
-	return legal
-
-
-## 生成提示候选：先去重同一组实体牌，再优先保留完整对子/三张/炸弹结构。
-## 领出时拆三张或拆炸弹会被显著惩罚，避免把 333 提示成单张 3。
-func _sorted_hint_moves(room: Room, hand: Array) -> Array:
-	var hand_counts: Dictionary = {}
-	for card in hand:
-		hand_counts[card.rank] = int(hand_counts.get(card.rank, 0)) + 1
-	var unique: Array = []
-	var seen: Dictionary = {}
-	for move in _hint_moves(room, hand):
-		var signature := _cards_signature(move["cards"])
-		if seen.has(signature):
-			continue
-		seen[signature] = true
-		unique.append(move)
-	var leading: bool = room.currentCombo == null or room.currentCombo.is_empty()
-	Util.stable_sort(unique, func(first: Dictionary, second: Dictionary) -> int:
-		var first_bomb: bool = first["combo"].get("type") == "bomb"
-		var second_bomb: bool = second["combo"].get("type") == "bomb"
-		if first_bomb != second_bomb:
-			return 1 if first_bomb else -1
-		var first_break := _hint_break_penalty(first["cards"], hand_counts)
-		var second_break := _hint_break_penalty(second["cards"], hand_counts)
-		if first_break != second_break:
-			return first_break - second_break
-		if leading:
-			# 领出先给结构完整的牌型，避免“333+7”越过纯三张 333。
-			var first_attached: bool = str(first["combo"].get("attachType", "none")) != "none"
-			var second_attached: bool = str(second["combo"].get("attachType", "none")) != "none"
-			if first_attached != second_attached:
-				return 1 if first_attached else -1
-			# 同分时优先自然的大组合，例如完整顺子、连对和飞机，而不是拆开后的小牌。
-			var first_structure := _hint_structure_score(first["combo"])
-			var second_structure := _hint_structure_score(second["combo"])
-			if first_structure != second_structure:
-				return second_structure - first_structure
-		var first_rank := int(Util.default(first["combo"].get("b"), first["combo"].get("mainRank", 0)))
-		var second_rank := int(Util.default(second["combo"].get("b"), second["combo"].get("mainRank", 0)))
-		if first_rank != second_rank:
-			return first_rank - second_rank
-		var first_count: int = first["cards"].size()
-		var second_count: int = second["cards"].size()
-		if first_count != second_count:
-			# 领出时优先完整牌组；跟牌时仍优先更节省牌的合法组合。
-			return (second_count - first_count) if leading else (first_count - second_count)
-		return str(first["combo"].get("key", "")).naturalnocasecmp_to(str(second["combo"].get("key", "")))
-	)
-	return unique
-
-
-func _hint_structure_score(combo: Dictionary) -> int:
-	match str(combo.get("type", "")):
-		"plane", "straight", "pairStraight":
-			return 40
-		"bomb":
-			return 30
-		"attachment":
-			return 20 if str(combo.get("attachType", "none")) == "none" else 10
-		"pair":
-			return 8
-		_:
-			return 0
-
-
-func _hint_break_penalty(cards: Array, hand_counts: Dictionary) -> int:
-	var used: Dictionary = {}
-	for card in cards:
-		used[card.rank] = int(used.get(card.rank, 0)) + 1
-	var penalty := 0
-	for rank in used.keys():
-		var total := int(hand_counts.get(rank, 0))
-		var count := int(used[rank])
-		if count >= total:
-			continue
-		var remaining := total - count
-		if total >= 4:
-			penalty += 120 + remaining * 12
-		elif total == 3:
-			penalty += 80 + remaining * 10
-		elif total == 2:
-			penalty += 24 + remaining * 6
-	return penalty
-
-
-func _cards_signature(cards: Array) -> String:
-	var ids: Array = []
-	for card in cards:
-		ids.append(str(card.id))
-	ids.sort()
-	return ",".join(ids)
+	return HintPlanner.hint_for(room, seat, hint_index)

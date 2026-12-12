@@ -18,6 +18,7 @@ const MODULES: Array = [
 	preload("res://tests/test_turn_flow_planner.gd"),
 	preload("res://tests/test_automation_planner.gd"),
 	preload("res://tests/test_action_entry.gd"),
+	preload("res://tests/test_hint_planner.gd"),
 	preload("res://tests/test_round_settlement.gd"),
 	preload("res://tests/test_round_archive.gd"),
 	preload("res://tests/test_actions.gd"),
