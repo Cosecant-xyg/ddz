@@ -1,7 +1,22 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/table.gd" id="1_table"]
 [ext_resource type="Script" path="res://scripts/ui/hand_view.gd" id="2_hand"]
+
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_timer_bg"]
+bg_color = Color(0.043, 0.082, 0.067, 0.72)
+corner_radius_top_left = 99
+corner_radius_top_right = 99
+corner_radius_bottom_right = 99
+corner_radius_bottom_left = 99
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_timer_fill"]
+bg_color = Color(0.91, 0.725, 0.365, 1)
+corner_radius_top_left = 99
+corner_radius_top_right = 99
+corner_radius_bottom_right = 99
+corner_radius_bottom_left = 99
 
 [node name="TableScreen" type="Control"]
 layout_mode = 3
@@ -48,7 +63,7 @@ layout_mode = 2
 theme_override_constants/separation = 12
 
 [node name="TopBar" type="PanelContainer" parent="PageMargin/Root"]
-custom_minimum_size = Vector2(0, 62)
+custom_minimum_size = Vector2(0, 70)
 layout_mode = 2
 theme_type_variation = &"CardPanel"
 
@@ -80,9 +95,55 @@ theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
 theme_override_font_sizes/font_size = 13
 text = "模式 ——"
 
-[node name="TopSpacer" type="Control" parent="PageMargin/Root/TopBar/TopBarContent"]
+[node name="OverviewPanel" type="PanelContainer" parent="PageMargin/Root/TopBar/TopBarContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(340, 0)
 layout_mode = 2
 size_flags_horizontal = 3
+theme_type_variation = &"StatusPanel"
+
+[node name="Overview" type="HBoxContainer" parent="PageMargin/Root/TopBar/TopBarContent/OverviewPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="OverviewHeading" type="Label" parent="PageMargin/Root/TopBar/TopBarContent/OverviewPanel/Overview"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_font_sizes/font_size = 10
+text = "对局概览"
+vertical_alignment = 1
+
+[node name="OverviewLines" type="VBoxContainer" parent="PageMargin/Root/TopBar/TopBarContent/OverviewPanel/Overview"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 1
+
+[node name="StatusLine1" type="Label" parent="PageMargin/Root/TopBar/TopBarContent/OverviewPanel/Overview/OverviewLines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
+theme_override_font_sizes/font_size = 11
+text = "地主：未确定 · 名额 1"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="StatusLine2" type="Label" parent="PageMargin/Root/TopBar/TopBarContent/OverviewPanel/Overview/OverviewLines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_font_sizes/font_size = 11
+text = "当前：— · 地主 0/0 · 农民 0/0"
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="StatusLine3" type="Label" parent="PageMargin/Root/TopBar/TopBarContent/OverviewPanel/Overview/OverviewLines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_font_sizes/font_size = 11
+text = "总分 0 · 倍率 x1 · 炸弹 0 · 胜者 —"
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="PhasePill" type="PanelContainer" parent="PageMargin/Root/TopBar/TopBarContent"]
 layout_mode = 2
@@ -102,6 +163,7 @@ theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
 theme_override_font_sizes/font_size = 12
 text = "延迟 --"
 
+
 [node name="LeaveButton" type="Button" parent="PageMargin/Root/TopBar/TopBarContent"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(94, 36)
@@ -114,94 +176,105 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 12
 
-[node name="LeftRail" type="VBoxContainer" parent="PageMargin/Root/Main"]
-custom_minimum_size = Vector2(230, 0)
+[node name="LeftRailWrapper" type="HBoxContainer" parent="PageMargin/Root/Main"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 0)
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 4
 
-[node name="OverviewPanel" type="PanelContainer" parent="PageMargin/Root/Main/LeftRail"]
+[node name="LeftRail" type="VBoxContainer" parent="PageMargin/Root/Main/LeftRailWrapper"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"CardPanel"
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
 
-[node name="Overview" type="VBoxContainer" parent="PageMargin/Root/Main/LeftRail/OverviewPanel"]
+[node name="LeftHeader" type="HBoxContainer" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail"]
 layout_mode = 2
-theme_override_constants/separation = 7
+theme_override_constants/separation = 6
 
-[node name="Title" type="Label" parent="PageMargin/Root/Main/LeftRail/OverviewPanel/Overview"]
+[node name="LeftRailTitle" type="Label" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftHeader"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
 theme_override_font_sizes/font_size = 15
-text = "对局概览"
+text = "牌局工具"
 
-[node name="StatusLine1" type="Label" parent="PageMargin/Root/Main/LeftRail/OverviewPanel/Overview"]
-unique_name_in_owner = true
+[node name="LeftHeaderSpacer" type="Control" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftHeader"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
-theme_override_font_sizes/font_size = 12
-text = "地主：未确定"
-autowrap_mode = 2
+size_flags_horizontal = 3
 
-[node name="StatusLine2" type="Label" parent="PageMargin/Root/Main/LeftRail/OverviewPanel/Overview"]
+[node name="LeftRailCollapseButton" type="Button" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftHeader"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 34)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
-theme_override_font_sizes/font_size = 12
-text = "当前操作：—"
-autowrap_mode = 2
+tooltip_text = "展开左侧工具栏"
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 15
+text = ">"
 
-[node name="StatusLine3" type="Label" parent="PageMargin/Root/Main/LeftRail/OverviewPanel/Overview"]
+[node name="LeftBody" type="VBoxContainer" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
-theme_override_font_sizes/font_size = 12
-text = "本局总分 0"
-autowrap_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
 
-[node name="CounterPanel" type="PanelContainer" parent="PageMargin/Root/Main/LeftRail"]
+[node name="CounterPanel" type="PanelContainer" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftBody"]
 layout_mode = 2
 theme_type_variation = &"CardPanel"
 
-[node name="Counter" type="VBoxContainer" parent="PageMargin/Root/Main/LeftRail/CounterPanel"]
+[node name="Counter" type="VBoxContainer" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftBody/CounterPanel"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Header" type="HBoxContainer" parent="PageMargin/Root/Main/LeftRail/CounterPanel/Counter"]
+[node name="Header" type="HBoxContainer" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftBody/CounterPanel/Counter"]
 layout_mode = 2
 
-[node name="Title" type="Label" parent="PageMargin/Root/Main/LeftRail/CounterPanel/Counter/Header"]
+[node name="Title" type="Label" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftBody/CounterPanel/Counter/Header"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
 theme_override_font_sizes/font_size = 15
 text = "记牌器"
 
-[node name="HeaderSpacer" type="Control" parent="PageMargin/Root/Main/LeftRail/CounterPanel/Counter/Header"]
+[node name="HeaderSpacer" type="Control" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftBody/CounterPanel/Counter/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="Sub" type="Label" parent="PageMargin/Root/Main/LeftRail/CounterPanel/Counter/Header"]
+[node name="CounterSub" type="Label" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftBody/CounterPanel/Counter/Header"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
 theme_override_font_sizes/font_size = 10
-text = "剩余未出"
+text = ""
 
-[node name="CounterGrid" type="GridContainer" parent="PageMargin/Root/Main/LeftRail/CounterPanel/Counter"]
+[node name="CounterToggleButton" type="Button" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftBody/CounterPanel/Counter/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 26)
+layout_mode = 2
+tooltip_text = "收起记牌器"
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 14
+text = "▾"
+
+[node name="CounterGrid" type="GridContainer" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftBody/CounterPanel/Counter"]
 unique_name_in_owner = true
 layout_mode = 2
 columns = 5
 theme_override_constants/h_separation = 8
 theme_override_constants/v_separation = 6
 
-[node name="RailSpacer" type="Control" parent="PageMargin/Root/Main/LeftRail"]
+[node name="RailSpacer" type="Control" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftBody"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="TestPanel" type="PanelContainer" parent="PageMargin/Root/Main/LeftRail"]
+[node name="TestPanel" type="PanelContainer" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftBody"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_type_variation = &"CardPanel"
 
-[node name="TestBox" type="VBoxContainer" parent="PageMargin/Root/Main/LeftRail/TestPanel"]
+[node name="TestBox" type="VBoxContainer" parent="PageMargin/Root/Main/LeftRailWrapper/LeftRail/LeftBody/TestPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
@@ -211,147 +284,241 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="OpponentsPanel" type="PanelContainer" parent="PageMargin/Root/Main/Center"]
-custom_minimum_size = Vector2(0, 150)
-layout_mode = 2
-theme_type_variation = &"CardPanel"
-
-[node name="OpponentsScroll" type="ScrollContainer" parent="PageMargin/Root/Main/Center/OpponentsPanel"]
-layout_mode = 2
-horizontal_scroll_mode = 0
-
-[node name="Opponents" type="GridContainer" parent="PageMargin/Root/Main/Center/OpponentsPanel/OpponentsScroll"]
+[node name="TableArea" type="Control" parent="PageMargin/Root/Main/Center"]
 unique_name_in_owner = true
 layout_mode = 2
-size_flags_horizontal = 3
-columns = 4
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 8
-
-[node name="FeltPanel" type="PanelContainer" parent="PageMargin/Root/Main/Center"]
-layout_mode = 2
 size_flags_vertical = 3
+clip_contents = true
+
+[node name="TableRing" type="Control" parent="PageMargin/Root/Main/Center/TableArea"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SeatLayer" type="Control" parent="PageMargin/Root/Main/Center/TableArea"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="FeltPanel" type="PanelContainer" parent="PageMargin/Root/Main/Center/TableArea"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -260.0
+offset_top = -150.0
+offset_right = 260.0
+offset_bottom = 150.0
+grow_horizontal = 2
+grow_vertical = 2
 theme_type_variation = &"FeltPanel"
 
-[node name="Felt" type="VBoxContainer" parent="PageMargin/Root/Main/Center/FeltPanel"]
+[node name="Felt" type="VBoxContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel"]
 layout_mode = 2
 theme_override_constants/separation = 7
 
-[node name="TrickHeader" type="HBoxContainer" parent="PageMargin/Root/Main/Center/FeltPanel/Felt"]
+[node name="TrickHeader" type="HBoxContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt"]
 layout_mode = 2
+theme_override_constants/separation = 8
 
-[node name="PlayedName" type="Label" parent="PageMargin/Root/Main/Center/FeltPanel/Felt/TrickHeader"]
+[node name="PlayedName" type="Label" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/TrickHeader"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
 theme_override_font_sizes/font_size = 13
 text = "本轮未开牌"
 
-[node name="TrickSpacer" type="Control" parent="PageMargin/Root/Main/Center/FeltPanel/Felt/TrickHeader"]
+[node name="TrickSpacer" type="Control" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/TrickHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="TurnPrompt" type="Label" parent="PageMargin/Root/Main/Center/FeltPanel/Felt/TrickHeader"]
+[node name="BottomToggleButton" type="Button" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/TrickHeader"]
 unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
-theme_override_font_sizes/font_size = 16
-text = ""
-horizontal_alignment = 2
-
-[node name="BottomBox" type="HBoxContainer" parent="PageMargin/Root/Main/Center/FeltPanel/Felt"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 7
-
-[node name="Label" type="Label" parent="PageMargin/Root/Main/Center/FeltPanel/Felt/BottomBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+size_flags_horizontal = 0
+tooltip_text = "查看地主牌"
+theme_type_variation = &"GhostButton"
 theme_override_font_sizes/font_size = 11
-text = "地主牌"
+text = "地主牌 ▸"
 
-[node name="BottomRow" type="HBoxContainer" parent="PageMargin/Root/Main/Center/FeltPanel/Felt/BottomBox"]
+[node name="TurnTimerPanel" type="PanelContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/TrickHeader"]
 unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(204, 42)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"PillPanel"
+
+[node name="TurnTimerBox" type="VBoxContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/TrickHeader/TurnTimerPanel"]
 layout_mode = 2
 theme_override_constants/separation = 2
 
-[node name="GroupBox" type="VBoxContainer" parent="PageMargin/Root/Main/Center/FeltPanel/Felt"]
+[node name="TurnTimerText" type="HBoxContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/TrickHeader/TurnTimerPanel/TurnTimerBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TurnPrompt" type="Label" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/TrickHeader/TurnTimerPanel/TurnTimerBox/TurnTimerText"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_font_sizes/font_size = 13
+text = ""
+
+[node name="TurnSeconds" type="Label" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/TrickHeader/TurnTimerPanel/TurnTimerBox/TurnTimerText"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_font_sizes/font_size = 19
+text = "剩余 30 秒"
+horizontal_alignment = 2
+
+[node name="TurnTimerBar" type="ProgressBar" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/TrickHeader/TurnTimerPanel/TurnTimerBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(180, 4)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_timer_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_timer_fill")
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="BottomBox" type="ScrollContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+horizontal_scroll_mode = 1
+vertical_scroll_mode = 0
+
+[node name="BottomRow" type="HBoxContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/BottomBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+theme_override_constants/separation = 2
+
+[node name="GroupBox" type="VBoxContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="PlayedCenter" type="VBoxContainer" parent="PageMargin/Root/Main/Center/FeltPanel/Felt"]
+[node name="PlayedCenter" type="VBoxContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 8
 alignment = 1
 
-[node name="PlayedScroll" type="ScrollContainer" parent="PageMargin/Root/Main/Center/FeltPanel/Felt/PlayedCenter"]
+[node name="PlayedScroll" type="ScrollContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/PlayedCenter"]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 1
 vertical_scroll_mode = 0
 
-[node name="PlayedRow" type="HBoxContainer" parent="PageMargin/Root/Main/Center/FeltPanel/Felt/PlayedCenter/PlayedScroll"]
+[node name="PlayedRow" type="HBoxContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/PlayedCenter/PlayedScroll"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 alignment = 1
-theme_override_constants/separation = 4
+theme_override_constants/separation = -15
 
-[node name="PlayedCombo" type="Label" parent="PageMargin/Root/Main/Center/FeltPanel/Felt/PlayedCenter"]
+[node name="PlayedCombo" type="Label" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt/PlayedCenter"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
 theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
 
-[node name="ComboBox" type="VBoxContainer" parent="PageMargin/Root/Main/Center/FeltPanel/Felt"]
+[node name="ComboBox" type="VBoxContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="SettlementBox" type="VBoxContainer" parent="PageMargin/Root/Main/Center/FeltPanel/Felt"]
+[node name="SettlementBox" type="VBoxContainer" parent="PageMargin/Root/Main/Center/TableArea/FeltPanel/Felt"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="RightRail" type="VBoxContainer" parent="PageMargin/Root/Main"]
-custom_minimum_size = Vector2(314, 0)
+[node name="RightRailWrapper" type="HBoxContainer" parent="PageMargin/Root/Main"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(34, 0)
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="RightRail" type="VBoxContainer" parent="PageMargin/Root/Main/RightRailWrapper"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="InfoTabs" type="TabContainer" parent="PageMargin/Root/Main/RightRail"]
+[node name="InfoHeader" type="HBoxContainer" parent="PageMargin/Root/Main/RightRailWrapper/RightRail"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="RailTitle" type="Label" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoHeader"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_font_sizes/font_size = 15
+text = "牌局记录"
+
+[node name="InfoHeaderSpacer" type="Control" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="RailCollapseButton" type="Button" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 34)
+layout_mode = 2
+tooltip_text = "展开历史记录和聊天"
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 15
+text = "<"
+
+[node name="InfoTabs" type="TabContainer" parent="PageMargin/Root/Main/RightRailWrapper/RightRail"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="历史记录" type="MarginContainer" parent="PageMargin/Root/Main/RightRail/InfoTabs"]
+[node name="历史记录" type="MarginContainer" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs"]
 layout_mode = 2
 theme_override_constants/margin_left = 12
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 12
 
-[node name="HistoryBox" type="VBoxContainer" parent="PageMargin/Root/Main/RightRail/InfoTabs/历史记录"]
+[node name="HistoryBox" type="VBoxContainer" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs/历史记录"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Title" type="Label" parent="PageMargin/Root/Main/RightRail/InfoTabs/历史记录/HistoryBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
-theme_override_font_sizes/font_size = 15
-text = "牌局记录"
-
-[node name="HistoryHint" type="Label" parent="PageMargin/Root/Main/RightRail/InfoTabs/历史记录/HistoryBox"]
+[node name="HistoryHint" type="Label" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs/历史记录/HistoryBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
 theme_override_font_sizes/font_size = 11
 text = "按时间顺序记录出牌与阶段变化。"
 autowrap_mode = 2
 
-[node name="HistoryLog" type="RichTextLabel" parent="PageMargin/Root/Main/RightRail/InfoTabs/历史记录/HistoryBox"]
+[node name="HistoryLog" type="RichTextLabel" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs/历史记录/HistoryBox"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
@@ -359,37 +526,37 @@ bbcode_enabled = true
 scroll_following = true
 text = "等待开局……"
 
-[node name="聊天" type="MarginContainer" parent="PageMargin/Root/Main/RightRail/InfoTabs"]
+[node name="聊天" type="MarginContainer" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs"]
 layout_mode = 2
 theme_override_constants/margin_left = 12
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 12
 
-[node name="ChatBox" type="VBoxContainer" parent="PageMargin/Root/Main/RightRail/InfoTabs/聊天"]
+[node name="ChatBox" type="VBoxContainer" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs/聊天"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="Title" type="Label" parent="PageMargin/Root/Main/RightRail/InfoTabs/聊天/ChatBox"]
+[node name="Title" type="Label" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs/聊天/ChatBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
 theme_override_font_sizes/font_size = 15
 text = "桌子上的话"
 
-[node name="ChatLog" type="VBoxContainer" parent="PageMargin/Root/Main/RightRail/InfoTabs/聊天/ChatBox"]
+[node name="ChatLog" type="VBoxContainer" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs/聊天/ChatBox"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 5
 
-[node name="ChatInput" type="LineEdit" parent="PageMargin/Root/Main/RightRail/InfoTabs/聊天/ChatBox"]
+[node name="ChatInput" type="LineEdit" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs/聊天/ChatBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 placeholder_text = "说句话……"
 max_length = 80
 
-[node name="ChatSendButton" type="Button" parent="PageMargin/Root/Main/RightRail/InfoTabs/聊天/ChatBox"]
+[node name="ChatSendButton" type="Button" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs/聊天/ChatBox"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2

@@ -10,13 +10,15 @@ const Room = preload("res://scripts/room/room.gd")
 const Actions = preload("res://scripts/room/actions.gd")
 const State = preload("res://scripts/room/state.gd")
 const Agent = preload("res://scripts/ai/agent.gd")
+const Movegen = preload("res://scripts/ai/movegen.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
 
-const BOT_ACTION_DELAY_MS := 0
+const BOT_ACTION_DELAY_MS := 1500
 const AUTO_PLAY_DELAY_MS := 3000
 const AUTO_RESTART_DELAY_MS := 5000
+const TURN_TIMEOUT_MS := 30000
 const ROOM_CODE_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 const BOT_PHASES: Array = [
 	"bidding",
@@ -28,6 +30,7 @@ const BOT_PHASES: Array = [
 
 var rooms: Dictionary = {}
 var _timers: Dictionary = {}
+var scheduling_measurement_now_ms := -1
 
 
 static func generate_room_code() -> String:
@@ -70,13 +73,13 @@ func get_or_create_room(code: String, mode_id = "classic3") -> Room:
 		return rooms[code]
 	var room := Room.new(code, str(mode_id) if mode_id != null else "classic3")
 	rooms[code] = room
-	_timers[code] = { "botAt": 0, "autoPlayAt": 0, "autoRestartAt": 0 }
+	_timers[code] = { "botAt": 0, "autoPlayAt": 0, "autoRestartAt": 0, "turnAt": 0, "turnSeat": -1 }
 	return room
 
 
 func _runtime(room: Room) -> Dictionary:
 	if not _timers.has(room.code):
-		_timers[room.code] = { "botAt": 0, "autoPlayAt": 0, "autoRestartAt": 0 }
+		_timers[room.code] = { "botAt": 0, "autoPlayAt": 0, "autoRestartAt": 0, "turnAt": 0, "turnSeat": -1 }
 	return _timers[room.code]
 
 
@@ -147,6 +150,8 @@ func join(body: Dictionary) -> Dictionary:
 
 	# 每次加入都视为新的客户端会话，历史必须全量重发。
 	room.historyCursors.erase(player_id)
+	# 重连必须携带当前回合的原始截止时间，不能因为 join/broadcast 给玩家续时。
+	_sync_turn_timer(room)
 	var state := State.build_state(room, player_id)
 	broadcast(room)
 	return {
@@ -227,22 +232,32 @@ func handle_action(body: Dictionary) -> Dictionary:
 	if action == "toggleKeepAutoPlay":
 		return _toggle_keep_auto_play(room, player, body)
 	if action == "recommend":
-		return { "ok": true, "recommendation": recommendation_for(room, int(player["seat"])) }
+		# 保留旧动作名以兼容现有客户端；实际语义是正常斗地主“提示”。
+		# hintIndex 让客户端连续点击时轮换服务端排好序的全部合法候选。
+		return {
+			"ok": true,
+			"recommendation": hint_for(room, int(player["seat"]), int(body.get("hintIndex", 0))),
+		}
 
 	var result: Dictionary = Actions.handle(room, player_id, body)
 	if bool(result.get("ok", false)):
+		_sync_turn_timer(room)
+		# Actions 在动作完成后立即生成了快照；这里补上本次动作产生的新回合截止时间。
+		result["state"] = State.build_state(room, player_id)
 		broadcast(room)
 		schedule_bot_turn(room)
 	return result
 
 
-func broadcast(room: Room) -> void:
+func broadcast(room: Room, now: int = -1) -> void:
 	var runtime := _runtime(room)
+	_sync_turn_timer(room, now)
 	# 在发送状态前生成人类玩家的托管预览，让同一帧就能看到“AI 已选牌 + 3 秒倒计时”。
 	if int(runtime["autoPlayAt"]) <= 0 and room.autoPlayPreview == null:
 		schedule_auto_play(room)
 	if room.phase == "ended" and int(runtime["autoRestartAt"]) <= 0:
 		schedule_auto_restart(room)
+	schedule_bot_turn(room, now)
 	room_changed.emit(room)
 
 
@@ -299,13 +314,14 @@ func current_bot_turn_player(room: Room) -> Variant:
 	return null
 
 
-func schedule_bot_turn(room: Room) -> void:
+func schedule_bot_turn(room: Room, base_now: int = -1) -> void:
 	var runtime := _runtime(room)
 	if int(runtime["botAt"]) > 0 or not BOT_PHASES.has(room.phase):
 		return
 	if current_bot_turn_player(room) == null:
 		return
-	runtime["botAt"] = Room.now_ms() + BOT_ACTION_DELAY_MS
+	var now := (Room.now_ms() if scheduling_measurement_now_ms < 0 else scheduling_measurement_now_ms) if base_now < 0 else base_now
+	runtime["botAt"] = now + BOT_ACTION_DELAY_MS
 
 
 func _apply_bot_bid(room: Room, player: Dictionary) -> void:
@@ -485,7 +501,10 @@ func schedule_auto_restart(room: Room) -> void:
 func auto_play_seat_for_phase(room: Room) -> Variant:
 	match room.phase:
 		"playing":
-			return room.turnSeat
+			var turn = room.turnSeat
+			if turn != null and room.autoPlaySeats.has(int(turn)):
+				return int(turn)
+			return null
 		"landlordAssignment":
 			var seat = room.pendingAssignmentSeat
 			if seat != null and int(seat) >= 0 and room.autoPlaySeats.has(int(seat)):
@@ -593,7 +612,8 @@ func schedule_auto_play(room: Room) -> void:
 					"combo": Combo.analyze_combo([card]),
 				}
 
-	preview["deadline"] = Room.now_ms() + AUTO_PLAY_DELAY_MS
+	var now := Room.now_ms() if scheduling_measurement_now_ms < 0 else scheduling_measurement_now_ms
+	preview["deadline"] = now + AUTO_PLAY_DELAY_MS
 	room.autoPlayPreview = preview
 	runtime["autoPlayAt"] = preview["deadline"]
 
@@ -679,6 +699,64 @@ func _run_auto_restart(room: Room) -> void:
 # 定时驱动：由传输层每帧调用（测试里手动调用）
 # ---------------------------------------------------------------------------
 
+## 维护服务端权威的出牌回合截止时间。只有实际行动座位发生变化时才重新计时，
+## 广播、聊天、托管预览和重连不会给当前玩家续时。
+func _sync_turn_timer(room: Room, now: int = -1) -> void:
+	var runtime := _runtime(room)
+	var current := Room.now_ms() if now < 0 else now
+	if room.phase != "playing" or room.turnSeat == null:
+		runtime["turnAt"] = 0
+		runtime["turnSeat"] = -1
+		room.turnDeadline = 0
+		return
+	var seat := int(room.turnSeat)
+	# 机器人由原有 1.5 秒节奏推进，不占用真人 30 秒超时窗口。
+	var player: Variant = _seat_player(room, seat)
+	if player == null or bool(player.get("isBot", false)):
+		runtime["turnAt"] = 0
+		runtime["turnSeat"] = -1
+		room.turnDeadline = 0
+		return
+	if int(runtime["turnSeat"]) != seat or int(runtime["turnAt"]) <= 0:
+		runtime["turnSeat"] = seat
+		runtime["turnAt"] = current + TURN_TIMEOUT_MS
+	room.turnDeadline = int(runtime["turnAt"])
+
+
+func _handle_turn_timeout(room: Room, now: int) -> void:
+	var runtime := _runtime(room)
+	if room.phase != "playing" or room.turnSeat == null:
+		_sync_turn_timer(room, now)
+		return
+	var seat := int(room.turnSeat)
+	if int(runtime["turnSeat"]) != seat or int(runtime["turnAt"]) <= 0 or int(runtime["turnAt"]) > now:
+		return
+	var player: Variant = _seat_player(room, seat)
+	if player == null:
+		runtime["turnAt"] = 0
+		runtime["turnSeat"] = -1
+		room.turnDeadline = 0
+		return
+	# 先清掉旧截止时间；动作完成后再由 _sync_turn_timer 为下一位开始完整 30 秒。
+	runtime["turnAt"] = 0
+	runtime["turnSeat"] = -1
+	room.turnDeadline = 0
+	if room.currentCombo != null and not room.currentCombo.is_empty():
+		room.commit_pass(player, "出牌超时，自动不要")
+	else:
+		var hand: Array = room.hands[seat]
+		var legal_moves := _sorted_hint_moves(room, hand)
+		if legal_moves.is_empty():
+			# 理论上非空手牌一定能领出；保留兜底避免异常牌局永久停表。
+			_sync_turn_timer(room, now)
+			broadcast(room, now)
+			return
+		var move: Dictionary = legal_moves[0]
+		room.commit_play(player, move["cards"], move["combo"])
+		room.push_history("%s 出牌超时，系统自动出牌" % str(player["name"]))
+	broadcast(room, now)
+
+
 func tick(now: int = -1) -> void:
 	var current := Room.now_ms() if now < 0 else now
 	var codes: Array = rooms.keys()
@@ -687,23 +765,30 @@ func tick(now: int = -1) -> void:
 			continue
 		var room: Room = rooms[code]
 		var runtime := _runtime(room)
+		_sync_turn_timer(room, current)
+		if int(runtime["turnAt"]) > 0 and int(runtime["turnAt"]) <= current:
+			_handle_turn_timeout(room, current)
 		var guard := 0
 		while int(runtime["botAt"]) > 0 and int(runtime["botAt"]) <= current and guard < 500:
 			runtime["botAt"] = 0
 			guard += 1
 			_run_bot_step(room)
 			broadcast(room)
-			schedule_bot_turn(room)
+			schedule_bot_turn(room, current)
 		if int(runtime["autoPlayAt"]) > 0 and int(runtime["autoPlayAt"]) <= current:
 			runtime["autoPlayAt"] = 0
 			_run_auto_play(room)
+			# 托管动作可能把回合交给机器人；马上补排一次，避免同一 tick
+			# 结束前这段时间完全没有计时任务，导致下一手无人推进。
+			schedule_bot_turn(room, current)
 		if int(runtime["autoRestartAt"]) > 0 and int(runtime["autoRestartAt"]) <= current:
 			runtime["autoRestartAt"] = 0
 			_run_auto_restart(room)
 
 
-## 只计算“建议”，不落子；供真人玩家参考。
-func recommendation_for(room: Room, seat: int) -> Variant:
+## 计算正常斗地主式“提示”，不落子。
+## 有合法压制牌时一定返回可出牌组；只有确实压不过时才返回 pass。
+func hint_for(room: Room, seat: int, hint_index: int = 0) -> Variant:
 	if room.phase == "landlordCardSelection":
 		if room.pending_group_picks(seat) <= 0:
 			return null
@@ -732,24 +817,122 @@ func recommendation_for(room: Room, seat: int) -> Variant:
 		}
 	if room.phase != "playing" or room.turnSeat == null or int(room.turnSeat) != seat:
 		return null
-	var action: Variant = Agent.choose_bot_action(room, seat)
-	if action != null and action.get("action") == "play" and action.get("move") != null:
-		var move: Dictionary = action["move"]
-		return {
-			"action": "play",
-			"cards": Cards.cards_to_dicts(move["cards"]),
-			"combo": Combo.public_combo(move["combo"]),
-			"label": str(move["combo"].get("label", "")),
-		}
-	if room.currentCombo != null and not room.currentCombo.is_empty():
-		return { "action": "pass", "cards": [], "combo": null, "label": "不要" }
-	var card = choose_bot_card(room, seat)
-	if card == null:
+	var hand: Array = room.hands[seat] if seat >= 0 and seat < room.hands.size() else []
+	var hinted_moves := _sorted_hint_moves(room, hand)
+	if hinted_moves.is_empty():
+		if room.currentCombo != null and not room.currentCombo.is_empty():
+			return {
+				"action": "pass", "cards": [], "combo": null, "label": "要不起",
+				"hintIndex": 0, "hintCount": 0,
+			}
 		return null
-	var combo = Combo.analyze_combo([card])
+	var hint_count := hinted_moves.size()
+	var safe_index := wrapi(hint_index, 0, hint_count)
+	var move: Dictionary = hinted_moves[safe_index]
 	return {
 		"action": "play",
-		"cards": [card.to_dict()],
-		"combo": Combo.public_combo(combo),
-		"label": str(combo.get("label", "单张")) if combo != null else "单张",
+		"cards": Cards.cards_to_dicts(move["cards"]),
+		"combo": Combo.public_combo(move["combo"]),
+		"label": str(move["combo"].get("label", "")),
+		"hintIndex": safe_index,
+		"hintCount": hint_count,
 	}
+
+
+func _hint_moves(room: Room, hand: Array) -> Array:
+	var legal: Array = []
+	for move in Movegen.generate_moves(hand):
+		if room.can_beat_current(move["combo"]):
+			legal.append(move)
+	return legal
+
+
+## 生成提示候选：先去重同一组实体牌，再优先保留完整对子/三张/炸弹结构。
+## 领出时拆三张或拆炸弹会被显著惩罚，避免把 333 提示成单张 3。
+func _sorted_hint_moves(room: Room, hand: Array) -> Array:
+	var hand_counts: Dictionary = {}
+	for card in hand:
+		hand_counts[card.rank] = int(hand_counts.get(card.rank, 0)) + 1
+	var unique: Array = []
+	var seen: Dictionary = {}
+	for move in _hint_moves(room, hand):
+		var signature := _cards_signature(move["cards"])
+		if seen.has(signature):
+			continue
+		seen[signature] = true
+		unique.append(move)
+	var leading: bool = room.currentCombo == null or room.currentCombo.is_empty()
+	Util.stable_sort(unique, func(first: Dictionary, second: Dictionary) -> int:
+		var first_bomb: bool = first["combo"].get("type") == "bomb"
+		var second_bomb: bool = second["combo"].get("type") == "bomb"
+		if first_bomb != second_bomb:
+			return 1 if first_bomb else -1
+		var first_break := _hint_break_penalty(first["cards"], hand_counts)
+		var second_break := _hint_break_penalty(second["cards"], hand_counts)
+		if first_break != second_break:
+			return first_break - second_break
+		if leading:
+			# 领出先给结构完整的牌型，避免“333+7”越过纯三张 333。
+			var first_attached: bool = str(first["combo"].get("attachType", "none")) != "none"
+			var second_attached: bool = str(second["combo"].get("attachType", "none")) != "none"
+			if first_attached != second_attached:
+				return 1 if first_attached else -1
+			# 同分时优先自然的大组合，例如完整顺子、连对和飞机，而不是拆开后的小牌。
+			var first_structure := _hint_structure_score(first["combo"])
+			var second_structure := _hint_structure_score(second["combo"])
+			if first_structure != second_structure:
+				return second_structure - first_structure
+		var first_rank := int(Util.default(first["combo"].get("b"), first["combo"].get("mainRank", 0)))
+		var second_rank := int(Util.default(second["combo"].get("b"), second["combo"].get("mainRank", 0)))
+		if first_rank != second_rank:
+			return first_rank - second_rank
+		var first_count: int = first["cards"].size()
+		var second_count: int = second["cards"].size()
+		if first_count != second_count:
+			# 领出时优先完整牌组；跟牌时仍优先更节省牌的合法组合。
+			return (second_count - first_count) if leading else (first_count - second_count)
+		return str(first["combo"].get("key", "")).naturalnocasecmp_to(str(second["combo"].get("key", "")))
+	)
+	return unique
+
+
+func _hint_structure_score(combo: Dictionary) -> int:
+	match str(combo.get("type", "")):
+		"plane", "straight", "pairStraight":
+			return 40
+		"bomb":
+			return 30
+		"attachment":
+			return 20 if str(combo.get("attachType", "none")) == "none" else 10
+		"pair":
+			return 8
+		_:
+			return 0
+
+
+func _hint_break_penalty(cards: Array, hand_counts: Dictionary) -> int:
+	var used: Dictionary = {}
+	for card in cards:
+		used[card.rank] = int(used.get(card.rank, 0)) + 1
+	var penalty := 0
+	for rank in used.keys():
+		var total := int(hand_counts.get(rank, 0))
+		var count := int(used[rank])
+		if count >= total:
+			continue
+		var remaining := total - count
+		if total >= 4:
+			penalty += 120 + remaining * 12
+		elif total == 3:
+			penalty += 80 + remaining * 10
+		elif total == 2:
+			penalty += 24 + remaining * 6
+	return penalty
+
+
+func _cards_signature(cards: Array) -> String:
+	var ids: Array = []
+	for card in cards:
+		ids.append(str(card.id))
+	ids.sort()
+	return ",".join(ids)

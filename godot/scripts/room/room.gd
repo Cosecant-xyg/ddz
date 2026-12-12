@@ -48,6 +48,7 @@ var firstPlayerCandidates: Array = []
 var finishedSeats: Array = []
 var finishedOrder: Array = []
 var turnSeat = null
+var turnDeadline := 0
 var bidTurnSeat = null
 var bids: Array = []
 var currentCombo = null
@@ -875,6 +876,7 @@ func record_ai_landlord_preferences(preferences: Array, assignment: Array, reaso
 func start_playing(first_seat: int) -> void:
 	phase = "playing"
 	turnSeat = first_seat
+	turnDeadline = 0
 	firstPlayerCandidates = []
 	currentCombo = null
 	currentCards = []
@@ -944,6 +946,7 @@ func prepare_first_player() -> void:
 
 	phase = "firstPlayerSelection"
 	turnSeat = null
+	turnDeadline = 0
 	var names: PackedStringArray = []
 	for seat in firstPlayerCandidates:
 		names.append(seat_player_name(seat))
@@ -965,6 +968,7 @@ func make_round() -> void:
 		else:
 			keepAutoPlaySeats.erase(seat)
 	winnerSeat = null
+	turnDeadline = 0
 	set_landlord_seats([])
 	reset_round_scoring()
 	roundStartScores = []
@@ -1053,6 +1057,7 @@ func make_round() -> void:
 	turnSeat = null
 	push_history("第 %d 局开始，%s，每人先发 %d 张，地主标记牌已亮明" % [round, str(mode["name"]), farmer_hand_count])
 
+	turnDeadline = 0
 	if marked_seats.size() == 1 and int(markerCounts[marked_seats[0]]) > 1:
 		pendingAssignmentSeat = marked_seats[0]
 		phase = "landlordAssignment"
@@ -1087,6 +1092,7 @@ func reset_to_waiting() -> void:
 	lowCardCounts = Util.filled(seat_count, null)
 	reset_round_scoring()
 	turnSeat = null
+	turnDeadline = 0
 	bidTurnSeat = null
 	bids = Util.filled(seat_count, null)
 	currentCombo = null
@@ -1125,6 +1131,7 @@ func resolve_bidding() -> void:
 	setup_victory_conditions()
 	phase = "playing"
 	turnSeat = landlord_seat
+	turnDeadline = 0
 	currentCombo = null
 	currentCards = []
 	lastPlaySeat = null
@@ -1191,6 +1198,7 @@ func finish_player(seat: int) -> void:
 		phase = "ended"
 		winnerSeat = seat
 		turnSeat = null
+		turnDeadline = 0
 		push_history("%s 达到胜利条件，%s 本局获胜" % [
 			"地主阵营" if landlord_won else "农民阵营",
 			name,
@@ -1200,6 +1208,7 @@ func finish_player(seat: int) -> void:
 		return
 
 	var next_seat = next_unfinished_seat(seat)
+	turnDeadline = 0
 	if not FinishTrick.FINISH_TRICK_POLICY["keepLastPlay"]:
 		currentCombo = null
 		currentCards = []
@@ -1218,6 +1227,7 @@ func finish_player(seat: int) -> void:
 
 
 func commit_play(player: Dictionary, cards: Array, combo: Dictionary) -> void:
+	turnDeadline = 0
 	var seat := int(player["seat"])
 	var chosen: Dictionary = {}
 	for card in cards:
@@ -1267,9 +1277,13 @@ func commit_play(player: Dictionary, cards: Array, combo: Dictionary) -> void:
 		turnSeat = next_unfinished_seat(seat)
 
 
-func commit_pass(player: Dictionary) -> void:
+func commit_pass(player: Dictionary, reason: String = "") -> void:
+	turnDeadline = 0
 	passCount += 1
-	push_history("%s 选择不要" % str(player["name"]))
+	push_history("%s %s" % [
+		str(player["name"]),
+		reason if not reason.is_empty() else "选择不要",
+	])
 	var active_seats := unfinished_seats()
 	var required := FinishTrick.required_passes(active_seats, lastPlaySeat)
 	if passCount >= required:

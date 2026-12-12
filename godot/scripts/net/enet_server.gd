@@ -147,7 +147,7 @@ func _handle_action(peer: ENetPacketPeer, message: Dictionary) -> void:
 		_send(peer, { "t": "result", "action": action, "result": extras })
 
 
-## 动作结果里除通用字段外的附加信息（AI 建议、牌型候选、踢人对象等）。
+## 动作结果里除通用字段外的附加信息（出牌提示、牌型候选、踢人对象等）。
 static func _extras(result: Dictionary) -> Dictionary:
 	var extras: Dictionary = {}
 	for key in result.keys():
