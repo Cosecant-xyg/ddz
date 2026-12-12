@@ -12,6 +12,7 @@ const State = preload("res://scripts/room/state.gd")
 const Agent = preload("res://scripts/ai/agent.gd")
 const Movegen = preload("res://scripts/ai/movegen.gd")
 const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")
+const ActionEntry = preload("res://scripts/server/action_entry.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
@@ -223,22 +224,21 @@ func handle_action(body: Dictionary) -> Dictionary:
 	var player = room.players.get(player_id)
 	if player == null:
 		return { "ok": false, "statusCode": 403, "error": "玩家未在房间内" }
-	var action := str(body.get("action", "")).strip_edges()
-
-	if action == "escapeClose":
-		room_event.emit(room, "escapeClose", { "ts": Room.now_ms() })
-		return { "ok": true }
-	if action == "toggleAutoPlay":
-		return _toggle_auto_play(room, player, body)
-	if action == "toggleKeepAutoPlay":
-		return _toggle_keep_auto_play(room, player, body)
-	if action == "recommend":
-		# 保留旧动作名以兼容现有客户端；实际语义是正常斗地主“提示”。
-		# hintIndex 让客户端连续点击时轮换服务端排好序的全部合法候选。
-		return {
-			"ok": true,
-			"recommendation": hint_for(room, int(player["seat"]), int(body.get("hintIndex", 0))),
-		}
+	match ActionEntry.route(body.get("action")):
+		ActionEntry.ROUTE_ROOM_EVENT:
+			room_event.emit(room, "escapeClose", { "ts": Room.now_ms() })
+			return { "ok": true }
+		ActionEntry.ROUTE_AUTO_PLAY:
+			return _toggle_auto_play(room, player, body)
+		ActionEntry.ROUTE_KEEP_AUTO_PLAY:
+			return _toggle_keep_auto_play(room, player, body)
+		ActionEntry.ROUTE_HINT:
+			# 保留旧动作名以兼容现有客户端；实际语义是正常斗地主“提示”。
+			# hintIndex 让客户端连续点击时轮换服务端排好序的全部合法候选。
+			return {
+				"ok": true,
+				"recommendation": hint_for(room, int(player["seat"]), int(body.get("hintIndex", 0))),
+			}
 
 	var result: Dictionary = Actions.handle(room, player_id, body)
 	if bool(result.get("ok", false)):
