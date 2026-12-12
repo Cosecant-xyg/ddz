@@ -92,6 +92,30 @@ func _test_bidding_flow() -> void:
 	_check(str(table.get("_hand_hint").text).contains("手牌"), "出牌阶段手牌提示正常")
 	_check(not str(table.get("_history_log").text).is_empty(), "历史记录已渲染")
 
+	# 回归：叫分按钮必须把 action/score 送到服务器，并推进叫分状态。
+	var bid_actions: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: bid_actions.append(body))
+	room.make_round()
+	var click_seat := int(room.bidTurnSeat)
+	table.update_state(State.build_state(room, str(room.seats[click_seat])))
+	var three_button := _find_button(table.get("_actions"), "3 分")
+	_check(three_button != null, "轮到叫分时显示 3 分按钮")
+	if three_button != null:
+		three_button.pressed.emit()
+		_check(bid_actions.size() == 1, "点击叫分按钮会发送动作")
+		if bid_actions.size() == 1:
+			var click_body: Dictionary = bid_actions[0]
+			_check(str(click_body.get("action", "")) == "bid", "叫分动作名正确")
+			_check(int(click_body.get("score", -1)) == 3, "点击 3 分会发送 score=3")
+			var click_result: Dictionary = server.handle_action({
+				"roomCode": code,
+				"playerId": str(room.seats[click_seat]),
+				"action": click_body.get("action", ""),
+				"score": click_body.get("score", -1),
+			})
+			_check(bool(click_result.get("ok", false)), "叫分动作被服务器接受")
+			_check(room.bids[click_seat] == 3, "服务器记录 3 分")
+			_check(int(room.bidTurnSeat) == (click_seat + 1) % room.seats.size(), "叫分后轮到下一位")
 	# 回归：托管按钮必须发送目标状态，不能只发动作名。
 	var emitted_actions: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: emitted_actions.append(body))

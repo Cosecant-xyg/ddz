@@ -70,6 +70,11 @@ static func run(t) -> bool:
 	t.eq(res["ok"], false, "已经叫过之后不能再叫")
 	res = Actions.handle(room, room.seats[(first + 1) % 3], { "action": "bid", "score": 9 })
 	t.eq(res["ok"], false, "叫分只能是 0~3")
+	res = Actions.handle(room, room.seats[(first + 1) % 3], { "action": "bid", "score": 2.5 })
+	t.eq(res["ok"], false, "小数叫分被拒绝")
+	# JSON.parse_string() 会把网络数字解析为 float，2.0 必须按整数处理。
+	res = Actions.handle(room, room.seats[(first + 1) % 3], { "action": "bid", "score": 2.0 })
+	t.eq(res["ok"], true, "JSON 风格的 2.0 可作为叫分")
 	Actions.handle(room, room.seats[(first + 1) % 3], { "action": "bid", "score": 0 })
 	res = Actions.handle(room, room.seats[(first + 2) % 3], { "action": "bid", "score": 0 })
 	t.eq(res["ok"], true, "最后一家不叫")
