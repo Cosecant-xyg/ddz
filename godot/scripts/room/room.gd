@@ -12,6 +12,7 @@ const Seats = preload("res://scripts/core/seats.gd")
 const Util = preload("res://scripts/core/util.gd")
 const Evaluate = preload("res://scripts/ai/evaluate.gd")
 const Planner = preload("res://scripts/game/landlord_group_planner.gd")
+const RoundSetup = preload("res://scripts/game/round_setup.gd")
 
 const INITIAL_SCORE := 100
 const CHAT_VISIBLE_MS := 10000
@@ -747,76 +748,31 @@ func make_round() -> void:
 	round += 1
 	roundArchived = 0
 
-	if not mode["markerFlow"]:
-		var deck := Cards.shuffle(Cards.create_deck(int(mode["deckCount"])))
-		phase = "bidding"
-		bottomCards = deck.slice(51)
-		landlordGroups = [{ "id": "group-1", "cards": bottomCards, "claimedBy": null }]
-		hands = [
-			Cards.sort_cards(deck.slice(0, 17)),
-			Cards.sort_cards(deck.slice(17, 34)),
-			Cards.sort_cards(deck.slice(34, 51)),
-		]
-		bidTurnSeat = Cards.random_int(seat_count)
-		turnSeat = bidTurnSeat
+	var setup := RoundSetup.create_round(mode, seat_count)
+	phase = str(setup["phaseHint"])
+	hands = setup["hands"]
+	bottomCards = setup["bottomCards"]
+	landlordGroups = setup["landlordGroups"]
+	markerCounts = setup["markerCounts"]
+	landlordEntitlements = setup["landlordEntitlements"]
+	set_landlord_seats(setup["landlordSeats"])
+	bidTurnSeat = setup["bidTurnSeat"]
+	turnSeat = setup["turnSeat"]
+	pendingAssignmentSeat = setup["pendingAssignmentSeat"]
+
+	if not bool(setup["markerFlow"]):
 		push_history("第 %d 局开始，%s 先叫分" % [round, seat_player_name(bidTurnSeat)])
 		return
 
-	var full_deck := Cards.shuffle(Cards.create_deck(int(mode["deckCount"])))
-	var group_size := int(mode["landlordGroupSize"])
-	var landlord_card_count := int(mode["landlordSlots"]) * group_size
-	var landlord_cards := full_deck.slice(0, landlord_card_count)
-	var remaining := full_deck.slice(landlord_card_count)
-	landlordGroups = []
-	for index in int(mode["landlordSlots"]):
-		landlordGroups.append({
-			"id": "group-%d" % (index + 1),
-			"cards": Cards.sort_cards_desc(landlord_cards.slice(index * group_size, (index + 1) * group_size)),
-			"claimedBy": null,
-		})
-	bottomCards = []
-	for group in landlordGroups:
-		bottomCards.append_array(group["cards"])
-
-	var marker_ids: Dictionary = {}
-	for card in Cards.shuffle(remaining).slice(0, int(mode["landlordSlots"])):
-		marker_ids[card.id] = true
-	for card in remaining:
-		if marker_ids.has(card.id):
-			card.isLandlordMarker = true
-	var dealt := Cards.shuffle(remaining)
-	var farmer_hand_count := int(mode["farmerHandCount"])
-	hands = []
-	for seat in seat_count:
-		hands.append(Cards.sort_cards(dealt.slice(seat * farmer_hand_count, (seat + 1) * farmer_hand_count)))
-	markerCounts = []
-	for hand in hands:
-		var count := 0
-		for card in hand:
-			if card.isLandlordMarker:
-				count += 1
-		markerCounts.append(count)
-	landlordEntitlements = markerCounts.duplicate()
-	var marked_seats: Array = []
-	for seat in seat_count:
-		if int(markerCounts[seat]) > 0:
-			marked_seats.append(seat)
-	set_landlord_seats(marked_seats)
-	bidTurnSeat = null
-	turnSeat = null
-	push_history("第 %d 局开始，%s，每人先发 %d 张，地主标记牌已亮明" % [round, str(mode["name"]), farmer_hand_count])
-
+	push_history("第 %d 局开始，%s，每人先发 %d 张，地主标记牌已亮明" % [round, str(mode["name"]), int(mode["farmerHandCount"])])
 	turnDeadline = 0
-	if marked_seats.size() == 1 and int(markerCounts[marked_seats[0]]) > 1:
-		pendingAssignmentSeat = marked_seats[0]
-		phase = "landlordAssignment"
+	if phase == "landlordAssignment":
 		push_history("%s 获得 %d 张地主标记牌，可指定无标记玩家成为地主，或自己保留全部地主名额" % [
-			seat_player_name(marked_seats[0]),
-			int(markerCounts[marked_seats[0]]),
+			seat_player_name(pendingAssignmentSeat),
+			int(markerCounts[pendingAssignmentSeat]),
 		])
 	else:
 		begin_landlord_card_selection()
-
 
 func reset_to_waiting() -> void:
 	roundMode = null

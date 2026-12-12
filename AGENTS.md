@@ -3,7 +3,7 @@
 **仓库根目录**：`D:\software\Godot\doudizhu\ddz-main`
 **唯一主工程**：`godot/`
 **引擎版本**：Godot 4.5.1（Forward Plus / GL Compatibility）
-**最近更新**：2026-12-13（完成重构第 1 步：从 `room.gd` 抽出 `scripts/game/landlord_group_planner.gd`，隔离地主选组、偏好分配、地主先手优先级与偏好历史格式；Room 保留同名薄代理和状态写入，公开接口、AI 策略与固定回放均未变化。新增独立规划器单元测试，核心、UI、网络三套无头测试全部通过。下一步继续拆分局内状态机，优先处理 `make_round` / `prepare_first_player` / 出牌结算边界）
+**最近更新**：2026-12-13（完成重构第 2 步：从 `room.gd` 抽出 `scripts/game/round_setup.gd`，由纯模块负责经典/标记模式的发牌、地主牌组、标记分布和初始阶段提示；Room 只应用快照、重置跨局状态、写历史并触发 AI 规划。随机数调用顺序、固定种子回放、核心、UI、网络测试均保持不变。下一步继续拆分局内状态机，优先处理 `prepare_first_player` / 出牌结算边界）
 **维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
 
 ---
@@ -104,7 +104,7 @@ ddz-main/
 - `scripts/core/modes.gd`：人数、牌副、地主名额和测试模式配置。
 - `scripts/core/combo.gd`、`bomb_rules.gd`：牌型与炸弹规则。
 - `scripts/core/scoring.gd`、`finish_trick.gd`：计分与出完牌后的接牌规则。
-- `scripts/room/room.gd`：房间生命周期、发牌和座位数据；地主选组等可脱离房间状态的计算通过 `scripts/game/` 薄代理调用。
+- `scripts/game/round_setup.gd`：纯发牌与初始牌局构造器；按模式生成手牌、地主牌组、标记分布、地主席位和开局阶段提示，不写 Room、不写历史、不调度 AI。`scripts/room/room.gd` 负责应用快照及房间生命周期；地主选组等可脱离房间状态的计算通过 `scripts/game/` 薄代理调用。
 - `scripts/room/state.gd`：为单个玩家构建脱敏状态快照。
 - `scripts/room/actions.gd`：玩家动作校验与状态变更。
 - `scripts/server/game_server.gd`：房间管理、机器人回合、托管计时和广播。
@@ -114,7 +114,7 @@ ddz-main/
 - `scripts/ui/table.gd`：牌桌状态刷新、动态控件和动作发送。
 - `scripts/ui/ui_theme.gd`：统一颜色、字体、按钮、输入框、面板和标签样式。
 - `scripts/ui/card_view.gd`、`hand_view.gd`：绘制牌面与手牌交互。
-- `tests/test_replay_regression.gd`、`tests/fixtures/*.json`：固定随机种子的房间流程、动作结果及 AI 自博弈回放基线。快照只比较确定性字段，排除时间戳、倒计时和 RNG 内部状态。
+- `tests/test_replay_regression.gd`、`tests/fixtures/*.json`：固定随机种子的房间流程、动作结果及 AI 自博弈回放基线。快照只比较确定性字段，排除时间戳、倒计时和 RNG 内部状态。`tests/test_round_setup.gd` 直接验证初始发牌模块的固定种子发牌、地主牌组、标记归属与牌总数。
 
 ## 5. 网络架构
 
@@ -170,11 +170,11 @@ $env:TMP=$env:TEMP
 
 测试入口：
 
-- `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则，以及固定种子回放和地主选组规划器单元测试。`test_replay_regression.gd` 覆盖 `classic3_seed_1`、`six3_seed_2`（唯一先手候选自动开局）、`six3_seed_3`（手动选择先手）和 `simulator_six3_seed_1`。设置 `DDZ_WRITE_REPLAY_FIXTURES=1` 可重建 fixtures；正常验收必须清除该环境变量，确认测试以只读方式比对基线。
+- `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则，以及固定种子回放、初始牌局构造器和地主选组规划器单元测试。`test_replay_regression.gd` 覆盖 `classic3_seed_1`、`six3_seed_2`（唯一先手候选自动开局）、`six3_seed_3`（手动选择先手）和 `simulator_six3_seed_1`。设置 `DDZ_WRITE_REPLAY_FIXTURES=1` 可重建 fixtures；正常验收必须清除该环境变量，确认测试以只读方式比对基线。
 - `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、手牌和牌桌状态刷新；包含选牌后启用出牌按钮并发送当前牌、提示按钮发送 `hintIndex`、自动选牌和“1/N → 2/N”候选切换、要不起清空选牌、倒计时面板与“剩余 N 秒”显示、叫分按钮发送 `action=bid, score=3`、托管按钮发送 `enabled=true`、记牌器紧凑箭头与“已出 / 剩余”格式、JSON 网络形状下字符串键 `playedCounts` 的回归，以及右侧栏标题旁折叠/恢复，手牌按点数降序排列、地主席位橙色边框，以及三人圆桌席位数量、积分显示和本家下方定位的回归测试。
 - `res://tests/run_net_tests.gd`：ENet 加入、广播、动作、错误、踢人、断线和退房流程；另有完整 JSON + ENet 叫分回归，以及 `joined` 回调内主动断开连接的防空引用回归。
 
-2026-12-13 本轮结果：`run_tests.gd`、`run_ui_tests.gd` 与 `run_net_tests.gd` 均通过。重构第 1 步已将地主选组、偏好分配、先手优先级和偏好历史格式抽成独立规划器，并通过多地主分配、双地主偏好、隐藏地主牌、间隔判定和先手优势测试。固定种子基线继续冻结当前行为：`classic3 seed=1` 覆盖叫分、地主先出和结算；`six3 seed=2` 覆盖指定地主、选组及唯一候选自动开局；`six3 seed=3` 覆盖手动先手选择；`simulator six3 seed=1` 锁定 59 回合并校验完整 AI 决策摘要。提示回归覆盖：能压时优先最小可压牌、`333+7` 首出优先完整三张 3、连对/顺子首出优先完整结构、返回多个候选、`hintIndex` 切换不同合法出牌、越界序号安全循环、要不起返回 pass。倒计时回归覆盖：服务端回合截止时间、状态快照剩余毫秒、重连/提示/广播不续时、未到截止时间不触发、跟牌超时自动不要、首家超时自动出牌、旧截止时间不误伤新回合，以及 UI 明确显示“剩余 N 秒”和进度条。此前的托管、叫分、圆桌席位、积分、地主席位橙框和侧栏折叠测试继续通过。
+2026-12-13 本轮结果：`run_tests.gd`、`run_ui_tests.gd` 与 `run_net_tests.gd` 均通过。重构第 2 步已将经典/标记模式发牌和初始牌局构造抽成独立 `round_setup.gd`，并通过经典底牌/叫分座位、6 人局标记分布、地主牌组降序、牌总数与无重复 ID 测试；第 1 步的地主选组规划器回归继续通过。固定种子基线继续冻结当前行为：`classic3 seed=1` 覆盖叫分、地主先出和结算；`six3 seed=2` 覆盖指定地主、选组及唯一候选自动开局；`six3 seed=3` 覆盖手动先手选择；`simulator six3 seed=1` 锁定 59 回合并校验完整 AI 决策摘要。提示回归覆盖：能压时优先最小可压牌、`333+7` 首出优先完整三张 3、连对/顺子首出优先完整结构、返回多个候选、`hintIndex` 切换不同合法出牌、越界序号安全循环、要不起返回 pass。倒计时回归覆盖：服务端回合截止时间、状态快照剩余毫秒、重连/提示/广播不续时、未到截止时间不触发、跟牌超时自动不要、首家超时自动出牌、旧截止时间不误伤新回合，以及 UI 明确显示“剩余 N 秒”和进度条。此前的托管、叫分、圆桌席位、积分、地主席位橙框和侧栏折叠测试继续通过。
 
 当前已知限制：
 
@@ -202,8 +202,9 @@ core  ←  game  ←  application  ←  UI
 ### 模块化进度
 
 - 第 0 步（已完成）：建立固定种子回放基线，覆盖叫分、地主选组/先手、动作结果和 AI 自博弈。
-- 第 1 步（已完成）：抽出 `scripts/game/landlord_group_planner.gd`，Room 保留同名公开代理以维持接口兼容；纯规划器单独测试，状态写入仍留在 Room。
-- 下一步：继续从 Room 拆分局内状态机，优先明确 `make_round`、`prepare_first_player`、出牌/不要/结算之间的状态边界，并继续用既有回放 fixture 验证行为等价。
+- 第 1 步（已完成）：抽出 scripts/game/landlord_group_planner.gd，Room 保留同名公开代理以维持接口兼容；纯规划器单独测试，状态写入仍留在 Room。
+- 第 2 步（已完成）：抽出 scripts/game/round_setup.gd，Room 的 make_round() 只负责归档/重置/应用初始快照/写历史和阶段切换；新模块保持原 RNG 调用顺序并用固定种子基线验证行为等价。
+- 下一步：继续从 Room 拆分局内状态机，优先明确 `prepare_first_player` 与出牌/不要/结算之间的状态边界，并继续用既有回放 fixture 验证行为等价。
 
 ## 8. 维护规则（强制）
 
