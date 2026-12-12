@@ -11,6 +11,7 @@ const Actions = preload("res://scripts/room/actions.gd")
 const State = preload("res://scripts/room/state.gd")
 const Agent = preload("res://scripts/ai/agent.gd")
 const Movegen = preload("res://scripts/ai/movegen.gd")
+const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
@@ -499,28 +500,17 @@ func schedule_auto_restart(room: Room) -> void:
 
 ## 人类玩家开启托管后，轮到自己时先给出 3 秒预览，再自动确认。
 func auto_play_seat_for_phase(room: Room) -> Variant:
-	match room.phase:
-		"playing":
-			var turn = room.turnSeat
-			if turn != null and room.autoPlaySeats.has(int(turn)):
-				return int(turn)
-			return null
-		"landlordAssignment":
-			var seat = room.pendingAssignmentSeat
-			if seat != null and int(seat) >= 0 and room.autoPlaySeats.has(int(seat)):
-				return int(seat)
-			return null
-		"landlordCardSelection":
-			for candidate in room.landlordSeats:
-				if room.pending_group_picks(int(candidate)) > 0 and room.autoPlaySeats.has(int(candidate)):
-					return int(candidate)
-			return null
-		"firstPlayerSelection":
-			for candidate in room.landlordSeats:
-				if room.autoPlaySeats.has(int(candidate)):
-					return int(candidate)
-			return null
-	return null
+	var pending_picks: Dictionary = {}
+	for candidate in room.landlordSeats:
+		pending_picks[int(candidate)] = room.pending_group_picks(int(candidate))
+	return AutomationPlanner.auto_play_seat(
+		room.phase,
+		room.turnSeat,
+		room.pendingAssignmentSeat,
+		room.landlordSeats,
+		pending_picks,
+		room.autoPlaySeats,
+	)
 
 
 func schedule_auto_play(room: Room) -> void:
@@ -631,12 +621,16 @@ func _run_auto_play(room: Room) -> void:
 	if preview == null or not Room.AUTO_PLAY_PHASES.has(room.phase):
 		broadcast(room)
 		return
-	var seat := int(preview["seat"])
+	var plan := AutomationPlanner.preview_action_plan(preview)
+	if str(plan["action"]) == "none":
+		broadcast(room)
+		return
+	var seat := int(plan["seat"])
 	if not room.autoPlaySeats.has(seat):
 		broadcast(room)
 		return
 
-	match str(preview["action"]):
+	match str(plan["action"]):
 		"keepLandlordAssignment":
 			if room.phase != "landlordAssignment" or room.pendingAssignmentSeat == null \
 				or int(room.pendingAssignmentSeat) != seat:
@@ -650,7 +644,7 @@ func _run_auto_play(room: Room) -> void:
 				return
 			var group: Variant = null
 			for item in room.landlordGroups:
-				if item["id"] == preview["groupId"]:
+				if item["id"] == str(plan["groupId"]):
 					group = item
 					break
 			if group == null or group["claimedBy"] != null or room.pending_group_picks(seat) <= 0:
@@ -661,8 +655,8 @@ func _run_auto_play(room: Room) -> void:
 			if room.phase != "firstPlayerSelection":
 				broadcast(room)
 				return
-			room.start_playing(int(preview["firstSeat"]))
-		_:
+			room.start_playing(int(plan["firstSeat"]))
+		"play", "pass":
 			if room.phase != "playing" or room.turnSeat == null or int(room.turnSeat) != seat:
 				broadcast(room)
 				return
@@ -670,11 +664,14 @@ func _run_auto_play(room: Room) -> void:
 			if player == null:
 				broadcast(room)
 				return
-			var cards: Array = preview["cards"]
-			if str(preview["action"]) == "play" and not cards.is_empty():
+			var cards: Variant = preview.get("cards", [])
+			if str(plan["action"]) == "play" and cards is Array and not cards.is_empty():
 				room.commit_play(player, cards, preview["combo"])
 			elif room.currentCombo != null and not room.currentCombo.is_empty():
 				room.commit_pass(player)
+		_:
+			broadcast(room)
+			return
 	broadcast(room)
 	schedule_bot_turn(room)
 
@@ -729,7 +726,13 @@ func _handle_turn_timeout(room: Room, now: int) -> void:
 		_sync_turn_timer(room, now)
 		return
 	var seat := int(room.turnSeat)
-	if int(runtime["turnSeat"]) != seat or int(runtime["turnAt"]) <= 0 or int(runtime["turnAt"]) > now:
+	if not AutomationPlanner.should_handle_timeout(
+		room.phase,
+		room.turnSeat,
+		int(runtime["turnSeat"]),
+		int(runtime["turnAt"]),
+		now,
+	):
 		return
 	var player: Variant = _seat_player(room, seat)
 	if player == null:
@@ -741,19 +744,26 @@ func _handle_turn_timeout(room: Room, now: int) -> void:
 	runtime["turnAt"] = 0
 	runtime["turnSeat"] = -1
 	room.turnDeadline = 0
-	if room.currentCombo != null and not room.currentCombo.is_empty():
-		room.commit_pass(player, "出牌超时，自动不要")
-	else:
-		var hand: Array = room.hands[seat]
-		var legal_moves := _sorted_hint_moves(room, hand)
-		if legal_moves.is_empty():
+	var hand: Array = room.hands[seat]
+	var legal_moves: Array = []
+	if room.currentCombo == null or room.currentCombo.is_empty():
+		legal_moves = _sorted_hint_moves(room, hand)
+	var timeout_plan := AutomationPlanner.timeout_action(
+		room.currentCombo,
+		not legal_moves.is_empty(),
+	)
+	match str(timeout_plan["action"]):
+		"pass":
+			room.commit_pass(player, str(timeout_plan["reason"]))
+		"play":
+			var move: Dictionary = legal_moves[0]
+			room.commit_play(player, move["cards"], move["combo"])
+			room.push_history("%s %s" % [str(player["name"]), str(timeout_plan["reason"])])
+		_:
 			# 理论上非空手牌一定能领出；保留兜底避免异常牌局永久停表。
 			_sync_turn_timer(room, now)
 			broadcast(room, now)
 			return
-		var move: Dictionary = legal_moves[0]
-		room.commit_play(player, move["cards"], move["combo"])
-		room.push_history("%s 出牌超时，系统自动出牌" % str(player["name"]))
 	broadcast(room, now)
 
 
