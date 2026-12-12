@@ -12,6 +12,7 @@ const ActionEntry = preload("res://scripts/server/action_entry.gd")
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 const BotTurnPlanner = preload("res://scripts/server/bot_turn_planner.gd")
 const BotActionPlanner = preload("res://scripts/server/bot_action_planner.gd")
+const BotActionExecutor = preload("res://scripts/server/bot_action_executor.gd")
 const AutoPlayPlanner = preload("res://scripts/server/auto_play_planner.gd")
 const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
 
@@ -294,7 +295,7 @@ func choose_bot_card(room: Room, seat: int) -> Variant:
 	return BotTurnPlanner.choose_bot_card(room, seat)
 
 
-## 应用机器人动作：状态写入仍留在 GameServer，动作选择由 BotActionPlanner 完成。
+## 兼容入口：动作选择与状态写入已拆到 BotActionPlanner / BotActionExecutor。
 func _run_bot_step(room: Room) -> void:
 	var player: Variant = current_bot_turn_player(room)
 	if player == null:
@@ -302,37 +303,7 @@ func _run_bot_step(room: Room) -> void:
 	var plan: Variant = BotActionPlanner.plan(room, player)
 	if plan == null:
 		return
-	var seat := int(player["seat"])
-	match str(plan.get("action", "")):
-		"keepLandlordAssignment":
-			room.push_history("%s 自己保留全部地主名额" % str(player["name"]))
-			room.begin_landlord_card_selection()
-		"claimGroup":
-			var group: Variant = null
-			for item in room.landlordGroups:
-				if item["id"] == str(plan.get("groupId", "")):
-					group = item
-					break
-			if group != null and group["claimedBy"] == null:
-				room.claim_landlord_group(seat, group)
-		"firstPlayer":
-			room.start_playing(int(plan["firstSeat"]))
-		"bid":
-			var score := int(plan.get("score", 0))
-			room.bids[seat] = score
-			room.push_history("%s 选择了 %s" % [str(player["name"]), "不叫" if score == 0 else "%d 分" % score])
-			room.bidTurnSeat = (seat + 1) % room.seats.size()
-			var all_bid := true
-			for bid in room.bids:
-				if bid == null:
-					all_bid = false
-					break
-			if all_bid:
-				room.resolve_bidding()
-		"play":
-			room.commit_play(player, plan["cards"], plan["combo"])
-		"pass":
-			room.commit_pass(player)
+	BotActionExecutor.execute(room, player, plan)
 
 
 # ---------------------------------------------------------------------------
