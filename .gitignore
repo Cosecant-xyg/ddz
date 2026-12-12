@@ -1,0 +1,20 @@
+# ---- 依赖与运行产物 ----
+node_modules/
+*.log
+server.err
+.env
+
+# ---- 系统 / 编辑器杂项 ----
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*~
+*.swp
+
+# ---- 重复副本（如 server (1).js） ----
+* (1).*
+
+# ---- 历史对局记录（个人数据，不入库；replays/ 里的脚本与说明照常入库） ----
+replays/*.txt
