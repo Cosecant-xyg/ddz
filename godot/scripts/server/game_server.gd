@@ -2,19 +2,17 @@ extends RefCounted
 ## 房间管理与对局调度：对应网页版 server.js 中与 HTTP 无关的部分。
 ## 传输层（ENet）只负责收发 JSON，真正的房间逻辑、机器人回合与 AI 托管都在这里。
 
-const Cards = preload("res://scripts/core/cards.gd")
-const Combo = preload("res://scripts/core/combo.gd")
 const Modes = preload("res://scripts/core/modes.gd")
 const Util = preload("res://scripts/core/util.gd")
 const Room = preload("res://scripts/room/room.gd")
 const Actions = preload("res://scripts/room/actions.gd")
 const State = preload("res://scripts/room/state.gd")
-const Agent = preload("res://scripts/ai/agent.gd")
 const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")
 const ActionEntry = preload("res://scripts/server/action_entry.gd")
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 const BotTurnPlanner = preload("res://scripts/server/bot_turn_planner.gd")
 const BotActionPlanner = preload("res://scripts/server/bot_action_planner.gd")
+const AutoPlayPlanner = preload("res://scripts/server/auto_play_planner.gd")
 const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
 
 signal room_changed(room)
@@ -448,82 +446,12 @@ func schedule_auto_play(room: Room) -> void:
 	if not room.autoPlaySeats.has(int(seat)):
 		return
 	var player: Variant = _seat_player(room, int(seat))
-	if not State.auto_play_phase_allowed(room, player) or not bool(player.get("connected", false)):
+	if (player == null or not State.auto_play_phase_allowed(room, player)
+			or not bool(player.get("connected", false))):
 		return
-
-	var preview: Dictionary = {}
-	match room.phase:
-		"landlordAssignment":
-			preview = {
-				"seat": int(seat),
-				"action": "keepLandlordAssignment",
-				"cards": [],
-				"label": "自己保留全部地主名额（独龙）",
-			}
-		"landlordCardSelection":
-			var group: Variant = null
-			if room.landlordGroupPlan is Dictionary:
-				for group_id in room.landlordGroupPlan.keys():
-					if int(room.landlordGroupPlan[group_id]) != int(seat):
-						continue
-					for item in room.landlordGroups:
-						if item["id"] == group_id and item["claimedBy"] == null:
-							group = item
-							break
-					if group != null:
-						break
-			if group == null:
-				group = Agent.choose_bot_group(room, int(seat))
-			if group == null:
-				for item in room.landlordGroups:
-					if item["claimedBy"] == null:
-						group = item
-						break
-			if group == null:
-				return
-			preview = {
-				"seat": int(seat),
-				"action": "claimGroup",
-				"groupId": group["id"],
-				"groupIndex": HintPlanner.group_index(str(group["id"])),
-				"cards": Cards.clone_cards(group["cards"]),
-				"label": "第 %d 组地主牌" % HintPlanner.group_index(str(group["id"])),
-			}
-		"firstPlayerSelection":
-			var first_seat = int(seat) if room.firstPlayerCandidates.has(int(seat)) \
-				else room.firstPlayerCandidates[0]
-			if first_seat == null:
-				return
-			preview = {
-				"seat": int(seat),
-				"action": "firstPlayer",
-				"firstSeat": int(first_seat),
-				"label": "由 %s 先出" % room.seat_player_name(int(first_seat)),
-				"cards": [],
-			}
-		_:
-			var action: Variant = Agent.choose_bot_action(room, int(seat))
-			if action == null:
-				return
-			if action.get("action") == "play" and action.get("move") != null:
-				preview = {
-					"seat": int(seat),
-					"action": "play",
-					"cards": Cards.clone_cards(action["move"]["cards"]),
-					"combo": action["move"]["combo"],
-				}
-			elif room.currentCombo != null and not room.currentCombo.is_empty():
-				preview = { "seat": int(seat), "action": "pass", "cards": [], "combo": null }
-			else:
-				var card = choose_bot_card(room, int(seat))
-				if card == null:
-					return
-				preview = {
-					"seat": int(seat),
-					"action": "play",
-					"cards": [Cards.clone_card(card)],
-					"combo": Combo.analyze_combo([card]),
-				}
+	var preview: Variant = AutoPlayPlanner.plan(room, int(seat))
+	if preview == null:
+		return
 
 	var now := Room.now_ms() if scheduling_measurement_now_ms < 0 else scheduling_measurement_now_ms
 	preview["deadline"] = now + AUTO_PLAY_DELAY_MS
