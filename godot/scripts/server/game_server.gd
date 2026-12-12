@@ -15,6 +15,7 @@ const ActionEntry = preload("res://scripts/server/action_entry.gd")
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 const BotTurnPlanner = preload("res://scripts/server/bot_turn_planner.gd")
 const BotActionPlanner = preload("res://scripts/server/bot_action_planner.gd")
+const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
@@ -535,59 +536,10 @@ func _run_auto_play(room: Room) -> void:
 	if preview == null or not Room.AUTO_PLAY_PHASES.has(room.phase):
 		broadcast(room)
 		return
-	var plan := AutomationPlanner.preview_action_plan(preview)
-	if str(plan["action"]) == "none":
-		broadcast(room)
-		return
-	var seat := int(plan["seat"])
-	if not room.autoPlaySeats.has(seat):
-		broadcast(room)
-		return
-
-	match str(plan["action"]):
-		"keepLandlordAssignment":
-			if room.phase != "landlordAssignment" or room.pendingAssignmentSeat == null \
-				or int(room.pendingAssignmentSeat) != seat:
-				broadcast(room)
-				return
-			room.push_history("%s 通过 AI 托管自己保留全部地主名额（独龙）" % room.seat_player_name(seat))
-			room.begin_landlord_card_selection()
-		"claimGroup":
-			if room.phase != "landlordCardSelection":
-				broadcast(room)
-				return
-			var group: Variant = null
-			for item in room.landlordGroups:
-				if item["id"] == str(plan["groupId"]):
-					group = item
-					break
-			if group == null or group["claimedBy"] != null or room.pending_group_picks(seat) <= 0:
-				broadcast(room)
-				return
-			room.claim_landlord_group(seat, group)
-		"firstPlayer":
-			if room.phase != "firstPlayerSelection":
-				broadcast(room)
-				return
-			room.start_playing(int(plan["firstSeat"]))
-		"play", "pass":
-			if room.phase != "playing" or room.turnSeat == null or int(room.turnSeat) != seat:
-				broadcast(room)
-				return
-			var player: Variant = _seat_player(room, seat)
-			if player == null:
-				broadcast(room)
-				return
-			var cards: Variant = preview.get("cards", [])
-			if str(plan["action"]) == "play" and cards is Array and not cards.is_empty():
-				room.commit_play(player, cards, preview["combo"])
-			elif room.currentCombo != null and not room.currentCombo.is_empty():
-				room.commit_pass(player)
-		_:
-			broadcast(room)
-			return
+	var result := AutoPlayExecutor.execute(room, preview, room.autoPlaySeats)
 	broadcast(room)
-	schedule_bot_turn(room)
+	if bool(result.get("handled", false)):
+		schedule_bot_turn(room)
 
 
 func _run_auto_restart(room: Room) -> void:
