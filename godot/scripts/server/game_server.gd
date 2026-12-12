@@ -405,7 +405,7 @@ func _toggle_auto_play(room: Room, player: Dictionary, body: Dictionary) -> Dict
 	if not State.auto_play_phase_allowed(room, player):
 		return { "ok": false, "statusCode": 409, "error": "当前阶段不能开启 AI 托管" }
 	var seat := int(player["seat"])
-	var enabled: bool = body.get("enabled", false) == true
+	var enabled: bool = body.get("enabled", not room.autoPlaySeats.has(seat)) == true
 	var keep: bool = body.get("keep", false) == true
 	if enabled:
 		room.autoPlaySeats[seat] = true
@@ -426,7 +426,7 @@ func _toggle_keep_auto_play(room: Room, player: Dictionary, body: Dictionary) ->
 	if not State.auto_play_phase_allowed(room, player) and room.phase != "ended":
 		return { "ok": false, "statusCode": 409, "error": "当前阶段不能设置保持托管" }
 	var seat := int(player["seat"])
-	var enabled: bool = body.get("enabled", false) == true
+	var enabled: bool = body.get("enabled", not room.keepAutoPlaySeats.has(seat)) == true
 	if enabled:
 		room.keepAutoPlaySeats[seat] = true
 		if State.auto_play_phase_allowed(room, player):

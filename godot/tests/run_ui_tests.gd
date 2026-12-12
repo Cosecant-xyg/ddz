@@ -92,6 +92,20 @@ func _test_bidding_flow() -> void:
 	_check(str(table.get("_hand_hint").text).contains("手牌"), "出牌阶段手牌提示正常")
 	_check(not str(table.get("_history_log").text).is_empty(), "历史记录已渲染")
 
+	# 回归：托管按钮必须发送目标状态，不能只发动作名。
+	var emitted_actions: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: emitted_actions.append(body))
+	table.update_state(State.build_state(room, bid_player))
+	var autoplay_button := _find_button(table.get("_actions"), "AI 托管：关")
+	_check(autoplay_button != null, "托管关闭时显示可开启按钮")
+	if autoplay_button != null:
+		autoplay_button.pressed.emit()
+		_check(emitted_actions.size() == 1, "点击托管按钮会发送动作")
+		if emitted_actions.size() == 1:
+			var body: Dictionary = emitted_actions[0]
+			_check(str(body.get("action", "")) == "toggleAutoPlay", "托管动作名正确")
+			_check(body.get("enabled", false) == true, "开启托管会发送 enabled=true")
+
 	var preview_state := State.build_state(room, bid_player)
 	preview_state["autoPlayPreview"] = {
 		"seat": 0,
@@ -203,3 +217,14 @@ func _array_size(value) -> int:
 	if typeof(value) != TYPE_ARRAY:
 		return 0
 	return value.size()
+
+func _find_button(node, prefix: String) -> Button:
+	if node == null:
+		return null
+	for child in node.get_children():
+		if child is Button and str(child.text).begins_with(prefix):
+			return child
+		var nested := _find_button(child, prefix)
+		if nested != null:
+			return nested
+	return null

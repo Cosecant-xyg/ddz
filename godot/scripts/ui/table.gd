@@ -67,7 +67,7 @@ func _ready() -> void:
 	_leave_button.pressed.connect(func() -> void: leave_requested.emit())
 	_chat_send_button.pressed.connect(_send_chat)
 	_chat_input.text_submitted.connect(func(_text: String) -> void: _send_chat())
-	_cancel_preview_btn.pressed.connect(func() -> void: _send({ "action": "toggleAutoPlay" }))
+	_cancel_preview_btn.pressed.connect(func() -> void: _send({ "action": "toggleAutoPlay", "enabled": false }))
 	_hand_view.selection_changed.connect(_on_selection_changed)
 	set_process(true)
 
@@ -751,7 +751,7 @@ func _send(body: Dictionary) -> void:
 
 func _toggle_button(title: String, is_on: bool, action: String) -> Button:
 	var button := UiTheme.make_button("%s：%s" % [title, "开" if is_on else "关"], is_on)
-	button.pressed.connect(func() -> void: _send({ "action": action }))
+	button.pressed.connect(func() -> void: _send({ "action": action, "enabled": not is_on }))
 	return button
 
 
