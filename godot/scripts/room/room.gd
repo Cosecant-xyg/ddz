@@ -13,6 +13,7 @@ const Util = preload("res://scripts/core/util.gd")
 const Evaluate = preload("res://scripts/ai/evaluate.gd")
 const Planner = preload("res://scripts/game/landlord_group_planner.gd")
 const RoundSetup = preload("res://scripts/game/round_setup.gd")
+const FirstPlayerPlanner = preload("res://scripts/game/first_player_planner.gd")
 
 const INITIAL_SCORE := 100
 const CHAT_VISIBLE_MS := 10000
@@ -663,34 +664,32 @@ func landlord_first_player_advantage(seat: int) -> Dictionary:
 
 func prepare_first_player() -> void:
 	setup_victory_conditions()
-	firstPlayerCandidates = landlord_gap_info()["candidates"]
+	var decision := FirstPlayerPlanner.decide({
+		"landlordSeats": landlordSeats,
+		"seatCount": seats.size(),
+		"hands": hands,
+		"allLandlordsAreBots": _all_landlords_are_bots(),
+		"handFeatures": handFeatures,
+	})
+	firstPlayerCandidates = decision["candidates"]
 
-	if firstPlayerCandidates.size() == 1:
-		start_playing(firstPlayerCandidates[0])
-		return
-
-	# 全部地主都是 AI：各自按自己手牌计算先手优势，优势大的一方先出。
-	if landlordSeats.size() > 1 and _all_landlords_are_bots() and handFeatures.is_valid():
-		var advantages: Array = Planner.rank_first_player_advantages(
-			landlordSeats,
-			hands,
-			handFeatures,
-		)
-		var first := int(advantages[0]["seat"])
-		var detail_parts: PackedStringArray = []
-		for item in advantages:
-			detail_parts.append("%s 优势 %d（%d 手，%d 炸，高牌 %d）" % [
-				seat_player_name(int(item["seat"])),
-				roundi(float(item["score"])),
-				int(item["moves"]),
-				int(item["bombs"]),
-				int(item["highCards"]),
+	if decision["decision"] == "startPlaying":
+		var first := int(decision["firstSeat"])
+		if decision["source"] == "aiAdvantage":
+			var detail_parts: PackedStringArray = []
+			for item in decision["advantages"]:
+				detail_parts.append("%s 优势 %d（%d 手，%d 炸，高牌 %d）" % [
+					seat_player_name(int(item["seat"])),
+					roundi(float(item["score"])),
+					int(item["moves"]),
+					int(item["bombs"]),
+					int(item["highCards"]),
+				])
+			push_history("地主到下一地主的农民数相同，%d 名 AI 地主按各自手牌计算先手优势：%s；由 %s 先出" % [
+				landlordSeats.size(),
+				"；".join(detail_parts),
+				seat_player_name(first),
 			])
-		push_history("地主到下一地主的农民数相同，%d 名 AI 地主按各自手牌计算先手优势：%s；由 %s 先出" % [
-			landlordSeats.size(),
-			"；".join(detail_parts),
-			seat_player_name(first),
-		])
 		start_playing(first)
 		return
 
@@ -701,7 +700,6 @@ func prepare_first_player() -> void:
 	for seat in firstPlayerCandidates:
 		names.append(seat_player_name(seat))
 	push_history("地主到下一地主之间的农民数相同，请地主决定由 %s 中的哪一位先出" % "、".join(names))
-
 
 func make_round() -> void:
 	if phase == "ended":
