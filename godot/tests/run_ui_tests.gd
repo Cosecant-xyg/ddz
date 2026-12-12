@@ -4,7 +4,7 @@ extends SceneTree
 const GameServer = preload("res://scripts/server/game_server.gd")
 const State = preload("res://scripts/room/state.gd")
 const Actions = preload("res://scripts/room/actions.gd")
-const TableScreen = preload("res://scripts/ui/table.gd")
+const TableScene = preload("res://scenes/table.tscn")
 
 var failures: Array = []
 
@@ -58,7 +58,7 @@ func _test_bidding_flow() -> void:
 		_check(false, "开始对局（%s）" % str(start.get("error", "")))
 		return
 
-	var table = TableScreen.new()
+	var table = TableScene.instantiate()
 	root.add_child(table)
 	var room = server.rooms[code]
 	_check(str(room.phase) == "bidding", "3 人局进入叫分阶段")
@@ -131,7 +131,7 @@ func _test_marker_flow() -> void:
 		pending_id = str(room.seats[pending_seat])
 	else:
 		pending_id = str(room.seats[int(room.landlordSeats[0])])
-	var table = TableScreen.new()
+	var table = TableScene.instantiate()
 	root.add_child(table)
 	table.update_state(State.build_state(room, pending_id))
 	_check(_child_count(table.get("_actions")) > 0, "地主阶段有操作按钮")

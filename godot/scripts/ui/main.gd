@@ -2,8 +2,6 @@ extends Control
 ## 客户端入口：大厅 ↔ 牌桌切换，持有网络客户端与可选的“本机开服”服务器。
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
-const Lobby = preload("res://scripts/ui/lobby.gd")
-const TableScreen = preload("res://scripts/ui/table.gd")
 const GameClient = preload("res://scripts/net/game_client.gd")
 const EnetServer = preload("res://scripts/net/enet_server.gd")
 
@@ -13,8 +11,8 @@ const DEFAULT_HOST := "127.0.0.1"
 
 var client: Node
 var local_server: Node = null
-var lobby: Control
-var table_screen: Control
+@onready var lobby: Control = $Lobby
+@onready var table_screen: Control = $TableScreen
 var _ping_timer: Timer
 var _leave_timer: Timer
 var _player_name := ""
@@ -41,15 +39,8 @@ func _ready() -> void:
 	client.latency_updated.connect(_on_latency)
 	client.server_error.connect(_on_server_error)
 
-	lobby = Lobby.new()
-	lobby.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(lobby)
 	lobby.submitted.connect(_on_lobby_submit)
 
-	table_screen = TableScreen.new()
-	table_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	table_screen.visible = false
-	add_child(table_screen)
 	table_screen.action_requested.connect(func(body: Dictionary) -> void: client.send_action(body))
 	table_screen.leave_requested.connect(_on_leave_pressed)
 
