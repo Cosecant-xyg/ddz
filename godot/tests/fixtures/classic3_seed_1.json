@@ -1,0 +1,148 @@
+{
+  "actionCount": 4,
+  "actionDigest": "c59dbf7d29e978daa362f50732686cc7993adf13f5163649c4acf56601a4a4c1",
+  "bidTurnSeat": 0,
+  "bombsPlayed": [
+    0,
+    0,
+    0
+  ],
+  "bottomCards": [
+    "0-5-H-10",
+    "0-11-C-35",
+    "0-11-H-34"
+  ],
+  "cardsPlayed": [
+    1,
+    0,
+    0
+  ],
+  "currentCards": [
+    "0-3-S-1"
+  ],
+  "currentCombo": {
+    "cardCount": 1,
+    "key": "single:3:1",
+    "mainRank": 3,
+    "type": "single"
+  },
+  "farmerFinishedCount": 0,
+  "farmerWinNeed": 1,
+  "finishedOrder": [
+    0
+  ],
+  "hands": [
+    [],
+    [
+      "0-4-S-5",
+      "0-4-C-7",
+      "0-4-D-8",
+      "0-5-D-12",
+      "0-6-S-13",
+      "0-7-C-19",
+      "0-8-H-22",
+      "0-8-C-23",
+      "0-9-H-26",
+      "0-9-C-27",
+      "0-9-D-28",
+      "0-10-D-32",
+      "0-12-C-39",
+      "0-13-H-42",
+      "0-15-D-52",
+      "0-16-SJ-53",
+      "0-17-BJ-54"
+    ],
+    [
+      "0-3-H-2",
+      "0-3-D-4",
+      "0-4-H-6",
+      "0-5-S-9",
+      "0-6-H-14",
+      "0-6-C-15",
+      "0-6-D-16",
+      "0-7-H-18",
+      "0-8-S-21",
+      "0-11-S-33",
+      "0-11-D-36",
+      "0-12-S-37",
+      "0-12-H-38",
+      "0-12-D-40",
+      "0-14-C-47",
+      "0-15-S-49",
+      "0-15-H-50"
+    ]
+  ],
+  "landlordEntitlements": [
+    1,
+    0,
+    0
+  ],
+  "landlordFinishedMarkers": 1,
+  "landlordGroups": [
+    {
+      "cards": [
+        "0-5-H-10",
+        "0-11-C-35",
+        "0-11-H-34"
+      ],
+      "claimedBy": 0,
+      "id": "group-1"
+    }
+  ],
+  "landlordSeats": [
+    0
+  ],
+  "landlordWinNeed": 1,
+  "markerCounts": [
+    0,
+    0,
+    0
+  ],
+  "modeId": "classic3",
+  "multiplier": 1,
+  "phase": "ended",
+  "playedCards": [
+    "0-3-S-1"
+  ],
+  "round": 1,
+  "roundScore": 10,
+  "settlement": {
+    "baseScore": 10,
+    "bombCount": 0,
+    "deltas": [
+      10,
+      -5,
+      -5
+    ],
+    "endScores": [
+      110,
+      95,
+      95
+    ],
+    "finishBonus": [
+      0.3,
+      0,
+      0
+    ],
+    "finishedOrder": [
+      0
+    ],
+    "landlordWon": true,
+    "multiplier": 1,
+    "playerIds": [
+      "p0",
+      "p1",
+      "p2"
+    ],
+    "poolScore": 10,
+    "startScores": [
+      100,
+      100,
+      100
+    ],
+    "unitScore": 10,
+    "winnerSeat": 0
+  },
+  "turnSeat": null,
+  "winnerSeat": 0
+}

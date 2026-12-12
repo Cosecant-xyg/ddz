@@ -16,6 +16,7 @@ const MODULES: Array = [
 	preload("res://tests/test_movegen.gd"),
 	preload("res://tests/test_ai.gd"),
 	preload("res://tests/test_server.gd"),
+	preload("res://tests/test_replay_regression.gd"),
 ]
 
 
