@@ -13,6 +13,7 @@ const Agent = preload("res://scripts/ai/agent.gd")
 const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")
 const ActionEntry = preload("res://scripts/server/action_entry.gd")
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
+const BotTurnPlanner = preload("res://scripts/server/bot_turn_planner.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
@@ -273,46 +274,9 @@ func _seat_player(room: Room, seat: int) -> Variant:
 	return room.players.get(player_id)
 
 
+## 兼容代理：机器人行动者判定已由纯读取的 BotTurnPlanner 负责。
 func current_bot_turn_player(room: Room) -> Variant:
-	var candidate_seats: Array = []
-	match room.phase:
-		"landlordAssignment":
-			candidate_seats = [room.pendingAssignmentSeat]
-		"landlordCardSelection":
-			# 1 真人 + 1 AI：真人优先，AI 必须等所有真人地主选完。
-			var human_pending := false
-			for seat in room.landlordSeats:
-				if room.pending_group_picks(int(seat)) <= 0:
-					continue
-				var candidate: Variant = _seat_player(room, int(seat))
-				if candidate != null and not bool(candidate.get("isBot", false)):
-					human_pending = true
-					break
-			if human_pending:
-				return null
-			for seat in room.landlordSeats:
-				if room.pending_group_picks(int(seat)) > 0:
-					candidate_seats.append(int(seat))
-		"firstPlayerSelection":
-			# 只要地主里有真人，就由真人决定首家；AI 不抢答。
-			for seat in room.landlordSeats:
-				var landlord: Variant = _seat_player(room, int(seat))
-				if landlord != null and not bool(landlord.get("isBot", false)):
-					return null
-			for seat in room.landlordSeats:
-				candidate_seats.append(int(seat))
-		"bidding":
-			candidate_seats = [room.bidTurnSeat]
-		"playing":
-			candidate_seats = [room.turnSeat]
-
-	for seat in candidate_seats:
-		if seat == null or int(seat) < 0:
-			continue
-		var player: Variant = _seat_player(room, int(seat))
-		if player != null and bool(player.get("isBot", false)):
-			return player
-	return null
+	return BotTurnPlanner.current_bot_turn_player(room)
 
 
 func schedule_bot_turn(room: Room, base_now: int = -1) -> void:
@@ -344,27 +308,9 @@ func _apply_bot_bid(room: Room, player: Dictionary) -> void:
 		room.resolve_bidding()
 
 
-func _lowest_single_above(cards: Array, min_rank: int) -> Variant:
-	var best = null
-	var best_weight := 999999
-	for card in cards:
-		if int(card.rank) <= min_rank:
-			continue
-		var weight := int(card.rank) * 10 + Cards.suit_order(card.suit)
-		if weight < best_weight:
-			best_weight = weight
-			best = card
-	return best
-
-
-## 兜底出牌：领出最小单张，或压过当前单张的最小单张。
+## 兼容代理：兜底选牌已由纯读取的 BotTurnPlanner 负责。
 func choose_bot_card(room: Room, seat: int) -> Variant:
-	var hand: Array = room.hands[seat] if seat < room.hands.size() else []
-	if room.currentCombo == null or room.currentCombo.is_empty():
-		return _lowest_single_above(hand, -1)
-	if room.currentCombo.get("type") != "single":
-		return null
-	return _lowest_single_above(hand, int(Util.default(room.currentCombo.get("mainRank"), 0)))
+	return BotTurnPlanner.choose_bot_card(room, seat)
 
 
 func _run_bot_step(room: Room) -> void:
