@@ -14,6 +14,7 @@ const Evaluate = preload("res://scripts/ai/evaluate.gd")
 const Planner = preload("res://scripts/game/landlord_group_planner.gd")
 const RoundSetup = preload("res://scripts/game/round_setup.gd")
 const FirstPlayerPlanner = preload("res://scripts/game/first_player_planner.gd")
+const TurnFlowPlanner = preload("res://scripts/game/turn_flow_planner.gd")
 
 const INITIAL_SCORE := 100
 const CHAT_VISIBLE_MS := 10000
@@ -200,21 +201,13 @@ func farmer_seats() -> Array:
 	return result
 
 
+## 以下两个查询代理到纯轮转模块，保留 Room 既有调用接口。
 func unfinished_seats() -> Array:
-	var result: Array = []
-	for seat in seats.size():
-		if hands[seat].size() > 0:
-			result.append(seat)
-	return result
+	return TurnFlowPlanner.unfinished_seats(hands)
 
 
 func next_unfinished_seat(from_seat: int):
-	var count := seats.size()
-	for offset in range(1, count + 1):
-		var seat := (from_seat + offset) % count
-		if hands[seat].size() > 0:
-			return seat
-	return null
+	return TurnFlowPlanner.next_unfinished_seat(hands, from_seat)
 
 
 func set_landlord_seats(new_seats: Array) -> void:
@@ -863,56 +856,55 @@ func setup_victory_conditions() -> void:
 
 
 func finish_player(seat: int) -> void:
-	if not finishedSeats.has(seat):
-		finishedSeats.append(seat)
-		finishedOrder.append(seat)
+	var decision := TurnFlowPlanner.plan_finish({
+		"hands": hands,
+		"seat": seat,
+		"finishedSeats": finishedSeats,
+		"finishedOrder": finishedOrder,
+		"landlordSeats": landlordSeats,
+		"landlordEntitlements": landlordEntitlements,
+		"landlordFinishedMarkers": landlordFinishedMarkers,
+		"farmerFinishedCount": farmerFinishedCount,
+		"landlordWinNeed": landlordWinNeed,
+		"farmerWinNeed": farmerWinNeed,
+		"landlordMarkerTotal": landlordMarkerTotal,
+		"modeId": modeId,
+		"roundMode": roundMode,
+		"keepLastPlay": FinishTrick.FINISH_TRICK_POLICY["keepLastPlay"],
+	})
+	finishedSeats = decision["finishedSeats"]
+	finishedOrder = decision["finishedOrder"]
+	landlordFinishedMarkers = decision["landlordFinishedMarkers"]
+	farmerFinishedCount = decision["farmerFinishedCount"]
+	landlordWinNeed = decision["landlordWinNeed"]
+	farmerWinNeed = decision["farmerWinNeed"]
+	landlordMarkerTotal = decision["landlordMarkerTotal"]
+
 	var name := seat_player_name(seat)
-	var role := "地主" if is_landlord_seat(seat) else "农民"
-	push_history("%s 已出完手牌，成为第 %d 名出完玩家" % [name, finishedOrder.size()], {
+	push_history("%s 已出完手牌，成为第 %d 名出完玩家" % [name, decision["position"]], {
 		"type": "finish",
 		"seat": seat,
 		"name": name,
-		"role": role,
-		"position": finishedOrder.size(),
+		"role": "地主" if decision["role"] == "landlord" else "农民",
+		"position": decision["position"],
 	})
 
-	# 胜利阈值应在进入 playing 前算好；这里只做兜底，不重置已累计的进度。
-	if landlordWinNeed == 0 or farmerWinNeed == 0:
-		var total_markers := 0
-		for landlord_seat in landlordSeats:
-			total_markers += int(landlordEntitlements[landlord_seat])
-		var needs := Modes.victory_needs(mode_of(), total_markers, seats.size() - landlordSeats.size())
-		landlordMarkerTotal = total_markers
-		if landlordWinNeed == 0:
-			landlordWinNeed = int(needs["landlordWinNeed"])
-		if farmerWinNeed == 0:
-			farmerWinNeed = int(needs["farmerWinNeed"])
-
-	var landlord_won := false
-	var farmer_won := false
-	if is_landlord_seat(seat):
-		landlordFinishedMarkers += int(landlordEntitlements[seat])
-		landlord_won = landlordFinishedMarkers >= landlordWinNeed
-	else:
-		farmerFinishedCount += 1
-		farmer_won = farmerFinishedCount >= farmerWinNeed
-
-	if landlord_won or farmer_won:
+	if decision["roundWon"]:
 		phase = "ended"
 		winnerSeat = seat
 		turnSeat = null
 		turnDeadline = 0
 		push_history("%s 达到胜利条件，%s 本局获胜" % [
-			"地主阵营" if landlord_won else "农民阵营",
+			"地主阵营" if decision["landlordWon"] else "农民阵营",
 			name,
 		])
 		apply_settlement(seat)
 		archive_round()
 		return
 
-	var next_seat = next_unfinished_seat(seat)
 	turnDeadline = 0
-	if not FinishTrick.FINISH_TRICK_POLICY["keepLastPlay"]:
+	var next_seat = decision["nextSeat"]
+	if decision["clearTable"]:
 		currentCombo = null
 		currentCards = []
 		lastPlaySeat = null
@@ -932,14 +924,8 @@ func finish_player(seat: int) -> void:
 func commit_play(player: Dictionary, cards: Array, combo: Dictionary) -> void:
 	turnDeadline = 0
 	var seat := int(player["seat"])
-	var chosen: Dictionary = {}
-	for card in cards:
-		chosen[card.id] = true
-	var kept: Array = []
-	for card in hands[seat]:
-		if not chosen.has(card.id):
-			kept.append(card)
-	hands[seat] = kept
+	var play_plan := TurnFlowPlanner.plan_play(hands, seat, cards)
+	hands[seat] = play_plan["keptHand"]
 	currentCombo = combo
 	currentCards = Cards.clone_cards(cards)
 	playedCards.append_array(Cards.clone_cards(cards))
@@ -974,30 +960,30 @@ func commit_play(player: Dictionary, cards: Array, combo: Dictionary) -> void:
 		])
 	record_low_card_changes()
 
-	if hands[seat].is_empty():
+	if play_plan["finished"]:
 		finish_player(seat)
 	else:
-		turnSeat = next_unfinished_seat(seat)
+		turnSeat = play_plan["nextSeat"]
 
 
 func commit_pass(player: Dictionary, reason: String = "") -> void:
 	turnDeadline = 0
-	passCount += 1
+	var pass_plan := TurnFlowPlanner.plan_pass(hands, int(player["seat"]), passCount, lastPlaySeat)
+	passCount = pass_plan["nextPassCount"]
 	push_history("%s %s" % [
 		str(player["name"]),
 		reason if not reason.is_empty() else "选择不要",
 	])
-	var active_seats := unfinished_seats()
-	var required := FinishTrick.required_passes(active_seats, lastPlaySeat)
-	if passCount >= required:
-		var leader = FinishTrick.leader_after_pass(active_seats, lastPlaySeat, func(seat): return next_unfinished_seat(seat))
+	if pass_plan["trickEnded"]:
 		currentCombo = null
 		currentCards = []
-		passCount = 0
-		turnSeat = leader
-		push_history("其余 %d 家都不要，轮到 %s 重新出牌" % [required, seat_player_name(leader)])
+		turnSeat = pass_plan["leader"]
+		push_history("其余 %d 家都不要，轮到 %s 重新出牌" % [
+			pass_plan["requiredPasses"],
+			seat_player_name(pass_plan["leader"]),
+		])
 	else:
-		turnSeat = next_unfinished_seat(int(player["seat"]))
+		turnSeat = pass_plan["nextSeat"]
 
 
 func claim_landlord_group(seat: int, group: Dictionary) -> void:
