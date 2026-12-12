@@ -11,6 +11,7 @@ const Modes = preload("res://scripts/core/modes.gd")
 const Seats = preload("res://scripts/core/seats.gd")
 const Util = preload("res://scripts/core/util.gd")
 const Evaluate = preload("res://scripts/ai/evaluate.gd")
+const Planner = preload("res://scripts/game/landlord_group_planner.gd")
 
 const INITIAL_SCORE := 100
 const CHAT_VISIBLE_MS := 10000
@@ -587,290 +588,58 @@ func _all_landlords_are_bots() -> bool:
 	return true
 
 
-## 4 地主 / 4 组（以及未来不等组）的通用 AI 选组：
-## 每个 AI 只看自己的手牌评估每组，再用小规模全局分配避免互相抢组。
+## 4 地主 / 4 组（以及未来不等组）的通用 AI 选组。
+## 具体计算已移到 scripts/game/landlord_group_planner.gd；这里只负责提供快照和写入历史。
+func _landlord_planner_context() -> Dictionary:
+	var names: Array = []
+	for seat in seats.size():
+		names.append(seat_player_name(seat))
+	return {
+		"landlordSeats": landlordSeats,
+		"landlordGroups": landlordGroups,
+		"landlordEntitlements": landlordEntitlements,
+		"hands": hands,
+		"cardsVisible": cards_visible(),
+		"allLandlordsAreBots": _all_landlords_are_bots(),
+		"handFeatures": handFeatures,
+		"seatNames": names,
+		"gapInfo": landlord_gap_info(),
+	}
+
+
+func _apply_landlord_plan(result: Dictionary):
+	if result.get("plan") == null:
+		return null
+	landlordGroupPreferences = result["preferences"]
+	record_ai_landlord_preferences(
+		result["preferences"],
+		result["assignment"],
+		str(result["reason"]),
+	)
+	return result["plan"]
+
+
 func build_multi_ai_landlord_group_plan():
-	var groups := landlordGroups
-	if groups.is_empty() or landlordSeats.is_empty():
-		return null
-	if not cards_visible():
-		return null
-	if not _all_landlords_are_bots():
-		return null
-	if not handFeatures.is_valid():
-		return null
-
-	var slots: Array = []
-	for seat in landlordSeats:
-		for _index in maxi(0, int(landlordEntitlements[seat])):
-			slots.append(seat)
-	if slots.size() != groups.size():
-		return null
-
-	var moves_by_seat_group: Dictionary = {}
-	for seat in landlordSeats:
-		var hand: Array = hands[seat]
-		for group_index in groups.size():
-			var merged: Array = hand.duplicate()
-			merged.append_array(groups[group_index]["cards"])
-			moves_by_seat_group["%d:%d" % [seat, group_index]] = int(handFeatures.call(merged).get("moves", 0))
-
-	var state := { "best": null, "bestScore": -INF }
-	var used: Array = Util.filled(groups.size(), false)
-	var assignment: Array = Util.filled(slots.size(), -1)
-	_search_group_assignment(0, 0.0, slots, groups, used, assignment, moves_by_seat_group, state)
-	if state["best"] == null:
-		return null
-
-	var preferences: Array = []
-	for seat in landlordSeats:
-		var scored: Array = []
-		var preferred = null
-		for index in groups.size():
-			var moves := int(moves_by_seat_group.get("%d:%d" % [seat, index], 0))
-			var item := {
-				"groupId": groups[index]["id"],
-				"index": index + 1,
-				"score": roundf(100.0 / (1.0 + moves) * 10.0) / 10.0,
-			}
-			scored.append(item)
-			if preferred == null or float(item["score"]) > float(preferred["score"]):
-				preferred = item
-		preferences.append({
-			"seat": seat,
-			"name": seat_player_name(seat),
-			"groups": scored,
-			"preferredGroupId": preferred["groupId"] if preferred != null else null,
-			"preferredGroupIndex": preferred["index"] if preferred != null else null,
-			"preferredScore": preferred["score"] if preferred != null else 0,
-		})
-
-	var plan: Dictionary = {}
-	var best: Array = state["best"]
-	for slot_index in best.size():
-		plan[groups[int(best[slot_index])]["id"]] = slots[slot_index]
-	var assignment_list: Array = []
-	for index in groups.size():
-		var seat = plan[groups[index]["id"]]
-		assignment_list.append({
-			"groupId": groups[index]["id"],
-			"index": index + 1,
-			"seat": seat,
-			"name": seat_player_name(seat),
-		})
-	landlordGroupPreferences = preferences
-	record_ai_landlord_preferences(preferences, assignment_list, "多地主按各自手牌偏好全局分配")
-	return plan
+	return _apply_landlord_plan(Planner.build_multi_group_plan(_landlord_planner_context()))
 
 
-func _search_group_assignment(position: int, score: float, slots: Array, groups: Array, used: Array,
-		assignment: Array, moves_by_seat_group: Dictionary, state: Dictionary) -> void:
-	if position == slots.size():
-		if score > float(state["bestScore"]):
-			state["bestScore"] = score
-			state["best"] = assignment.duplicate()
-		return
-	var seat: int = slots[position]
-	for group_index in groups.size():
-		if used[group_index]:
-			continue
-		used[group_index] = true
-		assignment[position] = group_index
-		_search_group_assignment(
-			position + 1,
-			score - float(moves_by_seat_group.get("%d:%d" % [seat, group_index], 0)),
-			slots,
-			groups,
-			used,
-			assignment,
-			moves_by_seat_group,
-			state
-		)
-		assignment[position] = -1
-		used[group_index] = false
-
-
-## 两个地主都是 AI 时，各自只用自己的手牌评估两组牌，形成偏好；再按偏好分配。
 func build_ai_landlord_group_plan():
-	if landlordSeats.size() != 2 or landlordGroups.size() != 2:
-		return build_multi_ai_landlord_group_plan()
-	# 测试模式隐藏地主牌时，AI 也不应评估牌面，直接走随机选组。
-	if not cards_visible():
-		return null
-	if not _all_landlords_are_bots():
-		return null
-	if not handFeatures.is_valid():
-		return null
-
-	var groups: Array = []
-	for index in landlordGroups.size():
-		groups.append({ "group": landlordGroups[index], "index": index + 1 })
-
-	var preferences: Array = []
-	for seat in landlordSeats:
-		var player = Seats.player_at(self, seat)
-		var hand: Array = hands[seat]
-		# 只使用“自己的手牌 + 这一组地主牌”，不触碰另一个 AI 的手牌。
-		var moves: Array = []
-		for item in groups:
-			var merged: Array = hand.duplicate()
-			merged.append_array(item["group"]["cards"])
-			moves.append(int(handFeatures.call(merged).get("moves", 0)))
-		var total := int(moves[0]) + int(moves[1])
-		var score0 := roundf(100.0 * float(moves[1]) / float(total) * 10.0) / 10.0 if total > 0 else 50.0
-		var score1 := roundf((100.0 - score0) * 10.0) / 10.0
-		var preferred_group = null
-		if score0 > score1:
-			preferred_group = groups[0]
-		elif score1 > score0:
-			preferred_group = groups[1]
-		var group_scores: Array = []
-		for index in groups.size():
-			group_scores.append({
-				"groupId": groups[index]["group"]["id"],
-				"index": groups[index]["index"],
-				"score": score0 if index == 0 else score1,
-			})
-		preferences.append({
-			"seat": seat,
-			"name": str(player["name"]) if player != null else seat_player_name(seat),
-			"groups": group_scores,
-			"preferredGroupId": preferred_group["group"]["id"] if preferred_group != null else null,
-			"preferredGroupIndex": preferred_group["index"] if preferred_group != null else null,
-			"preferredScore": maxf(score0, score1) if preferred_group != null else 50,
-			"moves": moves,
-		})
-
-	var first_preference: Dictionary = preferences[0]
-	var second_preference: Dictionary = preferences[1]
-	var first_group: Dictionary = groups[0]
-	var second_group: Dictionary = groups[1]
-	var assignment_by_seat: Dictionary = {}
-	var reason := ""
-
-	var group_by_id := func(group_id):
-		return first_group if group_id == first_group["group"]["id"] else second_group
-	var other_group := func(group):
-		return second_group if group == first_group else first_group
-
-	if first_preference["preferredGroupId"] != null and second_preference["preferredGroupId"] != null:
-		if first_preference["preferredGroupId"] != second_preference["preferredGroupId"]:
-			# 偏好不同：各拿自己的偏好组。
-			assignment_by_seat[first_preference["seat"]] = group_by_id.call(first_preference["preferredGroupId"])
-			assignment_by_seat[second_preference["seat"]] = group_by_id.call(second_preference["preferredGroupId"])
-			reason = "偏好组不同"
-		else:
-			# 偏好相同：偏好分高者拿；同分按“先出牌地主”规则。
-			var preferred: Dictionary = group_by_id.call(first_preference["preferredGroupId"])
-			var winner: int
-			if first_preference["preferredScore"] != second_preference["preferredScore"]:
-				winner = first_preference["seat"] if float(first_preference["preferredScore"]) > float(second_preference["preferredScore"]) else second_preference["seat"]
-				reason = "偏好组相同，偏好分高者优先"
-			else:
-				winner = choose_by_first_player_priority(first_preference["seat"], second_preference["seat"])
-				reason = "偏好组相同且同分，按先出牌地主优先"
-			var loser: int = second_preference["seat"] if winner == first_preference["seat"] else first_preference["seat"]
-			assignment_by_seat[winner] = preferred
-			assignment_by_seat[loser] = other_group.call(preferred)
-	elif first_preference["preferredGroupId"] != null or second_preference["preferredGroupId"] != null:
-		# 一方无明确偏好：有偏好的拿偏好组，另一方拿剩余组。
-		var decided: Dictionary = first_preference if first_preference["preferredGroupId"] != null else second_preference
-		var flexible: Dictionary = second_preference if decided == first_preference else first_preference
-		var preferred: Dictionary = group_by_id.call(decided["preferredGroupId"])
-		assignment_by_seat[decided["seat"]] = preferred
-		assignment_by_seat[flexible["seat"]] = other_group.call(preferred)
-		reason = "一方无明确偏好"
-	else:
-		# 双方都 50/50：先出牌地主拿第 1 组，另一方第 2 组。
-		var winner: int = choose_by_first_player_priority(first_preference["seat"], second_preference["seat"])
-		var loser: int = second_preference["seat"] if winner == first_preference["seat"] else first_preference["seat"]
-		assignment_by_seat[winner] = first_group
-		assignment_by_seat[loser] = second_group
-		reason = "双方均无明确偏好，按先出牌地主优先"
-
-	var plan: Dictionary = {}
-	for seat in assignment_by_seat.keys():
-		plan[assignment_by_seat[seat]["group"]["id"]] = seat
-	var assignment: Array = []
-	for item in groups:
-		var seat = plan[item["group"]["id"]]
-		assignment.append({
-			"groupId": item["group"]["id"],
-			"index": item["index"],
-			"seat": seat,
-			"name": seat_player_name(seat),
-		})
-	landlordGroupPreferences = preferences
-	record_ai_landlord_preferences(preferences, assignment, reason)
-	return plan
+	return _apply_landlord_plan(Planner.build_plan(_landlord_planner_context()))
 
 
 ## 与 prepare_first_player 共用“地主到下一地主之间农民数最多”的判定。
 func landlord_gap_info() -> Dictionary:
-	var seat_count := seats.size()
-	var gaps: Array = []
-	for from_seat in landlordSeats:
-		var farmers_passed := 0
-		for offset in range(1, seat_count + 1):
-			var seat: int = (int(from_seat) + offset) % seat_count
-			if is_landlord_seat(seat):
-				break
-			farmers_passed += 1
-		gaps.append({ "seat": from_seat, "farmersPassed": farmers_passed })
-	var max_gap := 0
-	for item in gaps:
-		max_gap = maxi(max_gap, int(item["farmersPassed"]))
-	var candidates: Array = []
-	for item in gaps:
-		if int(item["farmersPassed"]) == max_gap:
-			candidates.append(item["seat"])
-	return { "gaps": gaps, "maxGap": max_gap, "candidates": candidates }
+	return Planner.landlord_gap_info(landlordSeats, seats.size())
 
 
 func choose_by_first_player_priority(first_candidate: int, second_candidate: int) -> int:
-	var info := landlord_gap_info()
-	var first_gap := -1
-	var second_gap := -1
-	for item in info["gaps"]:
-		if int(item["seat"]) == first_candidate:
-			first_gap = int(item["farmersPassed"])
-		if int(item["seat"]) == second_candidate:
-			second_gap = int(item["farmersPassed"])
-	if first_gap != second_gap:
-		return first_candidate if first_gap > second_gap else second_candidate
-	return mini(first_candidate, second_candidate)
+	return Planner.choose_by_first_player_priority(landlord_gap_info(), first_candidate, second_candidate)
 
 
 func record_ai_landlord_preferences(preferences: Array, assignment: Array, reason: String) -> void:
-	var preference_parts: PackedStringArray = []
-	var public_preferences: Array = []
-	for item in preferences:
-		var score_parts: PackedStringArray = []
-		for group in item["groups"]:
-			score_parts.append("第%d组 %s" % [int(group["index"]), str(group["score"])])
-		var preferred := "，偏好第%d组" % int(item["preferredGroupIndex"]) if item["preferredGroupId"] != null else "，无明确偏好"
-		preference_parts.append("%s：%s%s" % [str(item["name"]), " / ".join(score_parts), preferred])
-		public_preferences.append({
-			"seat": item["seat"],
-			"name": item["name"],
-			"groups": item["groups"],
-			"preferredGroupId": item["preferredGroupId"],
-			"preferredGroupIndex": item["preferredGroupIndex"],
-			"preferredScore": item["preferredScore"],
-		})
-	var assignment_parts: PackedStringArray = []
-	for item in assignment:
-		assignment_parts.append("%s 第%d组" % [str(item["name"]), int(item["index"])])
-	push_history("AI地主偏好：%s；分配：%s（%s）" % [
-		"；".join(preference_parts),
-		"；".join(assignment_parts),
-		reason,
-	], {
-		"type": "aiPreference",
-		"preferences": public_preferences,
-		"assignment": assignment,
-		"reason": reason,
-	})
+	var formatted := Planner.format_preference_history(preferences, assignment, reason)
+	push_history(formatted["text"], formatted["event"])
+
 
 
 func start_playing(first_seat: int) -> void:
@@ -888,21 +657,7 @@ func start_playing(first_seat: int) -> void:
 
 
 func landlord_first_player_advantage(seat: int) -> Dictionary:
-	var features: Dictionary = handFeatures.call(hands[seat])
-	# 只看自己的牌：手数越少、炸弹/高牌越多，先手优势越大。
-	var bombs := int(features.get("bombs", 0))
-	var high_cards := int(features.get("highCards", 0))
-	var jokers := int(features.get("jokers", 0))
-	var twos := int(features.get("twos", 0))
-	var moves := int(features.get("moves", 0))
-	return {
-		"seat": seat,
-		"moves": moves,
-		"bombs": bombs,
-		"highCards": high_cards,
-		"jokers": jokers,
-		"score": bombs * 120 + high_cards * 9 + jokers * 18 + twos * 4 - moves * 100,
-	}
+	return Planner.landlord_first_player_advantage(handFeatures, hands[seat], seat)
 
 
 func prepare_first_player() -> void:
@@ -915,17 +670,11 @@ func prepare_first_player() -> void:
 
 	# 全部地主都是 AI：各自按自己手牌计算先手优势，优势大的一方先出。
 	if landlordSeats.size() > 1 and _all_landlords_are_bots() and handFeatures.is_valid():
-		var advantages: Array = []
-		for seat in landlordSeats:
-			advantages.append(landlord_first_player_advantage(seat))
-		advantages.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			if a["score"] != b["score"]:
-				return float(a["score"]) > float(b["score"])
-			if a["bombs"] != b["bombs"]:
-				return int(a["bombs"]) > int(b["bombs"])
-			if a["highCards"] != b["highCards"]:
-				return int(a["highCards"]) > int(b["highCards"])
-			return int(a["seat"]) < int(b["seat"]))
+		var advantages: Array = Planner.rank_first_player_advantages(
+			landlordSeats,
+			hands,
+			handFeatures,
+		)
 		var first := int(advantages[0]["seat"])
 		var detail_parts: PackedStringArray = []
 		for item in advantages:
