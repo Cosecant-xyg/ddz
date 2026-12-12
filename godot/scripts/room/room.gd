@@ -15,6 +15,8 @@ const Planner = preload("res://scripts/game/landlord_group_planner.gd")
 const RoundSetup = preload("res://scripts/game/round_setup.gd")
 const FirstPlayerPlanner = preload("res://scripts/game/first_player_planner.gd")
 const TurnFlowPlanner = preload("res://scripts/game/turn_flow_planner.gd")
+const RoundSettlement = preload("res://scripts/game/round_settlement.gd")
+const RoundArchive = preload("res://scripts/game/round_archive.gd")
 
 const INITIAL_SCORE := 100
 const CHAT_VISIBLE_MS := 10000
@@ -303,97 +305,49 @@ func reset_round_scoring() -> void:
 func apply_settlement(p_winner_seat: int):
 	if landlordSeats.is_empty():
 		return null
-	var landlord_won := is_landlord_seat(p_winner_seat)
-	var landlords := landlordSeats.duplicate()
-	var farmers := farmer_seats()
-	var winner_seats := landlords if landlord_won else farmers
-	var loser_seats := farmers if landlord_won else landlords
 	var remaining_cards: Array = []
 	for seat in seats.size():
 		remaining_cards.append(hands[seat].size())
-	var result := Scoring.compute_settlement({
+	var current_scores: Array = []
+	var has_players: Array = []
+	var seat_names: Array = []
+	for seat in seats.size():
+		var player = Seats.player_at(self, seat)
+		current_scores.append(player["score"] if player != null else INITIAL_SCORE)
+		has_players.append(player != null)
+		seat_names.append(seat_player_name(seat))
+	var built := RoundSettlement.build({
+		"winnerSeat": p_winner_seat,
+		"landlordSeats": landlordSeats,
+		"playerIds": seats,
+		"seatNames": seat_names,
 		"poolScore": scoreState["total"],
-		"seatCount": seats.size(),
-		"winnerSeats": winner_seats,
-		"loserSeats": loser_seats,
 		"finishedOrder": finishedOrder,
 		"cardsPlayed": cardsPlayed,
 		"remainingCards": remaining_cards,
+		"baseScore": baseScore,
+		"multiplier": multiplier,
+		"bombCount": bombCount,
+		"startScores": roundStartScores,
+		"currentScores": current_scores,
+		"hasPlayers": has_players,
 	})
-	var deltas: Array = result["deltas"]
-	var start_scores := roundStartScores.duplicate()
-	var player_ids := seats.duplicate()
-	var end_scores: Array = []
-	for seat in seats.size():
-		var player = Seats.player_at(self, seat)
-		end_scores.append(player["score"] if player != null else INITIAL_SCORE)
+	if built.is_empty():
+		return null
+	var settlement_snapshot: Dictionary = built["settlement"]
+	var deltas: Array = settlement_snapshot["deltas"]
 	for seat in seats.size():
 		var player = Seats.player_at(self, seat)
 		if player != null:
 			var current = player["score"] if Util.is_number(player["score"]) else INITIAL_SCORE
 			player["score"] = float(current) + float(deltas[seat])
-			end_scores[seat] = player["score"]
-
-	settlement = {
-		"winnerSeat": p_winner_seat,
-		"landlordWon": landlord_won,
-		"baseScore": baseScore,
-		"multiplier": multiplier,
-		"bombCount": bombCount,
-		"unitScore": result["poolScore"],
-		"poolScore": result["poolScore"],
-		"deltas": deltas,
-		"winnerWeights": result["winnerWeights"],
-		"loserWeights": result["loserWeights"],
-		"finishBonus": result["finishBonus"],
-		"cardsPlayed": cardsPlayed.duplicate(),
-		"finishedOrder": finishedOrder.duplicate(),
-		"playerIds": player_ids,
-		"startScores": start_scores,
-		"endScores": end_scores,
-	}
-
-	var summary_parts: PackedStringArray = []
-	for seat in deltas.size():
-		var delta: float = float(deltas[seat])
-		summary_parts.append("%s %s%s" % [
-			seat_player_name(seat),
-			"+" if delta >= 0 else "",
-			format_score(delta),
-		])
-	push_history(
-		"本局结算：本局总分 %s，倍率 x%s，%s，%s" % [
-			format_score(result["poolScore"]),
-			format_score(multiplier),
-			"地主阵营获胜" if landlord_won else "农民阵营获胜",
-			"，".join(summary_parts),
-		],
-		{
-			"type": "victory",
-			"camp": "地主" if landlord_won else "农民",
-			"winnerSeat": p_winner_seat,
-			"name": seat_player_name(p_winner_seat),
-			"unitScore": result["poolScore"],
-		}
-	)
+	settlement = settlement_snapshot
+	push_history(built["historyText"], built["historyEvent"])
 	return settlement
 
 
 func remaining_hands_snapshot() -> Array:
-	var result: Array = []
-	for seat in seats.size():
-		var player_id = seats[seat]
-		if player_id == null or player_id == "" or hands[seat].is_empty():
-			continue
-		var player = players.get(player_id)
-		result.append({
-			"seat": seat,
-			"name": str(player["name"]) if player != null else seat_player_name(seat),
-			"role": "地主" if is_landlord_seat(seat) else "农民",
-			"isBot": bool(player != null and player.get("isBot", false)),
-			"cards": Cards.clone_cards(hands[seat]),
-		})
-	return result
+	return RoundArchive.build_remaining_hands(seats, hands, players, landlordSeats)
 
 
 ## 每局结束时保存一份完整快照，供“历史对局”逐页查看；只保存已结束的对局。
@@ -402,63 +356,24 @@ func archive_round():
 		return null
 	if roundArchived == round:
 		return null
-	var events: Array = []
-	for entry in history:
-		if int(entry["round"]) == round:
-			events.append({
-				"ts": entry["ts"],
-				"round": entry["round"],
-				"text": entry["text"],
-				"event": entry.get("event", null),
-			})
-	if events.size() > HISTORY_LIMIT:
-		events = events.slice(events.size() - HISTORY_LIMIT)
-	var mode := mode_of()
-	var archived_players: Array = []
-	for seat in seats.size():
-		var player_id = seats[seat]
-		if player_id == null or player_id == "":
-			continue
-		var player = players.get(player_id)
-		var participated := false
-		if settlement != null and settlement.get("playerIds") != null:
-			participated = settlement["playerIds"][seat] == player_id
-		archived_players.append({
-			"id": player_id,
-			"seat": seat,
-			"name": str(player["name"]) if player != null else seat_player_name(seat),
-			"role": "地主" if is_landlord_seat(seat) else "农民",
-			"entitlement": int(landlordEntitlements[seat]) if landlordEntitlements[seat] != null else 0,
-			"isBot": bool(player != null and player.get("isBot", false)),
-			"score": player["score"] if (player != null and Util.is_number(player["score"])) else INITIAL_SCORE,
-			"roundStartScore": settlement["startScores"][seat] if participated else (player["score"] if player != null else INITIAL_SCORE),
-			"roundDelta": settlement["deltas"][seat] if participated else null,
-			"cardsPlayed": settlement["cardsPlayed"][seat] if participated else int(cardsPlayed[seat]),
-			"bombsPlayed": int(bombsPlayed[seat]),
-			"finishBonus": settlement["finishBonus"][seat] if participated else 0,
-			"remainingCards": hands[seat].size(),
-			"finishedPosition": finishedOrder.find(seat) + 1 if finishedOrder.has(seat) else null,
-		})
-	var archive := {
+	var archive := RoundArchive.build({
 		"round": round,
 		"archivedAt": now_ms(),
-		"mode": {
-			"id": mode["id"],
-			"name": mode["name"],
-			"playerCount": mode["playerCount"],
-			"deckCount": mode["deckCount"],
-			"landlordSlots": mode["landlordSlots"],
-			"farmerHandCount": mode["farmerHandCount"],
-			"landlordGroupSize": mode["landlordGroupSize"],
-		},
+		"mode": mode_of(),
 		"winnerSeat": winnerSeat,
-		"winnerCamp": ("landlord" if settlement["landlordWon"] else "farmer") if settlement != null else null,
-		"settlement": settlement.duplicate(true) if settlement != null else null,
-		"players": archived_players,
-		"events": events,
-		"remainingHands": remaining_hands_snapshot(),
-		"historyText": events.map(func(entry): return str(entry["text"])),
-	}
+		"settlement": settlement,
+		"seats": seats,
+		"hands": hands,
+		"players": players,
+		"landlordSeats": landlordSeats,
+		"landlordEntitlements": landlordEntitlements,
+		"cardsPlayed": cardsPlayed,
+		"bombsPlayed": bombsPlayed,
+		"finishedOrder": finishedOrder,
+		"history": history,
+		"historyLimit": HISTORY_LIMIT,
+		"initialScore": INITIAL_SCORE,
+	})
 	roundArchives.append(archive)
 	roundArchived = round
 	return archive
