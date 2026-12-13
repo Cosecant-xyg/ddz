@@ -4,6 +4,7 @@ extends RefCounted
 ## 本模块不广播、不维护计时器、不安排机器人；GameServer 负责这些应用调度。
 
 const Room = preload("res://scripts/room/room.gd")
+const LandlordPhaseActions = preload("res://scripts/server/landlord_phase_actions.gd")
 
 
 ## 返回 { "handled": bool }。handled=false 表示预览过期、座位不再托管或动作不合法，
@@ -18,29 +19,18 @@ static func execute(room: Room, preview, auto_play_seats: Dictionary) -> Diction
 
 	match str(plan["action"]):
 		"keepLandlordAssignment":
-			if room.phase != "landlordAssignment" or room.pendingAssignmentSeat == null \
-					or int(room.pendingAssignmentSeat) != seat:
-				return { "handled": false }
-			room.push_history("%s 通过 AI 托管自己保留全部地主名额（独龙）" % room.seat_player_name(seat))
-			room.begin_landlord_card_selection()
-			return { "handled": true }
+			var result: Dictionary = LandlordPhaseActions.keep_landlord_assignment(room, _seat_player(room, seat), "auto")
+			return { "handled": bool(result["ok"]) }
 		"claimGroup":
-			if room.phase != "landlordCardSelection":
-				return { "handled": false }
-			var group: Variant = null
-			for item in room.landlordGroups:
-				if item["id"] == str(plan["groupId"]):
-					group = item
-					break
-			if group == null or group["claimedBy"] != null or room.pending_group_picks(seat) <= 0:
-				return { "handled": false }
-			room.claim_landlord_group(seat, group)
-			return { "handled": true }
+			var result: Dictionary = LandlordPhaseActions.claim_landlord_group(
+				room, _seat_player(room, seat), str(plan["groupId"])
+			)
+			return { "handled": bool(result["ok"]) }
 		"firstPlayer":
-			if room.phase != "firstPlayerSelection":
-				return { "handled": false }
-			room.start_playing(int(plan["firstSeat"]))
-			return { "handled": true }
+			var result: Dictionary = LandlordPhaseActions.select_first_player(
+				room, _seat_player(room, seat), int(plan["firstSeat"]), false
+			)
+			return { "handled": bool(result["ok"]) }
 		"play":
 			if room.phase != "playing" or room.turnSeat == null or int(room.turnSeat) != seat:
 				return { "handled": false }

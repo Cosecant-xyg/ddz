@@ -5,11 +5,11 @@ extends RefCounted
 
 const Cards = preload("res://scripts/core/cards.gd")
 const Combo = preload("res://scripts/core/combo.gd")
+const LandlordPhaseActions = preload("res://scripts/server/landlord_phase_actions.gd")
 const RoomAdmin = preload("res://scripts/server/room_admin.gd")
 const RoomSocial = preload("res://scripts/server/room_social.gd")
 const Room = preload("res://scripts/room/room.gd")
 const State = preload("res://scripts/room/state.gd")
-const Util = preload("res://scripts/core/util.gd")
 
 
 
@@ -107,84 +107,16 @@ static func handle(room: Room, player_id, body: Dictionary) -> Dictionary:
 		return _finish_action(room, player_id, RoomAdmin.start_round(room, player_id, action))
 
 	if action == "assignLandlord":
-		if room.phase != "landlordAssignment" or room.pendingAssignmentSeat != seat:
-			return _error("当前不由你指定地主", 409)
-		var raw_target = body.get("targetSeat")
-		var has_target: bool = not _is_blank(raw_target)
-		if has_target:
-			var target_seat := _int_or(raw_target)
-			if not Util.is_int(raw_target) or target_seat < 0 or target_seat >= room.seats.size():
-				return _error("指定的座位不存在")
-			if target_seat == seat or int(room.markerCounts[target_seat]) > 0 or room.is_landlord_seat(target_seat):
-				return _error("只能指定没有地主标记牌的玩家")
-			room.landlordEntitlements[seat] = int(room.landlordEntitlements[seat]) - 1
-			room.landlordEntitlements[target_seat] = int(room.landlordEntitlements[target_seat]) + 1
-			room.set_landlord_seats(room.landlordSeats + [target_seat])
-			room.push_history("%s 指定 %s 成为地主" % [str(player["name"]), room.seat_player_name(target_seat)])
-		else:
-			room.push_history("%s 自己保留全部地主名额" % str(player["name"]))
-
-		if has_target and int(room.landlordEntitlements[seat]) > 1:
-			room.push_history("%s 还可以继续指定地主" % str(player["name"]))
-		else:
-			room.begin_landlord_card_selection()
-		return _ok(room, player_id)
+		return _finish_action(room, player_id, LandlordPhaseActions.assign_landlord(room, player, body))
 
 	if action == "claimLandlordGroup":
-		if room.phase != "landlordCardSelection":
-			return _error("当前不是选择地主牌阶段", 409)
-		if not room.is_landlord_seat(seat) or room.pending_group_picks(seat) <= 0:
-			return _error("你没有待选择的地主牌组", 409)
-		var group_id := str(body.get("groupId", ""))
-		var group = null
-		for item in room.landlordGroups:
-			if str(item["id"]) == group_id:
-				group = item
-				break
-		if group == null:
-			return _error("地主牌组不存在", 404)
-		if group["claimedBy"] != null:
-			return _error("第 %d 组地主牌已被 %s 选走，请选择另一组" % [
-				int(group_id.split("-")[1]),
-				room.seat_player_name(int(group["claimedBy"])),
-			], 409)
-		room.claim_landlord_group(seat, group)
-		return _ok(room, player_id)
+		return _finish_action(room, player_id, LandlordPhaseActions.claim_landlord_group(room, player, str(body.get("groupId", ""))))
 
 	if action == "selectFirstPlayer":
-		if room.phase != "firstPlayerSelection" or not room.is_landlord_seat(seat):
-			return _error("当前不由你决定首次出牌玩家", 409)
-		var raw_first = body.get("firstSeat")
-		var first_seat := _int_or(raw_first)
-		if not Util.is_int(raw_first) or not room.firstPlayerCandidates.has(first_seat):
-			return _error("只能从并列候选地主中选择")
-		room.push_history("%s 决定了首次出牌玩家" % str(player["name"]))
-		room.start_playing(first_seat)
-		return _ok(room, player_id)
+		return _finish_action(room, player_id, LandlordPhaseActions.select_first_player(room, player, body.get("firstSeat")))
 
 	if action == "bid":
-		if room.phase != "bidding":
-			return _error("当前不是叫分阶段", 409)
-		if room.bidTurnSeat != seat:
-			return _error("还没轮到你叫分", 409)
-		var raw_score = body.get("score")
-		var score := _int_or(raw_score)
-		if not Util.is_int(raw_score) or score < 0 or score > 3:
-			return _error("叫分必须是 0 到 3")
-		if room.bids[seat] != null:
-			return _error("你已经叫过分了", 409)
-		room.bids[seat] = score
-		room.push_history("%s 选择了 %s" % [str(player["name"]), "不叫" if score == 0 else "%d 分" % score])
-		room.bidTurnSeat = (seat + 1) % room.seats.size()
-		var all_bid := true
-		for bid in room.bids:
-			if bid == null:
-				all_bid = false
-				break
-		if all_bid:
-			room.resolve_bidding()
-		return _ok(room, player_id)
-
+		return _finish_action(room, player_id, LandlordPhaseActions.bid(room, player, body.get("score")))
 	if action == "preview":
 		var ids: Array = body.get("cardIds", [])
 		if ids.is_empty():

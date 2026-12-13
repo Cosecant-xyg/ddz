@@ -3,6 +3,7 @@ extends RefCounted
 ##
 ## 本模块不安排计时、不广播、不发送信号；GameServer 继续负责调度边界。
 
+const LandlordPhaseActions = preload("res://scripts/server/landlord_phase_actions.gd")
 const Room = preload("res://scripts/room/room.gd")
 
 
@@ -19,53 +20,17 @@ static func execute(room: Room, player: Dictionary, plan) -> Dictionary:
 
 	match str(plan.get("action", "")):
 		"keepLandlordAssignment":
-			if room.phase != "landlordAssignment" or room.pendingAssignmentSeat == null \
-					or int(room.pendingAssignmentSeat) != seat:
-				return { "handled": false }
-			room.push_history("%s 自己保留全部地主名额" % str(player["name"]))
-			room.begin_landlord_card_selection()
-			return { "handled": true }
+			var result: Dictionary = LandlordPhaseActions.keep_landlord_assignment(room, player)
+			return { "handled": bool(result["ok"]) }
 		"claimGroup":
-			if room.phase != "landlordCardSelection" or room.pending_group_picks(seat) <= 0:
-				return { "handled": false }
-			var group: Variant = null
-			for item in room.landlordGroups:
-				if item["id"] == str(plan.get("groupId", "")):
-					group = item
-					break
-			if group == null or group["claimedBy"] != null:
-				return { "handled": false }
-			room.claim_landlord_group(seat, group)
-			return { "handled": true }
+			var result: Dictionary = LandlordPhaseActions.claim_landlord_group(room, player, str(plan.get("groupId", "")))
+			return { "handled": bool(result["ok"]) }
 		"firstPlayer":
-			if room.phase != "firstPlayerSelection":
-				return { "handled": false }
-			var first_seat := int(plan.get("firstSeat", -1))
-			if first_seat < 0 or first_seat >= room.seats.size():
-				return { "handled": false }
-			room.start_playing(first_seat)
-			return { "handled": true }
+			var result: Dictionary = LandlordPhaseActions.select_first_player(room, player, plan.get("firstSeat", -1), false)
+			return { "handled": bool(result["ok"]) }
 		"bid":
-			if room.phase != "bidding" or room.bidTurnSeat == null \
-					or int(room.bidTurnSeat) != seat or seat >= room.bids.size() \
-					or room.bids[seat] != null:
-				return { "handled": false }
-			var score := int(plan.get("score", 0))
-			if score < 0 or score > 3:
-				return { "handled": false }
-			room.bids[seat] = score
-			room.push_history("%s 选择了 %s" % [
-				str(player["name"]), "不叫" if score == 0 else "%d 分" % score,
-			])
-			room.bidTurnSeat = (seat + 1) % room.seats.size()
-			var all_bid := true
-			for bid in room.bids:
-				if bid == null:
-					all_bid = false
-					break
-			if all_bid:
-				room.resolve_bidding()
-			return { "handled": true }
+			var result: Dictionary = LandlordPhaseActions.bid(room, player, plan.get("score", -1))
+			return { "handled": bool(result["ok"]) }
 		"play":
 			if room.phase != "playing" or room.turnSeat == null or int(room.turnSeat) != seat:
 				return { "handled": false }
