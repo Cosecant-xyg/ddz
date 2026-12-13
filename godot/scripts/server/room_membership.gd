@@ -1,6 +1,6 @@
 extends RefCounted
 ## 房间成员协调：统一处理身份归一化、入座、重连、离开与断线标记。
-## 本模块只修改 Room 的成员字段，不依赖 ENet、UI、GameServer 计时器或广播。
+## 本模块只修改 Room 的成员字段，不依赖 ENet、UI、服务器计时器或广播。
 
 const Room = preload("res://scripts/room/room.gd")
 const Util = preload("res://scripts/core/util.gd")
@@ -117,7 +117,7 @@ static func join(room: Room, player_id: String, name: String, debug: bool = fals
 	}
 
 
-## 将玩家从成员状态中移除。房间字典、计时器和广播由 GameServer 处理。
+## 将玩家从成员状态中移除。房间字典、计时器和广播由 GameServer 门面处理。
 static func leave(room: Room, player_id: String) -> Dictionary:
 	var player = room.players.get(player_id)
 	if player == null:

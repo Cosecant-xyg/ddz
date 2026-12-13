@@ -1,7 +1,7 @@
 extends RefCounted
 ## 机器人回合控制：串联行动者判定、动作规划和执行。
 ##
-## 本模块不持有服务器计时器、不广播、不推动 tick。GameServer 负责把
+## 本模块不持有服务器计时器、不广播、不推动 tick。ServerTickController 负责把
 ## schedule_deadline() 的返回值写入 runtime，并在 execute_step() 后刷新状态。
 
 const Room = preload("res://scripts/room/room.gd")

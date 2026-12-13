@@ -1,7 +1,7 @@
 extends RefCounted
 ## 机器人动作规划：把机器人当前阶段转换为可执行动作，不修改 Room。
 ##
-## GameServer 负责应用动作结果、计时、广播和信号。选组策略会复用 Agent 的随机数，
+## ServerTickController 负责应用动作结果、计时、广播和信号。选组策略会复用 Agent 的随机数，
 ## 因此本模块只做“决策”，不承诺随机数无关。
 
 const Combo = preload("res://scripts/core/combo.gd")

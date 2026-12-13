@@ -2,7 +2,7 @@ extends RefCounted
 ## 服务器自动化边界：AI 托管座位与真人超时动作的纯决策。
 ##
 ## 本模块只读取显式快照，不修改 Room、不读写计时器、不广播、不触发随机数。
-## GameServer 负责把决策应用到牌局并维护真实计时器。
+## ServerActionController / ServerTickController 负责把决策应用到牌局并维护真实计时器。
 
 const Room = preload("res://scripts/room/room.gd")
 
@@ -65,7 +65,7 @@ static func timeout_action(current_combo, has_legal_move: bool) -> Dictionary:
 
 
 ## 托管预览动作到实际执行的归一化决策。
-## 保留 GameServer 原分支名称，避免历史文案与测试协议变化。
+## 保留应用层原分支名称，避免历史文案与测试协议变化。
 static func preview_action_plan(preview) -> Dictionary:
 	if preview == null or typeof(preview) != TYPE_DICTIONARY:
 		return { "action": "none", "seat": -1 }

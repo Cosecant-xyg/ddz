@@ -2,7 +2,7 @@ extends RefCounted
 ## 机器人回合规划：只判断当前机器人行动者并选择兜底牌。
 ##
 ## 本模块只读取 Room 快照，不修改牌局、计时器、历史或广播。
-## GameServer 负责真实调度、业务执行和信号发送。
+## ServerTickController 负责真实调度、业务执行和信号发送。
 
 const Cards = preload("res://scripts/core/cards.gd")
 const Util = preload("res://scripts/core/util.gd")

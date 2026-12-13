@@ -1,7 +1,7 @@
 extends RefCounted
 ## 服务端计时规划：纯读取当前状态，判断回合计时、到期任务及执行顺序。
 ##
-## 本模块不修改 Room、不写 runtime 计时器、不广播。GameServer 负责应用
+## 本模块不修改 Room、不写 runtime 计时器、不广播。ServerTickScheduler 负责应用
 ## 规划结果并维护真实时间。这样计时策略可以独立测试，同时保持原有执行顺序。
 
 const Room = preload("res://scripts/room/room.gd")
@@ -32,7 +32,7 @@ static func bot_deadline(now: int, delay_ms: int) -> int:
 
 
 ## 计算并同步真人回合计时快照。
-## 返回 turnAt / turnSeat / turnDeadline 三项，由 GameServer 原样应用。
+## 返回 turnAt / turnSeat / turnDeadline 三项，由 ServerTickScheduler 原样应用。
 ## 当阶段不是出牌、没有行动者或行动者为机器人时，三个值全部清零。
 static func sync_turn_timer(room: Room, runtime: Dictionary, player_is_bot: bool,
 		now: int, timeout_ms: int) -> Dictionary:

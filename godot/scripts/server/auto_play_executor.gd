@@ -1,7 +1,7 @@
 extends RefCounted
 ## AI 托管执行边界：校验预览是否仍属于当前牌局，并把合法动作写入 Room。
 ##
-## 本模块不广播、不维护计时器、不安排机器人；GameServer 负责这些应用调度。
+## 本模块不广播、不维护计时器、不安排机器人；调用方的应用控制器负责这些应用调度。
 
 const Room = preload("res://scripts/room/room.gd")
 const LandlordPhaseActions = preload("res://scripts/server/landlord_phase_actions.gd")

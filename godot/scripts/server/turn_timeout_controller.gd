@@ -2,7 +2,7 @@ extends RefCounted
 ## 真人回合超时控制：把超时规划转换为一次真实的出牌阶段动作。
 ##
 ## 本模块不读写服务器 runtime、不广播，也不建立下一回合计时。
-## GameServer 负责判断当前截止时间是否归属该座位，并在执行后刷新状态。
+## ServerTickController 负责判断当前截止时间是否归属该座位，并在执行后刷新状态。
 
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")

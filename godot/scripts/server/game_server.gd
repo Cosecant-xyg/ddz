@@ -1,20 +1,17 @@
 extends RefCounted
-## 房间容器与对局调度：成员细节委托 RoomMembership，机器人/托管/计时委托各 planner。
-## 传输层（ENet）只负责收发 JSON，真正的房间逻辑、机器人回合与 AI 托管都在这里。
+## 房间容器与应用门面：成员/动作/tick 编排委托控制器，GameServer 只负责资源、
+## 信号与广播。传输层（ENet）只负责收发 JSON。
 
-const Modes = preload("res://scripts/core/modes.gd")
 const Room = preload("res://scripts/room/room.gd")
-const Actions = preload("res://scripts/room/actions.gd")
 const State = preload("res://scripts/room/state.gd")
-const ActionEntry = preload("res://scripts/server/action_entry.gd")
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 const BotTurnController = preload("res://scripts/server/bot_turn_controller.gd")
-const TurnTimeoutController = preload("res://scripts/server/turn_timeout_controller.gd")
 const ServerTickScheduler = preload("res://scripts/server/server_tick_scheduler.gd")
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
-const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
 const RoomMembership = preload("res://scripts/server/room_membership.gd")
 const RoomSessionController = preload("res://scripts/server/room_session_controller.gd")
+const ServerActionController = preload("res://scripts/server/server_action_controller.gd")
+const ServerTickController = preload("res://scripts/server/server_tick_controller.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
@@ -51,6 +48,7 @@ static func normalize_name(input) -> String:
 
 static func normalize_player_id(input) -> String:
 	return RoomMembership.normalize_player_id(input)
+
 
 func get_or_create_room(code: String, mode_id = "classic3") -> Room:
 	if rooms.has(code):
@@ -118,41 +116,18 @@ func leave(body: Dictionary) -> Dictionary:
 	broadcast(room)
 	return { "ok": true }
 
-func handle_action(body: Dictionary) -> Dictionary:
-	var room_code := normalize_room_code(body.get("roomCode"))
-	var player_id := normalize_player_id(body.get("playerId"))
-	if room_code == "":
-		return { "ok": false, "statusCode": 400, "error": "缺少房间号" }
-	if not rooms.has(room_code):
-		return { "ok": false, "statusCode": 400, "error": "房间不存在" }
-	var room: Room = rooms[room_code]
-	var player = room.players.get(player_id)
-	if player == null:
-		return { "ok": false, "statusCode": 403, "error": "玩家未在房间内" }
-	match ActionEntry.route(body.get("action")):
-		ActionEntry.ROUTE_ROOM_EVENT:
-			room_event.emit(room, "escapeClose", { "ts": Room.now_ms() })
-			return { "ok": true }
-		ActionEntry.ROUTE_AUTO_PLAY:
-			return _toggle_auto_play(room, player, body)
-		ActionEntry.ROUTE_KEEP_AUTO_PLAY:
-			return _toggle_keep_auto_play(room, player, body)
-		ActionEntry.ROUTE_HINT:
-			# 保留旧动作名以兼容现有客户端；实际语义是正常斗地主“提示”。
-			# hintIndex 让客户端连续点击时轮换服务端排好序的全部合法候选。
-			return {
-				"ok": true,
-				"recommendation": hint_for(room, int(player["seat"]), int(body.get("hintIndex", 0))),
-			}
 
-	var result: Dictionary = Actions.handle(room, player_id, body)
-	if bool(result.get("ok", false)):
-		_sync_turn_timer(room)
-		# Actions 在动作完成后立即生成了快照；这里补上本次动作产生的新回合截止时间。
-		result["state"] = State.build_state(room, player_id)
-		broadcast(room)
-		schedule_bot_turn(room)
-	return result
+## 动作编排由 ServerActionController 负责；这里只转发房间事件并返回响应。
+func handle_action(body: Dictionary) -> Dictionary:
+	var outcome := ServerActionController.handle(rooms, body, _scheduler, broadcast)
+	if outcome.has("roomEvent"):
+		var room_event_data: Dictionary = outcome["roomEvent"]
+		room_event.emit(
+			outcome.get("room"),
+			str(room_event_data.get("event", "")),
+			room_event_data.get("data", {}),
+		)
+	return outcome["response"]
 
 
 func broadcast(room: Room, now: int = -1) -> void:
@@ -167,70 +142,26 @@ func broadcast(room: Room, now: int = -1) -> void:
 
 
 # ---------------------------------------------------------------------------
-# 机器人回合
+# 兼容代理：对外保留旧接口，内部统一委托独立控制器。
 # ---------------------------------------------------------------------------
 
-func _seat_player(room: Room, seat: int) -> Variant:
-	var player_id = room.seats[seat] if seat >= 0 and seat < room.seats.size() else null
-	if player_id == null or player_id == "":
-		return null
-	return room.players.get(player_id)
 
-
-## 兼容代理：机器人回合的判定与执行统一委托 BotTurnController。
 func current_bot_turn_player(room: Room) -> Variant:
 	return BotTurnController.current_player(room)
-
-
-func _scheduling_now_ms() -> int:
-	return _scheduler.resolve_now()
 
 
 func schedule_bot_turn(room: Room, base_now: int = -1) -> void:
 	_scheduler.schedule_bot_turn(room, base_now)
 
 
-## 兼容代理：兜底选牌由 BotTurnController 统一对外提供。
 func choose_bot_card(room: Room, seat: int) -> Variant:
 	return BotTurnController.choose_card(room, seat)
 
 
-## 兼容入口：动作选择与状态写入由 BotTurnController 编排。
 func _run_bot_step(room: Room) -> void:
 	BotTurnController.execute_step(room)
 
 
-# ---------------------------------------------------------------------------
-# AI 托管
-# ---------------------------------------------------------------------------
-
-func _toggle_auto_play(room: Room, player: Dictionary, body: Dictionary) -> Dictionary:
-	var result := AutoPlayController.toggle_auto_play(room, player, body)
-	if not bool(result.get("ok", false)):
-		return result
-	if bool(result.get("clearAutoRestart", false)):
-		clear_auto_restart(room)
-	if bool(result.get("scheduleAutoPlay", false)):
-		schedule_auto_play(room)
-	broadcast(room)
-	return { "ok": true, "state": State.build_state(room, player["id"]) }
-
-
-func _toggle_keep_auto_play(room: Room, player: Dictionary, body: Dictionary) -> Dictionary:
-	var result := AutoPlayController.toggle_keep_auto_play(room, player, body)
-	if not bool(result.get("ok", false)):
-		return result
-	if bool(result.get("clearAutoRestart", false)):
-		clear_auto_restart(room)
-	if bool(result.get("scheduleAutoPlay", false)):
-		schedule_auto_play(room)
-	if bool(result.get("scheduleAutoRestart", false)):
-		schedule_auto_restart(room)
-	broadcast(room)
-	return { "ok": true, "state": State.build_state(room, player["id"]) }
-
-
-## 清理服务器 runtime 与 Room 上的自动重开状态；状态本身由控制器维护。
 func clear_auto_restart(room: Room) -> void:
 	_scheduler.clear_auto_restart_timer(room)
 	AutoPlayController.clear_auto_restart_state(room)
@@ -249,105 +180,27 @@ func disable_auto_play(room: Room, seat: int) -> void:
 		_scheduler.clear_auto_play_timer(room)
 
 
-## 主机勾选“保持 AI 托管”后，本局结束 5 秒自动开下一局；取消勾选或有人退出则取消。
 func schedule_auto_restart(room: Room) -> void:
 	clear_auto_restart(room)
 	_scheduler.schedule_auto_restart(room)
 
 
-## 兼容代理：托管座位选择已由 AutoPlayController 负责。
 func auto_play_seat_for_phase(room: Room) -> Variant:
 	return AutoPlayController.auto_play_seat_for_phase(room)
 
 
-## 人类玩家开启托管后，轮到自己时先给出 3 秒预览，再自动确认。
 func schedule_auto_play(room: Room) -> void:
 	_scheduler.schedule_auto_play(room)
 
 
-func _run_auto_play(room: Room) -> void:
-	var preview = room.autoPlayPreview
-	room.autoPlayPreview = null
-	if preview == null or not Room.AUTO_PLAY_PHASES.has(room.phase):
-		broadcast(room)
-		return
-	var result := AutoPlayExecutor.execute(room, preview, room.autoPlaySeats)
-	broadcast(room)
-	if bool(result.get("handled", false)):
-		schedule_bot_turn(room)
-
-
-func _run_auto_restart(room: Room) -> void:
-	clear_auto_restart(room)
-	if not AutoPlayController.can_auto_restart(room):
-		return
-	room.make_round()
-	room.push_history("保持 AI 托管：自动开始下一局")
-	broadcast(room)
-	schedule_bot_turn(room)
-
-
-# ---------------------------------------------------------------------------
-# 定时驱动：由传输层每帧调用（测试里手动调用）
-# ---------------------------------------------------------------------------
-
-## 维护服务端权威的出牌回合截止时间。只有实际行动座位发生变化时才重新计时，
-## 广播、聊天、托管预览和重连不会给当前玩家续时。
 func _sync_turn_timer(room: Room, now: int = -1) -> void:
 	_scheduler.sync_turn_timer(room, now)
 
 
-func _handle_turn_timeout(room: Room, now: int) -> void:
-	if room.phase != "playing" or room.turnSeat == null:
-		_sync_turn_timer(room, now)
-		return
-	var seat := int(room.turnSeat)
-	if not _scheduler.is_turn_timeout_due(room, now):
-		return
-	var player: Variant = _seat_player(room, seat)
-	if player == null:
-		_scheduler.clear_turn_timer(room)
-		return
-	# 先清掉旧截止时间；动作完成后再由 _sync_turn_timer 为下一位开始完整 30 秒。
-	_scheduler.clear_turn_timer(room)
-	var result := TurnTimeoutController.execute(room, player)
-	if not bool(result.get("handled", false)):
-		_sync_turn_timer(room, now)
-		broadcast(room, now)
-		return
-	broadcast(room, now)
-
-
+## tick 编排由 ServerTickController 负责；门面只提供广播回调与当前时钟。
 func tick(now: int = -1) -> void:
-	var current := _scheduler.resolve_now(now)
-	var codes: Array = rooms.keys()
-	for code in codes:
-		if not rooms.has(code):
-			continue
-		var room: Room = rooms[code]
-		var runtime := _scheduler.sync_turn_timer(room, current)
-		var due := _scheduler.due_tasks(room, current)
-		if bool(due["turnTimeout"]):
-			_handle_turn_timeout(room, current)
-		var guard := 0
-		while bool(due["bot"]) and int(runtime["botAt"]) > 0 and int(runtime["botAt"]) <= current \
-				and guard < int(due["maxBotSteps"]):
-			_scheduler.clear_bot_timer(room)
-			guard += 1
-			_run_bot_step(room)
-			broadcast(room)
-			schedule_bot_turn(room, current)
-		if bool(due["autoPlay"]):
-			_scheduler.clear_auto_play_timer(room)
-			_run_auto_play(room)
-			# 托管动作可能把回合交给机器人；马上补排一次，避免同一 tick
-			# 结束前这段时间完全没有计时任务，导致下一手无人推进。
-			schedule_bot_turn(room, current)
-		if bool(due["autoRestart"]):
-			_scheduler.clear_auto_restart_timer(room)
-			_run_auto_restart(room)
+	ServerTickController.run(rooms, _scheduler, now, broadcast)
 
 
-## 兼容旧调用：提示逻辑已移至 HintPlanner，GameServer 仅保留代理。
 func hint_for(room: Room, seat: int, hint_index: int = 0) -> Variant:
 	return HintPlanner.hint_for(room, seat, hint_index)

@@ -1,7 +1,7 @@
 extends RefCounted
 ## 房间会话生命周期：负责加入/退出时的房间创建、身份归一化和成员变更。
 ##
-## 本模块不依赖传输层、广播信号或服务器计时器。GameServer 负责根据返回的
+## 本模块不依赖传输层、广播信号或服务器计时器。GameServer 门面负责根据返回的
 ## 效果标记刷新 runtime、广播状态，并在主机关房/空房时删除房间。
 
 const Room = preload("res://scripts/room/room.gd")
@@ -43,7 +43,7 @@ static func join(rooms: Dictionary, body: Dictionary, now: int = -1) -> Dictiona
 		"seat": room.seat_of(player_id),
 		"created": created,
 		"reconnected": bool(membership.get("reconnected", false)),
-		# 旧结果字段保留，GameServer 据此取消结束后安排的自动重开。
+		# 旧结果字段保留，GameServer 门面据此取消结束后安排的自动重开。
 		"clearAutoRestart": bool(membership.get("clearAutoRestart", false)),
 	}
 

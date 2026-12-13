@@ -1,8 +1,8 @@
 extends RefCounted
-## GameServer 运行时计时与任务调度。
+## 服务端运行时计时与任务调度。
 ##
 ## 本模块持有每房间的 runtime、测试时钟和任务截止时间，但不执行机器人、
-## 托管动作或广播。GameServer 从到期快照中取出任务并负责真正的业务执行。
+## 托管动作或广播。ServerTickController 从到期快照中取出任务并负责真正的业务执行。
 
 const Room = preload("res://scripts/room/room.gd")
 const BotTurnController = preload("res://scripts/server/bot_turn_controller.gd")

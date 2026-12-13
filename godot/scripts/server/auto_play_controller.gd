@@ -1,7 +1,7 @@
 extends RefCounted
 ## AI 托管生命周期：修改托管集合、生成预览快照、判断自动重开资格。
 ##
-## 本模块不持有服务器 _timers、不广播、不启动下一局。GameServer 根据返回值
+## 本模块不持有服务器 _timers、不广播、不启动下一局。ServerActionController / ServerTickController 根据返回值
 ## 应用 runtime、刷新状态并执行 Room.make_round()。
 
 const Room = preload("res://scripts/room/room.gd")

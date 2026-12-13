@@ -1,7 +1,7 @@
 extends RefCounted
 ## 动作入口纯路由：只归一化并分类客户端动作，不读取 Room、不修改状态。
 ##
-## GameServer 继续负责房间/玩家校验、业务执行、计时器同步与广播。
+## ServerActionController 继续负责房间/玩家校验、业务执行、计时器同步与广播。
 ## 未识别的动作仍归入 room_action，由 Actions.handle() 返回统一的“未知操作”。
 
 const ROUTE_ROOM_EVENT := "room_event"

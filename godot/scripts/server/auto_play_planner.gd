@@ -2,7 +2,7 @@ extends RefCounted
 ## AI 托管预览规划：把当前阶段转换为可展示、可执行的预览快照。
 ##
 ## 本模块只读取牌局并做决策，不修改 Room、不设置截止时间、不广播。
-## 为避免与机器人策略重复，选组与出牌复用 BotActionPlanner；GameServer
+## 为避免与机器人策略重复，选组与出牌复用 BotActionPlanner；ServerTickController
 ## 负责把快照写入 room.autoPlayPreview 并交给 AutoPlayExecutor 执行。
 
 const Cards = preload("res://scripts/core/cards.gd")

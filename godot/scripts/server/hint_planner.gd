@@ -2,7 +2,7 @@ extends RefCounted
 ## 斗地主提示候选：只读取房间快照和手牌，不修改牌局、不广播、不触发随机数。
 ##
 ## 负责选地主牌、选首家、出牌提示、候选去重与稳定排序。
-## GameServer 保留 hint_for() 代理以兼容旧调用。
+## GameServer 门面保留 hint_for() 代理以兼容旧调用。
 
 const Cards = preload("res://scripts/core/cards.gd")
 const Combo = preload("res://scripts/core/combo.gd")

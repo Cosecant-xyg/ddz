@@ -1,7 +1,7 @@
 extends RefCounted
 ## 地主阶段用例：叫分、地主指定、地主选组和首家选择的共享校验/推进。
 ## 真人动作、机器人执行器和 AI 托管执行器共用本模块，避免各自维护一套阶段规则。
-## 本模块只写入 Room 的阶段字段，状态快照由 Actions/GameServer 负责。
+## 本模块只写入 Room 的阶段字段，状态快照由 Actions 与应用控制器负责。
 
 const Room = preload("res://scripts/room/room.gd")
 const Util = preload("res://scripts/core/util.gd")

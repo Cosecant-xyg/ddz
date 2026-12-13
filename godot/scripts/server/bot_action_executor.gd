@@ -1,7 +1,7 @@
 extends RefCounted
 ## 机器人动作执行器：把 BotActionPlanner 的决策安全写入 Room。
 ##
-## 本模块不安排计时、不广播、不发送信号；GameServer 继续负责调度边界。
+## 本模块不安排计时、不广播、不发送信号；ServerTickController 继续负责调度边界。
 
 const LandlordPhaseActions = preload("res://scripts/server/landlord_phase_actions.gd")
 const PlayingPhaseActions = preload("res://scripts/server/playing_phase_actions.gd")
