@@ -28,6 +28,7 @@ static func _room() -> Room:
 	}
 	room.hands = [[], [], []]
 	room.landlordEntitlements = [1, 0, 0]
+	room.landlordSeats = [0]
 	room.bids = [null, null, null]
 	room.cardsPlayed = [0, 0, 0]
 	room.bombsPlayed = [0, 0, 0]

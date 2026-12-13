@@ -94,7 +94,7 @@ static func claim_landlord_group(room: Room, player: Dictionary, group_id: Strin
 ## log_decision=false 供机器人和托管使用，避免改变既有历史节奏。
 static func select_first_player(room: Room, player: Dictionary, raw_first, log_decision: bool = true) -> Dictionary:
 	var seat := int(player["seat"])
-	if room.phase != "firstPlayerSelection":
+	if room.phase != "firstPlayerSelection" or not room.is_landlord_seat(seat):
 		return _error("当前不由你决定首次出牌玩家", 409)
 	var first_seat := _int_or(raw_first)
 	if not Util.is_int(raw_first) or not room.firstPlayerCandidates.has(first_seat):

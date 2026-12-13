@@ -111,3 +111,11 @@ static func _first_player(t) -> void:
 	t.eq(selected["ok"], true, "地主可选择并列候选先手")
 	t.eq(room.phase, "playing", "先手选择后进入出牌")
 	t.eq(room.turnSeat, 1, "首位出牌座位正确")
+
+	room = _room()
+	room.phase = "firstPlayerSelection"
+	room.landlordSeats = [0]
+	room.firstPlayerCandidates = [0, 1]
+	var denied := LandlordPhaseActions.select_first_player(room, room.players["p1"], 0)
+	t.eq(denied["statusCode"], 409, "非地主不能决定先手")
+	t.eq(room.phase, "firstPlayerSelection", "拒绝后不推进阶段")
