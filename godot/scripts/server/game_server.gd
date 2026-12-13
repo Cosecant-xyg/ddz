@@ -14,7 +14,7 @@ const BotTurnPlanner = preload("res://scripts/server/bot_turn_planner.gd")
 const BotActionPlanner = preload("res://scripts/server/bot_action_planner.gd")
 const BotActionExecutor = preload("res://scripts/server/bot_action_executor.gd")
 const TurnTimerPlanner = preload("res://scripts/server/turn_timer_planner.gd")
-const AutoPlayPlanner = preload("res://scripts/server/auto_play_planner.gd")
+const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
 const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
 const RoomMembership = preload("res://scripts/server/room_membership.gd")
 
@@ -203,12 +203,16 @@ func current_bot_turn_player(room: Room) -> Variant:
 	return BotTurnPlanner.current_bot_turn_player(room)
 
 
+func _scheduling_now_ms() -> int:
+	return Room.now_ms() if scheduling_measurement_now_ms < 0 else scheduling_measurement_now_ms
+
+
 func schedule_bot_turn(room: Room, base_now: int = -1) -> void:
 	var runtime := _runtime(room)
 	var has_bot := current_bot_turn_player(room) != null
 	if not TurnTimerPlanner.should_schedule_bot(room, runtime, has_bot):
 		return
-	var now := (Room.now_ms() if scheduling_measurement_now_ms < 0 else scheduling_measurement_now_ms) if base_now < 0 else base_now
+	var now := _scheduling_now_ms() if base_now < 0 else base_now
 	runtime["botAt"] = TurnTimerPlanner.bot_deadline(now, BOT_ACTION_DELAY_MS)
 
 
@@ -233,123 +237,78 @@ func _run_bot_step(room: Room) -> void:
 # ---------------------------------------------------------------------------
 
 func _toggle_auto_play(room: Room, player: Dictionary, body: Dictionary) -> Dictionary:
-	if not State.auto_play_phase_allowed(room, player):
-		return { "ok": false, "statusCode": 409, "error": "当前阶段不能开启 AI 托管" }
-	var seat := int(player["seat"])
-	var enabled: bool = body.get("enabled", not room.autoPlaySeats.has(seat)) == true
-	var keep: bool = body.get("keep", false) == true
-	if enabled:
-		room.autoPlaySeats[seat] = true
-		if keep:
-			room.keepAutoPlaySeats[seat] = true
-		else:
-			room.keepAutoPlaySeats.erase(seat)
-			if room.hostId != null and room.seat_of(room.hostId) == seat:
-				clear_auto_restart(room)
+	var result := AutoPlayController.toggle_auto_play(room, player, body)
+	if not bool(result.get("ok", false)):
+		return result
+	if bool(result.get("clearAutoRestart", false)):
+		clear_auto_restart(room)
+	if bool(result.get("scheduleAutoPlay", false)):
 		schedule_auto_play(room)
-	else:
-		disable_auto_play(room, seat)
 	broadcast(room)
 	return { "ok": true, "state": State.build_state(room, player["id"]) }
 
 
 func _toggle_keep_auto_play(room: Room, player: Dictionary, body: Dictionary) -> Dictionary:
-	if not State.auto_play_phase_allowed(room, player) and room.phase != "ended":
-		return { "ok": false, "statusCode": 409, "error": "当前阶段不能设置保持托管" }
-	var seat := int(player["seat"])
-	var enabled: bool = body.get("enabled", not room.keepAutoPlaySeats.has(seat)) == true
-	if enabled:
-		room.keepAutoPlaySeats[seat] = true
-		if State.auto_play_phase_allowed(room, player):
-			room.autoPlaySeats[seat] = true
-			schedule_auto_play(room)
-		elif room.phase == "ended":
-			schedule_auto_restart(room)
-	else:
-		room.keepAutoPlaySeats.erase(seat)
-		if room.hostId != null and room.seat_of(room.hostId) == seat:
-			clear_auto_restart(room)
-		if room.phase == "ended":
-			disable_auto_play(room, seat)
+	var result := AutoPlayController.toggle_keep_auto_play(room, player, body)
+	if not bool(result.get("ok", false)):
+		return result
+	if bool(result.get("clearAutoRestart", false)):
+		clear_auto_restart(room)
+	if bool(result.get("scheduleAutoPlay", false)):
+		schedule_auto_play(room)
+	if bool(result.get("scheduleAutoRestart", false)):
+		schedule_auto_restart(room)
 	broadcast(room)
 	return { "ok": true, "state": State.build_state(room, player["id"]) }
 
 
+## 清理服务器 runtime 与 Room 上的自动重开状态；状态本身由控制器维护。
 func clear_auto_restart(room: Room) -> void:
 	_runtime(room)["autoRestartAt"] = 0
-	room.autoRestartAt = 0
+	AutoPlayController.clear_auto_restart_state(room)
 
 
 func clear_all_auto_play(room: Room) -> void:
 	_runtime(room)["autoPlayAt"] = 0
-	room.autoPlayPreview = null
-	room.autoPlaySeats.clear()
+	AutoPlayController.clear_all_auto_play(room)
 
 
 func disable_auto_play(room: Room, seat: int) -> void:
-	room.autoPlaySeats.erase(seat)
-	room.keepAutoPlaySeats.erase(seat)
-	var host_seat := room.seat_of(room.hostId) if room.hostId != null else -1
-	if seat == host_seat:
+	var result := AutoPlayController.disable_auto_play(room, seat)
+	if bool(result.get("clearAutoRestart", false)):
 		clear_auto_restart(room)
-	if room.autoPlayPreview != null and int(room.autoPlayPreview["seat"]) == seat:
+	if bool(result.get("clearAutoPlayPreview", false)):
 		_runtime(room)["autoPlayAt"] = 0
-		room.autoPlayPreview = null
 
 
 ## 主机勾选“保持 AI 托管”后，本局结束 5 秒自动开下一局；取消勾选或有人退出则取消。
 func schedule_auto_restart(room: Room) -> void:
 	clear_auto_restart(room)
-	if room.phase != "ended":
+	var deadline := AutoPlayController.auto_restart_deadline(room, _scheduling_now_ms(), AUTO_RESTART_DELAY_MS)
+	if deadline <= 0:
 		return
-	var host_seat := room.seat_of(room.hostId) if room.hostId != null else -1
-	if host_seat < 0 or not room.keepAutoPlaySeats.has(host_seat):
-		return
-	var required := int(room.mode_of()["playerCount"])
-	if room.player_count() != required or room.connected_count() != required:
-		return
-	room.autoRestartAt = Room.now_ms() + AUTO_RESTART_DELAY_MS
-	_runtime(room)["autoRestartAt"] = room.autoRestartAt
+	room.autoRestartAt = deadline
+	_runtime(room)["autoRestartAt"] = deadline
+
+
+## 兼容代理：托管座位选择已由 AutoPlayController 负责。
+func auto_play_seat_for_phase(room: Room) -> Variant:
+	return AutoPlayController.auto_play_seat_for_phase(room)
 
 
 ## 人类玩家开启托管后，轮到自己时先给出 3 秒预览，再自动确认。
-func auto_play_seat_for_phase(room: Room) -> Variant:
-	var pending_picks: Dictionary = {}
-	for candidate in room.landlordSeats:
-		pending_picks[int(candidate)] = room.pending_group_picks(int(candidate))
-	return AutomationPlanner.auto_play_seat(
-		room.phase,
-		room.turnSeat,
-		room.pendingAssignmentSeat,
-		room.landlordSeats,
-		pending_picks,
-		room.autoPlaySeats,
-	)
-
-
 func schedule_auto_play(room: Room) -> void:
 	var runtime := _runtime(room)
 	if int(runtime["autoPlayAt"]) > 0 or room.autoPlayPreview != null:
 		return
 	if not Room.AUTO_PLAY_PHASES.has(room.phase):
 		return
-	var seat = auto_play_seat_for_phase(room)
-	if seat == null:
-		return
-	if not room.autoPlaySeats.has(int(seat)):
-		return
-	var player: Variant = _seat_player(room, int(seat))
-	if (player == null or not State.auto_play_phase_allowed(room, player)
-			or not bool(player.get("connected", false))):
-		return
-	var preview: Variant = AutoPlayPlanner.plan(room, int(seat))
+	var preview: Variant = AutoPlayController.plan_preview(room, _scheduling_now_ms(), AUTO_PLAY_DELAY_MS)
 	if preview == null:
 		return
-
-	var now := Room.now_ms() if scheduling_measurement_now_ms < 0 else scheduling_measurement_now_ms
-	preview["deadline"] = now + AUTO_PLAY_DELAY_MS
 	room.autoPlayPreview = preview
 	runtime["autoPlayAt"] = preview["deadline"]
+
 
 func _run_auto_play(room: Room) -> void:
 	var preview = room.autoPlayPreview
@@ -365,13 +324,7 @@ func _run_auto_play(room: Room) -> void:
 
 func _run_auto_restart(room: Room) -> void:
 	clear_auto_restart(room)
-	if room.phase != "ended":
-		return
-	var host_seat := room.seat_of(room.hostId) if room.hostId != null else -1
-	if host_seat < 0 or not room.keepAutoPlaySeats.has(host_seat):
-		return
-	var required := int(room.mode_of()["playerCount"])
-	if room.player_count() != required or room.connected_count() != required:
+	if not AutoPlayController.can_auto_restart(room):
 		return
 	room.make_round()
 	room.push_history("保持 AI 托管：自动开始下一局")
