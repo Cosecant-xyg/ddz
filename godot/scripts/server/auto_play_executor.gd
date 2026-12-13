@@ -5,6 +5,7 @@ extends RefCounted
 
 const Room = preload("res://scripts/room/room.gd")
 const LandlordPhaseActions = preload("res://scripts/server/landlord_phase_actions.gd")
+const PlayingPhaseActions = preload("res://scripts/server/playing_phase_actions.gd")
 
 
 ## 返回 { "handled": bool }。handled=false 表示预览过期、座位不再托管或动作不合法，
@@ -32,26 +33,20 @@ static func execute(room: Room, preview, auto_play_seats: Dictionary) -> Diction
 			)
 			return { "handled": bool(result["ok"]) }
 		"play":
-			if room.phase != "playing" or room.turnSeat == null or int(room.turnSeat) != seat:
-				return { "handled": false }
 			var player: Variant = _seat_player(room, seat)
 			if player == null:
 				return { "handled": false }
 			var cards: Variant = plan.get("cards", [])
 			if cards is not Array or cards.is_empty() or plan.get("combo") == null:
 				return { "handled": false }
-			room.commit_play(player, cards, plan["combo"])
-			return { "handled": true }
+			var result: Dictionary = PlayingPhaseActions.play(room, player, cards, plan["combo"])
+			return { "handled": bool(result["ok"]) }
 		"pass":
-			if room.phase != "playing" or room.turnSeat == null or int(room.turnSeat) != seat:
-				return { "handled": false }
-			if room.currentCombo == null or room.currentCombo.is_empty():
-				return { "handled": false }
 			var player: Variant = _seat_player(room, seat)
 			if player == null:
 				return { "handled": false }
-			room.commit_pass(player)
-			return { "handled": true }
+			var result: Dictionary = PlayingPhaseActions.pass_turn(room, player)
+			return { "handled": bool(result["ok"]) }
 	return { "handled": false }
 
 

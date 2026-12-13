@@ -9,6 +9,7 @@ const State = preload("res://scripts/room/state.gd")
 const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")
 const ActionEntry = preload("res://scripts/server/action_entry.gd")
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
+const PlayingPhaseActions = preload("res://scripts/server/playing_phase_actions.gd")
 const BotTurnPlanner = preload("res://scripts/server/bot_turn_planner.gd")
 const BotActionPlanner = preload("res://scripts/server/bot_action_planner.gd")
 const BotActionExecutor = preload("res://scripts/server/bot_action_executor.gd")
@@ -425,10 +426,18 @@ func _handle_turn_timeout(room: Room, now: int) -> void:
 	)
 	match str(timeout_plan["action"]):
 		"pass":
-			room.commit_pass(player, str(timeout_plan["reason"]))
+			var pass_result: Dictionary = PlayingPhaseActions.pass_turn(room, player, str(timeout_plan["reason"]))
+			if not bool(pass_result["ok"]):
+				_sync_turn_timer(room, now)
+				broadcast(room, now)
+				return
 		"play":
 			var move: Dictionary = legal_moves[0]
-			room.commit_play(player, move["cards"], move["combo"])
+			var play_result: Dictionary = PlayingPhaseActions.play(room, player, move["cards"], move["combo"])
+			if not bool(play_result["ok"]):
+				_sync_turn_timer(room, now)
+				broadcast(room, now)
+				return
 			room.push_history("%s %s" % [str(player["name"]), str(timeout_plan["reason"])])
 		_:
 			# 理论上非空手牌一定能领出；保留兜底避免异常牌局永久停表。

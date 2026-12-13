@@ -4,6 +4,7 @@ extends RefCounted
 ## 本模块不安排计时、不广播、不发送信号；GameServer 继续负责调度边界。
 
 const LandlordPhaseActions = preload("res://scripts/server/landlord_phase_actions.gd")
+const PlayingPhaseActions = preload("res://scripts/server/playing_phase_actions.gd")
 const Room = preload("res://scripts/room/room.gd")
 
 
@@ -32,21 +33,15 @@ static func execute(room: Room, player: Dictionary, plan) -> Dictionary:
 			var result: Dictionary = LandlordPhaseActions.bid(room, player, plan.get("score", -1))
 			return { "handled": bool(result["ok"]) }
 		"play":
-			if room.phase != "playing" or room.turnSeat == null or int(room.turnSeat) != seat:
-				return { "handled": false }
 			var cards: Variant = plan.get("cards", [])
 			var combo: Variant = plan.get("combo")
 			if not (cards is Array) or cards.is_empty() or combo == null:
 				return { "handled": false }
-			room.commit_play(player, cards, combo)
-			return { "handled": true }
+			var result: Dictionary = PlayingPhaseActions.play(room, player, cards, combo)
+			return { "handled": bool(result["ok"]) }
 		"pass":
-			if room.phase != "playing" or room.turnSeat == null or int(room.turnSeat) != seat:
-				return { "handled": false }
-			if room.currentCombo == null or room.currentCombo.is_empty():
-				return { "handled": false }
-			room.commit_pass(player)
-			return { "handled": true }
+			var result: Dictionary = PlayingPhaseActions.pass_turn(room, player)
+			return { "handled": bool(result["ok"]) }
 	return { "handled": false }
 
 

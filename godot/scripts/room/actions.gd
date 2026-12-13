@@ -3,9 +3,9 @@ extends RefCounted
 ## 返回 { "ok": bool, "statusCode": int, "error": String, "state"/"combos"/... }。
 ## 广播、机器人调度与 AI 托管由服务器层在收到结果后处理。
 
-const Cards = preload("res://scripts/core/cards.gd")
 const Combo = preload("res://scripts/core/combo.gd")
 const LandlordPhaseActions = preload("res://scripts/server/landlord_phase_actions.gd")
+const PlayingPhaseActions = preload("res://scripts/server/playing_phase_actions.gd")
 const RoomAdmin = preload("res://scripts/server/room_admin.gd")
 const RoomSocial = preload("res://scripts/server/room_social.gd")
 const Room = preload("res://scripts/room/room.gd")
@@ -25,20 +25,6 @@ static func _ok(room: Room, player_id, extra: Dictionary = {}) -> Dictionary:
 	for key in extra.keys():
 		result[key] = extra[key]
 	return result
-
-
-static func _is_blank(value) -> bool:
-	return value == null or (typeof(value) == TYPE_STRING and value == "")
-
-
-static func _int_or(value, fallback: int = -1) -> int:
-	if typeof(value) == TYPE_INT:
-		return value
-	if typeof(value) == TYPE_FLOAT:
-		return int(value)
-	if typeof(value) == TYPE_STRING and value.is_valid_int():
-		return int(value)
-	return fallback
 
 
 static func normalize_chat_text(input) -> String:
@@ -132,10 +118,6 @@ static func handle(room: Room, player_id, body: Dictionary) -> Dictionary:
 		return { "ok": true, "statusCode": 200, "combos": combo_options(room, Combo.list_combos(picked["cards"])) }
 
 	if action == "play":
-		if room.phase != "playing":
-			return _error("当前不是出牌阶段", 409)
-		if room.turnSeat != seat:
-			return _error("还没轮到你出牌", 409)
 		var ids: Array = body.get("cardIds", [])
 		if ids.is_empty():
 			return _error("请选择要出的牌")
@@ -167,20 +149,9 @@ static func handle(room: Room, player_id, body: Dictionary) -> Dictionary:
 		else:
 			return _error("这组牌有多种解释，请先选择牌型声明", 400, { "combos": combo_options(room, combos) })
 
-		if not room.can_beat_current(combo):
-			return _error("这手牌压不过上家")
-
-		room.commit_play(player, cards, combo)
-		return _ok(room, player_id)
+		return _finish_action(room, player_id, PlayingPhaseActions.play(room, player, cards, combo))
 
 	if action == "pass":
-		if room.phase != "playing":
-			return _error("当前不是出牌阶段", 409)
-		if room.turnSeat != seat:
-			return _error("还没轮到你不要", 409)
-		if room.currentCombo == null or room.currentCombo.is_empty():
-			return _error("这一轮必须先出牌，不能直接不要", 409)
-		room.commit_pass(player)
-		return _ok(room, player_id)
+		return _finish_action(room, player_id, PlayingPhaseActions.pass_turn(room, player))
 
 	return _error("未知操作")
