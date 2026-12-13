@@ -6,11 +6,10 @@ const Modes = preload("res://scripts/core/modes.gd")
 const Room = preload("res://scripts/room/room.gd")
 const Actions = preload("res://scripts/room/actions.gd")
 const State = preload("res://scripts/room/state.gd")
-const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")
 const ActionEntry = preload("res://scripts/server/action_entry.gd")
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
-const PlayingPhaseActions = preload("res://scripts/server/playing_phase_actions.gd")
 const BotTurnController = preload("res://scripts/server/bot_turn_controller.gd")
+const TurnTimeoutController = preload("res://scripts/server/turn_timeout_controller.gd")
 const TurnTimerPlanner = preload("res://scripts/server/turn_timer_planner.gd")
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
 const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
@@ -354,34 +353,11 @@ func _handle_turn_timeout(room: Room, now: int) -> void:
 	runtime["turnAt"] = 0
 	runtime["turnSeat"] = -1
 	room.turnDeadline = 0
-	var hand: Array = room.hands[seat]
-	var legal_moves: Array = []
-	if room.currentCombo == null or room.currentCombo.is_empty():
-		legal_moves = HintPlanner.sorted_hint_moves(room, hand)
-	var timeout_plan := AutomationPlanner.timeout_action(
-		room.currentCombo,
-		not legal_moves.is_empty(),
-	)
-	match str(timeout_plan["action"]):
-		"pass":
-			var pass_result: Dictionary = PlayingPhaseActions.pass_turn(room, player, str(timeout_plan["reason"]))
-			if not bool(pass_result["ok"]):
-				_sync_turn_timer(room, now)
-				broadcast(room, now)
-				return
-		"play":
-			var move: Dictionary = legal_moves[0]
-			var play_result: Dictionary = PlayingPhaseActions.play(room, player, move["cards"], move["combo"])
-			if not bool(play_result["ok"]):
-				_sync_turn_timer(room, now)
-				broadcast(room, now)
-				return
-			room.push_history("%s %s" % [str(player["name"]), str(timeout_plan["reason"])])
-		_:
-			# 理论上非空手牌一定能领出；保留兜底避免异常牌局永久停表。
-			_sync_turn_timer(room, now)
-			broadcast(room, now)
-			return
+	var result := TurnTimeoutController.execute(room, player)
+	if not bool(result.get("handled", false)):
+		_sync_turn_timer(room, now)
+		broadcast(room, now)
+		return
 	broadcast(room, now)
 
 
