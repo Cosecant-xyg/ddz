@@ -407,5 +407,3 @@ static func choose_follow(observation: Dictionary, legal_moves: Array, context: 
 		context["allowBomb"] = true
 		return pick_best(pool, context, rng)
 	return null
-
-
