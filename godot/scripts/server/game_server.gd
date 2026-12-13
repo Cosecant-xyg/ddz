@@ -10,7 +10,7 @@ const ActionEntry = preload("res://scripts/server/action_entry.gd")
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 const BotTurnController = preload("res://scripts/server/bot_turn_controller.gd")
 const TurnTimeoutController = preload("res://scripts/server/turn_timeout_controller.gd")
-const TurnTimerPlanner = preload("res://scripts/server/turn_timer_planner.gd")
+const ServerTickScheduler = preload("res://scripts/server/server_tick_scheduler.gd")
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
 const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
 const RoomMembership = preload("res://scripts/server/room_membership.gd")
@@ -18,14 +18,22 @@ const RoomMembership = preload("res://scripts/server/room_membership.gd")
 signal room_changed(room)
 signal room_event(room, event, data)
 
-const BOT_ACTION_DELAY_MS := 1500
-const AUTO_PLAY_DELAY_MS := 3000
-const AUTO_RESTART_DELAY_MS := 5000
-const TURN_TIMEOUT_MS := 30000
+const BOT_ACTION_DELAY_MS := ServerTickScheduler.BOT_ACTION_DELAY_MS
+const AUTO_PLAY_DELAY_MS := ServerTickScheduler.AUTO_PLAY_DELAY_MS
+const AUTO_RESTART_DELAY_MS := ServerTickScheduler.AUTO_RESTART_DELAY_MS
+const TURN_TIMEOUT_MS := ServerTickScheduler.TURN_TIMEOUT_MS
 
 var rooms: Dictionary = {}
-var _timers: Dictionary = {}
-var scheduling_measurement_now_ms := -1
+var _scheduler := ServerTickScheduler.new()
+var scheduling_measurement_now_ms: int:
+	get:
+		return _scheduler.measurement_now_ms
+	set(value):
+		_scheduler.measurement_now_ms = value
+
+
+func set_scheduling_measurement_now(now: int) -> void:
+	scheduling_measurement_now_ms = now
 
 
 static func generate_room_code() -> String:
@@ -48,14 +56,13 @@ func get_or_create_room(code: String, mode_id = "classic3") -> Room:
 		return rooms[code]
 	var room := Room.new(code, str(mode_id) if mode_id != null else "classic3")
 	rooms[code] = room
-	_timers[code] = { "botAt": 0, "autoPlayAt": 0, "autoRestartAt": 0, "turnAt": 0, "turnSeat": -1 }
+	_scheduler.ensure_runtime(code)
 	return room
 
 
+## 兼容测试与旧调用：runtime 的真实存储由 ServerTickScheduler 管理。
 func _runtime(room: Room) -> Dictionary:
-	if not _timers.has(room.code):
-		_timers[room.code] = { "botAt": 0, "autoPlayAt": 0, "autoRestartAt": 0, "turnAt": 0, "turnSeat": -1 }
-	return _timers[room.code]
+	return _scheduler.runtime(room)
 
 
 func join(body: Dictionary) -> Dictionary:
@@ -116,12 +123,12 @@ func leave(body: Dictionary) -> Dictionary:
 			"hostName": str(membership["hostName"]),
 		})
 		rooms.erase(room.code)
-		_timers.erase(room.code)
+		_scheduler.erase_room(room.code)
 		return { "ok": true, "hostLeft": true }
 
 	if bool(membership.get("emptied", false)):
 		rooms.erase(room.code)
-		_timers.erase(room.code)
+		_scheduler.erase_room(room.code)
 		return { "ok": true }
 
 	broadcast(room)
@@ -165,14 +172,13 @@ func handle_action(body: Dictionary) -> Dictionary:
 
 
 func broadcast(room: Room, now: int = -1) -> void:
-	var runtime := _runtime(room)
-	_sync_turn_timer(room, now)
+	var runtime := _scheduler.sync_turn_timer(room, now)
 	# 在发送状态前生成人类玩家的托管预览，让同一帧就能看到“AI 已选牌 + 3 秒倒计时”。
 	if int(runtime["autoPlayAt"]) <= 0 and room.autoPlayPreview == null:
-		schedule_auto_play(room)
+		_scheduler.schedule_auto_play(room, now)
 	if room.phase == "ended" and int(runtime["autoRestartAt"]) <= 0:
-		schedule_auto_restart(room)
-	schedule_bot_turn(room, now)
+		_scheduler.schedule_auto_restart(room, now)
+	_scheduler.schedule_bot_turn(room, now)
 	room_changed.emit(room)
 
 
@@ -193,17 +199,11 @@ func current_bot_turn_player(room: Room) -> Variant:
 
 
 func _scheduling_now_ms() -> int:
-	return Room.now_ms() if scheduling_measurement_now_ms < 0 else scheduling_measurement_now_ms
+	return _scheduler.resolve_now()
 
 
 func schedule_bot_turn(room: Room, base_now: int = -1) -> void:
-	var runtime := _runtime(room)
-	var now := _scheduling_now_ms() if base_now < 0 else base_now
-	var deadline := BotTurnController.schedule_deadline(
-		room, runtime, now, BOT_ACTION_DELAY_MS,
-	)
-	if deadline > 0:
-		runtime["botAt"] = deadline
+	_scheduler.schedule_bot_turn(room, base_now)
 
 
 ## 兼容代理：兜底选牌由 BotTurnController 统一对外提供。
@@ -248,12 +248,12 @@ func _toggle_keep_auto_play(room: Room, player: Dictionary, body: Dictionary) ->
 
 ## 清理服务器 runtime 与 Room 上的自动重开状态；状态本身由控制器维护。
 func clear_auto_restart(room: Room) -> void:
-	_runtime(room)["autoRestartAt"] = 0
+	_scheduler.clear_auto_restart_timer(room)
 	AutoPlayController.clear_auto_restart_state(room)
 
 
 func clear_all_auto_play(room: Room) -> void:
-	_runtime(room)["autoPlayAt"] = 0
+	_scheduler.clear_auto_play_timer(room)
 	AutoPlayController.clear_all_auto_play(room)
 
 
@@ -262,17 +262,13 @@ func disable_auto_play(room: Room, seat: int) -> void:
 	if bool(result.get("clearAutoRestart", false)):
 		clear_auto_restart(room)
 	if bool(result.get("clearAutoPlayPreview", false)):
-		_runtime(room)["autoPlayAt"] = 0
+		_scheduler.clear_auto_play_timer(room)
 
 
 ## 主机勾选“保持 AI 托管”后，本局结束 5 秒自动开下一局；取消勾选或有人退出则取消。
 func schedule_auto_restart(room: Room) -> void:
 	clear_auto_restart(room)
-	var deadline := AutoPlayController.auto_restart_deadline(room, _scheduling_now_ms(), AUTO_RESTART_DELAY_MS)
-	if deadline <= 0:
-		return
-	room.autoRestartAt = deadline
-	_runtime(room)["autoRestartAt"] = deadline
+	_scheduler.schedule_auto_restart(room)
 
 
 ## 兼容代理：托管座位选择已由 AutoPlayController 负责。
@@ -282,16 +278,7 @@ func auto_play_seat_for_phase(room: Room) -> Variant:
 
 ## 人类玩家开启托管后，轮到自己时先给出 3 秒预览，再自动确认。
 func schedule_auto_play(room: Room) -> void:
-	var runtime := _runtime(room)
-	if int(runtime["autoPlayAt"]) > 0 or room.autoPlayPreview != null:
-		return
-	if not Room.AUTO_PLAY_PHASES.has(room.phase):
-		return
-	var preview: Variant = AutoPlayController.plan_preview(room, _scheduling_now_ms(), AUTO_PLAY_DELAY_MS)
-	if preview == null:
-		return
-	room.autoPlayPreview = preview
-	runtime["autoPlayAt"] = preview["deadline"]
+	_scheduler.schedule_auto_play(room)
 
 
 func _run_auto_play(room: Room) -> void:
@@ -323,36 +310,22 @@ func _run_auto_restart(room: Room) -> void:
 ## 维护服务端权威的出牌回合截止时间。只有实际行动座位发生变化时才重新计时，
 ## 广播、聊天、托管预览和重连不会给当前玩家续时。
 func _sync_turn_timer(room: Room, now: int = -1) -> void:
-	var runtime := _runtime(room)
-	var current := Room.now_ms() if now < 0 else now
-	var player: Variant = _seat_player(room, int(room.turnSeat)) if room.turnSeat != null else null
-	var player_is_bot := player == null or bool(player.get("isBot", false))
-	var snapshot := TurnTimerPlanner.sync_turn_timer(
-		room, runtime, player_is_bot, current, TURN_TIMEOUT_MS,
-	)
-	runtime["turnAt"] = snapshot["turnAt"]
-	runtime["turnSeat"] = snapshot["turnSeat"]
-	room.turnDeadline = snapshot["turnDeadline"]
+	_scheduler.sync_turn_timer(room, now)
 
 
 func _handle_turn_timeout(room: Room, now: int) -> void:
-	var runtime := _runtime(room)
 	if room.phase != "playing" or room.turnSeat == null:
 		_sync_turn_timer(room, now)
 		return
 	var seat := int(room.turnSeat)
-	if not TurnTimerPlanner.should_handle_turn_timeout(room, runtime, now):
+	if not _scheduler.is_turn_timeout_due(room, now):
 		return
 	var player: Variant = _seat_player(room, seat)
 	if player == null:
-		runtime["turnAt"] = 0
-		runtime["turnSeat"] = -1
-		room.turnDeadline = 0
+		_scheduler.clear_turn_timer(room)
 		return
 	# 先清掉旧截止时间；动作完成后再由 _sync_turn_timer 为下一位开始完整 30 秒。
-	runtime["turnAt"] = 0
-	runtime["turnSeat"] = -1
-	room.turnDeadline = 0
+	_scheduler.clear_turn_timer(room)
 	var result := TurnTimeoutController.execute(room, player)
 	if not bool(result.get("handled", false)):
 		_sync_turn_timer(room, now)
@@ -362,33 +335,32 @@ func _handle_turn_timeout(room: Room, now: int) -> void:
 
 
 func tick(now: int = -1) -> void:
-	var current := Room.now_ms() if now < 0 else now
+	var current := _scheduler.resolve_now(now)
 	var codes: Array = rooms.keys()
 	for code in codes:
 		if not rooms.has(code):
 			continue
 		var room: Room = rooms[code]
-		var runtime := _runtime(room)
-		_sync_turn_timer(room, current)
-		var due := TurnTimerPlanner.due_tasks(runtime, current)
+		var runtime := _scheduler.sync_turn_timer(room, current)
+		var due := _scheduler.due_tasks(room, current)
 		if bool(due["turnTimeout"]):
 			_handle_turn_timeout(room, current)
 		var guard := 0
 		while bool(due["bot"]) and int(runtime["botAt"]) > 0 and int(runtime["botAt"]) <= current \
 				and guard < int(due["maxBotSteps"]):
-			runtime["botAt"] = 0
+			_scheduler.clear_bot_timer(room)
 			guard += 1
 			_run_bot_step(room)
 			broadcast(room)
 			schedule_bot_turn(room, current)
 		if bool(due["autoPlay"]):
-			runtime["autoPlayAt"] = 0
+			_scheduler.clear_auto_play_timer(room)
 			_run_auto_play(room)
 			# 托管动作可能把回合交给机器人；马上补排一次，避免同一 tick
 			# 结束前这段时间完全没有计时任务，导致下一手无人推进。
 			schedule_bot_turn(room, current)
 		if bool(due["autoRestart"]):
-			runtime["autoRestartAt"] = 0
+			_scheduler.clear_auto_restart_timer(room)
 			_run_auto_restart(room)
 
 
