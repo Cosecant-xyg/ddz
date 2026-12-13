@@ -1,9 +1,8 @@
 extends RefCounted
-## 房间管理与对局调度：对应网页版 server.js 中与 HTTP 无关的部分。
+## 房间容器与对局调度：成员细节委托 RoomMembership，机器人/托管/计时委托各 planner。
 ## 传输层（ENet）只负责收发 JSON，真正的房间逻辑、机器人回合与 AI 托管都在这里。
 
 const Modes = preload("res://scripts/core/modes.gd")
-const Util = preload("res://scripts/core/util.gd")
 const Room = preload("res://scripts/room/room.gd")
 const Actions = preload("res://scripts/room/actions.gd")
 const State = preload("res://scripts/room/state.gd")
@@ -16,6 +15,7 @@ const BotActionExecutor = preload("res://scripts/server/bot_action_executor.gd")
 const TurnTimerPlanner = preload("res://scripts/server/turn_timer_planner.gd")
 const AutoPlayPlanner = preload("res://scripts/server/auto_play_planner.gd")
 const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
+const RoomMembership = preload("res://scripts/server/room_membership.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
@@ -24,7 +24,7 @@ const BOT_ACTION_DELAY_MS := 1500
 const AUTO_PLAY_DELAY_MS := 3000
 const AUTO_RESTART_DELAY_MS := 5000
 const TURN_TIMEOUT_MS := 30000
-const ROOM_CODE_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
 const BOT_PHASES: Array = [
 	"bidding",
 	"playing",
@@ -39,39 +39,19 @@ var scheduling_measurement_now_ms := -1
 
 
 static func generate_room_code() -> String:
-	var code := ""
-	for _index in 6:
-		code += ROOM_CODE_ALPHABET[int(floor(randf() * ROOM_CODE_ALPHABET.length()))]
-	return code
+	return RoomMembership.generate_room_code()
 
 
 static func normalize_room_code(input) -> String:
-	var text := str(input if input != null else "").strip_edges().to_upper()
-	var cleaned := ""
-	for index in text.length():
-		var code_point: int = text.unicode_at(index)
-		var is_digit := code_point >= 48 and code_point <= 57
-		var is_upper := code_point >= 65 and code_point <= 90
-		if is_digit or is_upper:
-			cleaned += String.chr(code_point)
-	return cleaned.substr(0, 8)
+	return RoomMembership.normalize_room_code(input)
 
 
 static func normalize_name(input) -> String:
-	var text := str(input if input != null else "").strip_edges()
-	while text.contains("  "):
-		text = text.replace("  ", " ")
-	if text == "":
-		return "玩家"
-	return text.substr(0, 16)
+	return RoomMembership.normalize_name(input)
 
 
 static func normalize_player_id(input) -> String:
-	var text := str(input if input != null else "").strip_edges()
-	if text != "":
-		return text
-	return "p-%d-%d" % [Room.now_ms(), int(floor(randf() * 1000000.0))]
-
+	return RoomMembership.normalize_player_id(input)
 
 func get_or_create_room(code: String, mode_id = "classic3") -> Room:
 	if rooms.has(code):
@@ -96,65 +76,18 @@ func join(body: Dictionary) -> Dictionary:
 	var player_id := normalize_player_id(body.get("playerId"))
 	var wants_test: bool = body.get("testMode", false) == true
 	var room := get_or_create_room(room_code, "six3test" if wants_test else body.get("mode"))
+	var membership := RoomMembership.join(
+		room,
+		player_id,
+		name,
+		body.get("debug", false) == true,
+		body.has("debug"),
+	)
+	if not bool(membership.get("ok", false)):
+		return membership
+	if bool(membership.get("clearAutoRestart", false)):
+		clear_auto_restart(room)
 
-	if room.kickedIds.has(player_id):
-		return { "ok": false, "statusCode": 403, "error": "你已被主机移出该房间，不能再次加入" }
-
-	var existing = room.players.get(player_id)
-	var seat := -1
-	if existing == null:
-		if room.phase != "waiting" and room.phase != "ended":
-			return { "ok": false, "statusCode": 409, "error": "对局进行中，不能加入新玩家；请等待本局结束" }
-		seat = room.seats.find(null)
-		if seat == -1:
-			for index in room.seats.size():
-				var candidate_id = room.seats[index]
-				if candidate_id == null or candidate_id == "":
-					continue
-				var candidate = room.players.get(candidate_id)
-				if candidate != null and not bool(candidate.get("connected", false)):
-					seat = index
-					break
-		if seat == -1:
-			return {
-				"ok": false,
-				"statusCode": 409,
-				"error": "房间已满；请主机先在“房间管理”中删除一个 AI 或踢出一名玩家",
-			}
-		var replaced_id = room.seats[seat]
-		if replaced_id != null and replaced_id != "":
-			room.players.erase(replaced_id)
-			room.connections.erase(replaced_id)
-		room.seats[seat] = player_id
-		room.players[player_id] = {
-			"id": player_id,
-			"name": name,
-			"seat": seat,
-			"connected": true,
-			"isDebug": body.get("debug", false) == true,
-			"score": Room.INITIAL_SCORE,
-			"joinedAt": Room.now_ms(),
-		}
-		if room.hostId == null or room.hostId == "":
-			room.hostId = player_id
-		if room.phase == "ended":
-			clear_auto_restart(room)
-		room.push_history("%s 加入了房间%s" % [name, "（下一局开始前）" if room.phase == "ended" else ""])
-	else:
-		existing["name"] = name
-		existing["connected"] = true
-		if body.has("debug"):
-			existing["isDebug"] = body.get("debug", false) == true
-		if not Util.is_number(existing.get("score")):
-			existing["score"] = Room.INITIAL_SCORE
-		if not existing.has("joinedAt"):
-			existing["joinedAt"] = Room.now_ms()
-		if room.hostId == null or room.hostId == "":
-			room.hostId = player_id
-		room.push_history("%s 回来了" % name)
-
-	# 每次加入都视为新的客户端会话，历史必须全量重发。
-	room.historyCursors.erase(player_id)
 	# 重连必须携带当前回合的原始截止时间，不能因为 join/broadcast 给玩家续时。
 	_sync_turn_timer(room)
 	var state := State.build_state(room, player_id)
@@ -179,42 +112,30 @@ func leave(body: Dictionary) -> Dictionary:
 		return { "ok": true }
 
 	var seat := int(player["seat"])
-	var was_waiting := room.phase == "waiting"
-	var name := str(player["name"])
 	disable_auto_play(room, seat)
+	var membership := RoomMembership.leave(room, player_id)
+	if not bool(membership.get("handled", false)):
+		return { "ok": true }
 
-	# 主机退出：整个房间关闭，强制其它人类玩家回到创建房间页面。
-	if room.hostId == player_id:
+	if bool(membership.get("hostLeft", false)):
 		clear_all_auto_play(room)
 		clear_auto_restart(room)
 		_runtime(room)["botAt"] = 0
-		room.push_history("%s（主机）退出，房间关闭" % name)
-		room_event.emit(room, "hostLeft", { "message": "主机 %s 已退出，房间已关闭" % name, "hostName": name })
-		room.seats = Util.filled(room.seats.size(), null)
-		room.players.clear()
-		room.connections.clear()
+		room_event.emit(room, "hostLeft", {
+			"message": "主机 %s 已退出，房间已关闭" % str(membership["hostName"]),
+			"hostName": str(membership["hostName"]),
+		})
 		rooms.erase(room.code)
 		_timers.erase(room.code)
 		return { "ok": true, "hostLeft": true }
 
-	if not was_waiting:
-		room.reset_to_waiting()
-		room.push_history("%s 退出房间，本局结束，房间回到等待" % name)
-	else:
-		room.push_history("%s 退出了房间" % name)
-
-	room.seats[seat] = null
-	room.players.erase(player_id)
-	room.connections.erase(player_id)
-
-	if room.player_count() == 0:
+	if bool(membership.get("emptied", false)):
 		rooms.erase(room.code)
 		_timers.erase(room.code)
 		return { "ok": true }
 
 	broadcast(room)
 	return { "ok": true }
-
 
 func handle_action(body: Dictionary) -> Dictionary:
 	var room_code := normalize_room_code(body.get("roomCode"))

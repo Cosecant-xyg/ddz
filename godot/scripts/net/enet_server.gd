@@ -4,6 +4,7 @@ extends Node
 
 const Protocol = preload("res://scripts/net/protocol.gd")
 const GameServer = preload("res://scripts/server/game_server.gd")
+const RoomMembership = preload("res://scripts/server/room_membership.gd")
 const State = preload("res://scripts/room/state.gd")
 const Room = preload("res://scripts/room/room.gd")
 
@@ -188,10 +189,7 @@ func _on_peer_disconnected(peer: ENetPacketPeer) -> void:
 	var player_id := str(session["playerId"])
 	if game.rooms.has(room_code):
 		var room: Room = game.rooms[room_code]
-		var player = room.players.get(player_id)
-		if player != null:
-			player["connected"] = false
-			room.push_history("%s 断线了" % str(player["name"]))
+		if bool(RoomMembership.mark_disconnected(room, player_id).get("handled", false)):
 			game.broadcast(room)
 	peer_left.emit(peer.get_instance_id(), player_id)
 
