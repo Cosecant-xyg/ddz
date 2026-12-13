@@ -13,14 +13,13 @@ config_version=5
 config/name="MFL 斗地主"
 config/description="3~12 人联机斗地主（Godot 移植版）"
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.3", "Forward Plus")
+config/features=PackedStringArray("4.5", "Forward Plus")
 
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=800
-window/size/window_width_override=1280
-window/size/window_height_override=800
+window/size/mode=2
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 

@@ -4,6 +4,7 @@ extends Control
 signal selection_changed(ids: Array)
 
 const CardView = preload("res://scripts/ui/card_view.gd")
+const Util = preload("res://scripts/core/util.gd")
 
 var _cards: Array = []
 var _views: Array = []
@@ -19,7 +20,10 @@ func set_cards(cards: Array, selectable: bool = true) -> void:
 		if _selected.has(id):
 			keep[id] = true
 	_selected = keep
-	_cards = cards
+	_cards = cards.duplicate()
+	Util.stable_sort(_cards, func(first: Dictionary, second: Dictionary) -> int:
+		return int(second.get("rank", 0)) - int(first.get("rank", 0))
+	)
 	_rebuild()
 	selection_changed.emit(selected_ids())
 

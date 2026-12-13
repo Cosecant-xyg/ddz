@@ -156,6 +156,8 @@ static func build_state(room: Room, viewer_id) -> Dictionary:
 			and (room.phase == "waiting" or room.phase == "ended")
 			and Seats.find_empty_seat(room) >= 0,
 		"turnSeat": room.turnSeat,
+		"turnDeadline": room.turnDeadline,
+		"turnRemainingMs": maxi(0, room.turnDeadline - room.now_ms()) if room.turnDeadline > 0 else 0,
 		"bidTurnSeat": room.bidTurnSeat,
 		"landlordSeat": room.landlordSeat,
 		"landlordSeats": room.landlordSeats.duplicate(),

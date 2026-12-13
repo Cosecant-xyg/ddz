@@ -6,6 +6,12 @@ signal clicked(card_id: String)
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
 const CARD_SIZE := Vector2(48, 72)
+const JOKER_TEXTURES := {
+	"SJ": preload("res://art/small king.png"),
+	"BJ": preload("res://art/king.png"),
+}
+# 原图为 1024×1024 方图；居中裁成 2:3，避免塞进卡牌后被横向压扁。
+const JOKER_SOURCE_RECT := Rect2(240.0, 35.0, 570.0, 855.0)
 const SUIT_SYMBOL := { "S": "♠", "H": "♥", "C": "♣", "D": "♦" }
 const SUIT_COLOR := {
 	"S": Color("#262a2f"),
@@ -71,10 +77,13 @@ func _draw() -> void:
 	face.content_margin_top = 0.0
 	face.content_margin_bottom = 0.0
 	draw_style_box(face, rect)
+	_draw_face()
+	# 图片会覆盖卡面底色，因此边框最后补画，尺寸仍严格等于 view_size。
+	var outline := UiTheme.panel_style(Color(0, 0, 0, 0), UiTheme.CARD_LINE, 6)
+	draw_style_box(outline, rect)
 	if selected:
 		var glow := UiTheme.panel_style(Color(0, 0, 0, 0), UiTheme.ACCENT, 7, 2)
 		draw_style_box(glow, rect.grow(-1.0))
-	_draw_face()
 
 
 func _draw_back(rect: Rect2) -> void:
@@ -94,12 +103,12 @@ func _draw_face() -> void:
 	var scale := view_size.y / CARD_SIZE.y
 	var suit := str(card.get("suit", ""))
 	var color: Color = SUIT_COLOR.get(suit, Color("#262a2f"))
-	if suit == "SJ" or suit == "BJ":
-		var big := "小" if suit == "SJ" else "大"
-		draw_string(font, Vector2(9, 40) * scale, big, HORIZONTAL_ALIGNMENT_LEFT, -1, int(24 * scale), color)
-		draw_string(font, Vector2(27, 62) * scale, "王", HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * scale), color)
-		if selected:
-			draw_string(font, Vector2(30, 16) * scale, "★", HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * scale), UiTheme.ACCENT)
+	if JOKER_TEXTURES.has(suit):
+		draw_texture_rect_region(
+			JOKER_TEXTURES[suit],
+			Rect2(Vector2.ZERO, view_size),
+			JOKER_SOURCE_RECT
+		)
 		return
 	var label := str(card.get("label", ""))
 	var size := 16 if label.length() > 1 else 20

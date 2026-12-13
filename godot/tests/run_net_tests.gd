@@ -176,8 +176,105 @@ func _initialize() -> void:
 	e.disconnect_from()
 	f.disconnect_from()
 	server.stop()
+	_run_bidding_test()
+	_run_callback_disconnect_test()
 	_finish()
 
+
+func _run_bidding_test() -> void:
+	server = EnetServer.new()
+	root.add_child(server)
+	var port := _start_random_port()
+	_check(port != 0, "叫分测试服务器绑定端口")
+	if port == 0:
+		return
+
+	var clients: Array = []
+	var joined_count: Array = [0]
+	var clients_errors: Array = []
+	var state_counts: Array = [0]
+	for index in 3:
+		var client = _make_client()
+		clients.append(client)
+		client.joined.connect(func(_payload: Dictionary) -> void:
+			joined_count[0] += 1)
+		client.state_updated.connect(func(_state: Dictionary) -> void:
+			state_counts[0] += 1)
+		client.server_error.connect(func(message: String, code: int, action: String) -> void:
+			clients_errors.append({ "message": message, "code": code, "action": action }))
+
+	_check(clients[0].connect_to("127.0.0.1", port, {
+		"roomCode": "", "name": "叫分甲", "playerId": "bid-p1", "mode": "classic3",
+	}) == OK, "叫分测试主机发起连接")
+	_check(_pump(clients, 5000, func() -> bool: return joined_count[0] >= 1), "叫分测试主机加入")
+	var room_code: String = clients[0].room_code
+	for index in range(1, 3):
+		_check(clients[index].connect_to("127.0.0.1", port, {
+			"roomCode": room_code,
+			"name": "叫分玩家%d" % (index + 1),
+			"playerId": "bid-p%d" % (index + 1),
+			"mode": "classic3",
+		}) == OK, "叫分测试玩家 %d 发起连接" % (index + 1))
+	_check(_pump(clients, 5000, func() -> bool: return joined_count[0] >= 3), "叫分测试三名玩家全部加入")
+
+	var room = server.game.rooms.get(room_code)
+	var start: Dictionary = server.game.handle_action({
+		"roomCode": room_code, "playerId": "bid-p1", "action": "start",
+	})
+	_check(bool(start.get("ok", false)), "真实网络叫分测试开始游戏")
+	_check(room != null and str(room.phase) == "bidding", "测试房间进入叫分阶段")
+	if room == null or str(room.phase) != "bidding":
+		for client in clients:
+			client.disconnect_from()
+		server.stop()
+		return
+
+	var bid_seat := int(room.bidTurnSeat)
+	var bid_client = clients[bid_seat]
+	var before_state_count: int = int(state_counts[0])
+	clients_errors.clear()
+	bid_client.send_action({ "action": "bid", "score": 3 })
+	var bid_advanced := _pump(clients, 3000, func() -> bool:
+		return int(room.bidTurnSeat) == (bid_seat + 1) % room.seats.size())
+	_check(bid_advanced, "JSON/ENet 叫分动作推进到下一家")
+	_check(room.bids[bid_seat] == 3, "JSON/ENet 叫分记录 3 分")
+	_check(state_counts[0] > before_state_count, "叫分成功后客户端收到新状态")
+	_check(clients_errors.is_empty(), "叫分没有收到服务端错误")
+
+	for client in clients:
+		client.disconnect_from()
+	server.stop()
+	server.queue_free()
+
+
+func _run_callback_disconnect_test() -> void:
+	server = EnetServer.new()
+	root.add_child(server)
+	var port := _start_random_port()
+	_check(port != 0, "回调断线测试服务器绑定端口")
+	if port == 0:
+		return
+
+	var client = _make_client()
+	var closed: Array = []
+	client.joined.connect(func(_payload: Dictionary) -> void:
+		client.disconnect_from()
+		closed.append(true))
+	_check(client.connect_to("127.0.0.1", port, {
+		"roomCode": "", "name": "回调断线测试", "playerId": "callback-p1", "mode": "classic3",
+	}) == OK, "回调断线测试客户端发起连接")
+	_check(_pump([client], 5000, func() -> bool: return not closed.is_empty()), "joined 回调内断开连接不报空引用")
+	client.disconnect_from()
+	server.stop()
+	server.queue_free()
+
+
+func _start_random_port() -> int:
+	for _attempt in 8:
+		var candidate := randi_range(30000, 45000)
+		if server.start(candidate) == OK:
+			return candidate
+	return 0
 
 func _finish() -> void:
 	if failures.is_empty():

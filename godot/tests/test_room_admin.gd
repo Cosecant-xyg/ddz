@@ -1,0 +1,136 @@
+extends RefCounted
+## 房间管理用例测试：权限、阶段限制、换座、踢人、测试配置与开局校验。
+
+const Modes = preload("res://scripts/core/modes.gd")
+const Room = preload("res://scripts/room/room.gd")
+const RoomAdmin = preload("res://scripts/server/room_admin.gd")
+
+
+static func title() -> String:
+	return "房间管理用例"
+
+
+static func _room(mode_id: String = "classic3") -> Room:
+	var room := Room.new("ADMIN", mode_id)
+	var count := int(room.mode_of()["playerCount"])
+	for seat in count:
+		var id := "p%d" % seat
+		room.seats[seat] = id
+		room.players[id] = {
+			"id": id,
+			"name": "P%d" % seat,
+			"seat": seat,
+			"connected": true,
+			"isBot": seat > 0,
+			"score": 100,
+			"joinedAt": 0,
+		}
+	room.hostId = "p0"
+	return room
+
+
+static func run(t) -> bool:
+	_self_move(t)
+	_admin_move_and_kick(t)
+	_test_config(t)
+	_add_bots(t)
+	_start_round(t)
+	return true
+
+
+static func _self_move(t) -> void:
+	var room := _room()
+	room.seats[2] = null
+	room.players.erase("p2")
+	var moved := RoomAdmin.move_self(room, "p0", room.players["p0"], { "targetSeat": 2 })
+	t.eq(moved["ok"], true, "玩家可换到空位")
+	t.eq(room.seats[2], "p0", "座位已移动到目标")
+	t.eq(int(room.players["p0"]["seat"]), 2, "玩家座位字段同步")
+	var occupied := RoomAdmin.move_self(room, "p0", room.players["p0"], { "targetSeat": 1 })
+	t.eq(occupied["statusCode"], 400, "目标座位有人时拒绝")
+	room.phase = "playing"
+	var too_late := RoomAdmin.move_self(room, "p0", room.players["p0"], { "targetSeat": 0 })
+	t.eq(too_late["statusCode"], 409, "对局中不能换座")
+	room.phase = "waiting"
+	var bot := RoomAdmin.move_self(room, "p1", room.players["p1"], { "targetSeat": 0 })
+	t.eq(bot["statusCode"], 403, "机器人不能自主换座")
+
+
+static func _admin_move_and_kick(t) -> void:
+	var room := _room()
+	room.seats[2] = null
+	room.players.erase("p2")
+	var denied := RoomAdmin.move_seat(room, "p1", { "fromSeat": 1, "targetSeat": 2 })
+	t.eq(denied["statusCode"], 403, "非主机不能调整座位")
+	var moved := RoomAdmin.move_seat(room, "p0", { "fromSeat": 1, "targetSeat": 2 })
+	t.eq(moved["ok"], true, "主机可移动玩家到空位")
+	t.eq(room.seats[2], "p1", "主机移动后目标座位正确")
+	var swapped := RoomAdmin.move_seat(room, "p0", { "fromSeat": 0, "targetSeat": 2, "swap": true })
+	t.eq(swapped["ok"], true, "主机可交换两个座位")
+	t.eq(room.seats[0], "p1", "交换后零号位为 P1")
+	t.eq(room.seats[2], "p0", "交换后二号位为主机")
+
+	var kick_room := _room()
+	var human_id = kick_room.seats[1]
+	kick_room.players[human_id]["isBot"] = false
+	var kicked := RoomAdmin.kick(kick_room, "p0", 0, { "seat": 1 })
+	t.eq(kicked["ok"], true, "主机可移除真人")
+	t.eq(kicked["kickedId"], human_id, "返回被移除玩家 ID")
+	t.eq(kick_room.kickedIds.has(human_id), true, "真人被加入禁入列表")
+	t.eq(kick_room.seats[1], null, "被移除玩家座位清空")
+	var self_kick := RoomAdmin.kick(kick_room, "p0", 0, { "seat": 0 })
+	t.eq(self_kick["statusCode"], 400, "主机不能移除自己")
+	var empty_kick := RoomAdmin.kick(kick_room, "p0", 0, { "seat": 1 })
+	t.eq(empty_kick["statusCode"], 404, "空座位不能移除玩家")
+	var bot_room := _room()
+	var bot := RoomAdmin.kick(bot_room, "p0", 0, { "seat": 1 })
+	t.eq(bot["ok"], true, "主机可移除机器人")
+	t.eq(bot_room.kickedIds.size(), 0, "机器人不进禁入列表")
+
+
+static func _test_config(t) -> void:
+	var room := _room("six3test")
+	var denied := RoomAdmin.set_test_config(room, "p1", { "config": { "farmerHandCount": 26, "landlordWinNeed": 1 } })
+	t.eq(denied["statusCode"], 403, "非主机不能修改测试配置")
+	var updated := RoomAdmin.set_test_config(room, "p0", {
+		"config": { "farmerHandCount": 26, "landlordWinNeed": 1, "farmerWinNeed": "auto", "landlordCardsVisible": false },
+	})
+	t.eq(updated["ok"], true, "主机可以修改测试配置")
+	t.eq(int(room.testConfig["farmerHandCount"]), 26, "测试配置已写入农民手牌数")
+	var invalid := RoomAdmin.set_test_config(room, "p0", { "config": { "farmerHandCount": 27, "landlordWinNeed": 1 } })
+	t.eq(invalid["ok"], false, "非法测试配置被拒绝")
+	var normal := _room()
+	var not_test := RoomAdmin.set_test_config(normal, "p0", { "config": Modes.DEFAULT_TEST_CONFIG })
+	t.eq(not_test["statusCode"], 409, "普通模式不能修改测试配置")
+
+
+static func _add_bots(t) -> void:
+	var room := Room.new("BOTS", "classic3")
+	room.hostId = "p0"
+	room.seats[0] = "p0"
+	room.players["p0"] = {
+		"id": "p0", "name": "P0", "seat": 0, "connected": true, "isBot": false, "score": 100, "joinedAt": 0,
+	}
+	var added := RoomAdmin.add_bots(room)
+	t.eq(added["ok"], true, "空位足够时可补 AI")
+	t.eq(int(added["added"]), 2, "补满剩余两个座位")
+	var full := RoomAdmin.add_bots(room)
+	t.eq(full["statusCode"], 409, "满员时补 AI 返回冲突")
+	room.phase = "playing"
+	var busy := RoomAdmin.add_bots(room)
+	t.eq(busy["statusCode"], 409, "对局中不能补 AI")
+
+
+static func _start_round(t) -> void:
+	var room := _room()
+	var started := RoomAdmin.start_round(room, "p0", "start")
+	t.eq(started["ok"], true, "满员在线时开始成功")
+	t.eq(room.phase, "bidding", "开局进入叫分")
+	var during := RoomAdmin.start_round(room, "p0", "start")
+	t.eq(during["statusCode"], 409, "对局中不能再次开始")
+	var test_room := _room("six3test")
+	var denied := RoomAdmin.start_round(test_room, "p1", "start")
+	t.eq(denied["statusCode"], 403, "测试模式只能由主机开始")
+	test_room.players["p2"]["connected"] = false
+	var offline := RoomAdmin.start_round(test_room, "p0", "start")
+	t.eq(offline["statusCode"], 409, "有成员离线时不能开始")

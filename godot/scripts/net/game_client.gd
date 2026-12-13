@@ -66,9 +66,9 @@ func _process(_delta: float) -> void:
 
 
 func poll() -> void:
-	if connection == null:
-		return
-	while true:
+	# 信号回调可能在处理事件时主动断开或重建连接，所以每轮都重新检查 connection。
+	# 不能在进入循环后缓存旧连接再继续 service，否则回调 destroy() 后会访问空引用。
+	while connection != null:
 		var event = connection.service(0)
 		if event == null or event.is_empty() or int(event[0]) == ENetConnection.EVENT_NONE:
 			break
@@ -79,6 +79,8 @@ func poll() -> void:
 					_connected = true
 					server_peer = peer
 					connected_to_server.emit()
+					if connection == null:
+						return
 					_send(_with_type("join", _pending_join))
 					_pending_join = {}
 			ENetConnection.EVENT_DISCONNECT:
@@ -92,7 +94,7 @@ func poll() -> void:
 				return
 			ENetConnection.EVENT_RECEIVE:
 				if peer != null:
-					while peer.get_available_packet_count() > 0:
+					while connection != null and peer.get_available_packet_count() > 0:
 						_handle_message(Protocol.decode(peer.get_packet()))
 
 

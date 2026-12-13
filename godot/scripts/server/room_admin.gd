@@ -1,0 +1,141 @@
+extends RefCounted
+## 房间管理用例：换座、主机移人、测试配置、补 AI 与开局校验。
+## 只修改 Room 成员/配置字段，并返回结构化结果；状态快照和动作路由由 Actions 负责。
+
+const Modes = preload("res://scripts/core/modes.gd")
+const Room = preload("res://scripts/room/room.gd")
+const Seats = preload("res://scripts/core/seats.gd")
+
+
+static func _error(message: String, status_code: int = 400, extra: Dictionary = {}) -> Dictionary:
+	var result := { "ok": false, "statusCode": status_code, "error": message }
+	for key in extra.keys():
+		result[key] = extra[key]
+	return result
+
+
+static func _ok(extra: Dictionary = {}) -> Dictionary:
+	var result := { "ok": true, "statusCode": 200 }
+	for key in extra.keys():
+		result[key] = extra[key]
+	return result
+
+
+static func _int_or(value, fallback: int = -1) -> int:
+	if typeof(value) == TYPE_INT:
+		return value
+	if typeof(value) == TYPE_FLOAT:
+		return int(value)
+	if typeof(value) == TYPE_STRING and value.is_valid_int():
+		return int(value)
+	return fallback
+
+
+static func can_edit_membership(room: Room) -> bool:
+	return room.phase == "waiting" or room.phase == "ended"
+
+
+static func move_self(room: Room, player_id: String, player: Dictionary, body: Dictionary) -> Dictionary:
+	if not can_edit_membership(room):
+		return _error("只能在对局开始前或下一局发牌前换座", 409)
+	if bool(player.get("isBot", false)):
+		return _error("机器人不能自己换座", 403)
+	var target_seat := _int_or(body.get("targetSeat"))
+	var seat_error = Seats.move_to_empty(room, int(player["seat"]), target_seat)
+	if seat_error != null:
+		return _error(str(seat_error))
+	room.turnSeat = null
+	room.push_history("%s 换到第 %d 号座位" % [str(player["name"]), target_seat + 1])
+	return _ok()
+
+
+static func move_seat(room: Room, player_id: String, body: Dictionary) -> Dictionary:
+	if room.hostId != player_id:
+		return _error("只有主机可以调整座位", 403)
+	if not can_edit_membership(room):
+		return _error("只能在对局开始前或下一局发牌前调整座位", 409)
+	var from_seat := _int_or(body.get("fromSeat"))
+	var target_seat := _int_or(body.get("targetSeat"))
+	var swap: bool = body.get("swap", false) == true
+	var seat_error = Seats.swap_seats(room, from_seat, target_seat) if swap else Seats.move_to_empty(room, from_seat, target_seat)
+	if seat_error != null:
+		return _error(str(seat_error))
+	room.turnSeat = null
+	room.push_history("主机调整座位：%d 号与 %d 号%s" % [
+		from_seat + 1,
+		target_seat + 1,
+		"交换" if swap else "移动",
+	])
+	return _ok()
+
+
+static func kick(room: Room, player_id: String, player_seat: int, body: Dictionary) -> Dictionary:
+	if room.hostId != player_id:
+		return _error("只有主机可以移除玩家", 403)
+	if not can_edit_membership(room):
+		return _error("只能在对局开始前或下一局发牌前移除玩家", 409)
+	var target_seat := _int_or(body.get("seat"))
+	if target_seat == player_seat:
+		return _error("不能移除自己；关闭房间请点“退出房间”")
+	var target_id = room.seats[target_seat] if Seats.in_range(room, target_seat) else null
+	var target_player = room.players.get(target_id) if (target_id != null and target_id != "") else null
+	if target_player == null:
+		return _error("这个座位没有人", 404)
+	var target_name := str(target_player["name"])
+	var is_bot := bool(target_player.get("isBot", false))
+	Seats.clear_seat(room, target_seat)
+	if not is_bot and target_id != null:
+		room.kickedIds[target_id] = true
+	room.turnSeat = null
+	room.push_history("主机移除了 %s%s" % [target_name, "（AI）" if is_bot else ""])
+	return _ok({ "kickedId": target_id, "kickedName": target_name })
+
+
+static func set_test_config(room: Room, player_id: String, body: Dictionary) -> Dictionary:
+	if not room.testMode:
+		return _error("当前房间不是测试模式", 409)
+	if room.hostId != player_id:
+		return _error("只有主机可以修改测试配置", 403)
+	if not can_edit_membership(room):
+		return _error("只能在对局开始前修改测试配置", 409)
+	var input: Dictionary = body.get("config", body)
+	var normalized := Modes.normalize_test_config(input, Modes.get_mode_config(room.modeId))
+	if normalized["error"] != null:
+		return _error(str(normalized["error"]))
+	room.testConfig = normalized["config"]
+	room.push_history("主机设置测试模式：%s" % Modes.test_config_summary(room.testConfig))
+	return _ok()
+
+
+static func add_bots(room: Room) -> Dictionary:
+	if not can_edit_membership(room):
+		return _error("只有等待开局或下一局发牌前才能添加模拟用户", 409)
+	var added: int = room.add_simulated_users()
+	if added == 0:
+		return _error("房间已经满了", 409)
+	return _ok({ "added": added })
+
+
+## 返回 { "phaseBefore": 之前阶段, "markerFlow": 当前模式是否使用标记流程 }。
+static func start_round(room: Room, player_id: String, action: String) -> Dictionary:
+	var starting := action == "start"
+	if starting:
+		if not can_edit_membership(room):
+			return _error("当前不能开始新局", 409)
+		if room.testMode and room.hostId != player_id:
+			return _error("测试模式只能由主机开始对局", 403)
+	else:
+		if room.phase != "ended" and room.phase != "waiting":
+			return _error("当前不能重新开始", 409)
+		if room.testMode and room.hostId != player_id:
+			return _error("测试模式只能由主机开始下一局", 403)
+	var required_players := int(room.mode_of()["playerCount"])
+	if room.player_count() != required_players or room.connected_count() != required_players:
+		return _error("需要 %d 名在线玩家才能%s" % [required_players, "开始" if starting else "重新开始"], 409)
+	room.make_round()
+	var marker_flow: bool = room.mode_of()["markerFlow"]
+	if starting:
+		room.push_history("地主标记开局流程开始" if marker_flow else "叫分开始")
+	else:
+		room.push_history("准备新一局地主标记流程" if marker_flow else "准备新一局叫分")
+	return _ok({ "markerFlow": marker_flow })

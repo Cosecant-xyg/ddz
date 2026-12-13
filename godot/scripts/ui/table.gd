@@ -1,5 +1,5 @@
 extends Control
-## 牌桌界面：渲染服务器下发的状态快照，把玩家操作打包成 action 交给网络层。
+## 牌桌界面：固定结构在 table.tscn 中编辑，脚本负责状态绑定、动态牌面与网络动作。
 
 signal action_requested(body: Dictionary)
 signal leave_requested
@@ -8,6 +8,7 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const CardView = preload("res://scripts/ui/card_view.gd")
 const HandView = preload("res://scripts/ui/hand_view.gd")
 const Cards = preload("res://scripts/core/cards.gd")
+const TURN_TIMEOUT_MS := 30000
 
 const PHASE_TEXT: Dictionary = {
 	"waiting": "等待开局",
@@ -23,296 +24,89 @@ var state: Dictionary = {}
 var _last_seq := 0
 var _selected_ids: Array = []
 var _pending_play_ids: Array = []
+var _play_button: Button = null
 var _preview_deadline := 0
 var _preview_server_deadline := 0
 var _preview_base_text := ""
+var _turn_client_deadline := 0
+var _turn_server_deadline := 0
+var _hint_index := 0
+var _hint_cursor_key := ""
 
-var _room_label: Label
-var _mode_label: Label
-var _phase_label: Label
-var _latency_label: Label
-var _opponents: GridContainer
-var _counter_grid: GridContainer
-var _status_lines: Array = []
-var _bottom_row: HBoxContainer
-var _bottom_box: HBoxContainer
-var _played_name: Label
-var _played_row: HBoxContainer
-var _played_combo: Label
-var _turn_prompt: Label
-var _group_box: VBoxContainer
-var _settlement_box: VBoxContainer
-var _combo_box: VBoxContainer
-var _history_log: RichTextLabel
-var _chat_log: VBoxContainer
-var _chat_input: LineEdit
-var _hand_view: HandView
-var _hand_hint: Label
-var _preview_bar: HBoxContainer
-var _preview_label: Label
-var _cancel_preview_btn: Button
-var _actions: HBoxContainer
-var _tip_label: Label
-var _test_box: VBoxContainer
+@onready var _room_label: Label = %RoomLabel
+@onready var _mode_label: Label = %ModeLabel
+@onready var _phase_label: Label = %PhaseLabel
+@onready var _latency_label: Label = %LatencyLabel
+@onready var _table_area: Control = %TableArea
+@onready var _table_ring: Control = %TableRing
+@onready var _seat_layer: Control = %SeatLayer
+@onready var _felt_panel: PanelContainer = %FeltPanel
+@onready var _counter_grid: GridContainer = %CounterGrid
+@onready var _counter_sub: Label = %CounterSub
+@onready var _counter_toggle: Button = %CounterToggleButton
+@onready var _left_rail_wrapper: HBoxContainer = %LeftRailWrapper
+@onready var _left_rail: VBoxContainer = %LeftRail
+@onready var _left_rail_body: VBoxContainer = %LeftBody
+@onready var _left_rail_title: Label = %LeftRailTitle
+@onready var _left_rail_collapse: Button = %LeftRailCollapseButton
+@onready var _right_rail_wrapper: HBoxContainer = %RightRailWrapper
+@onready var _right_rail: VBoxContainer = %RightRail
+@onready var _info_tabs: TabContainer = %InfoTabs
+@onready var _rail_title: Label = %RailTitle
+@onready var _rail_collapse: Button = %RailCollapseButton
+@onready var _status_lines: Array = [%StatusLine1, %StatusLine2, %StatusLine3]
+@onready var _bottom_row: HBoxContainer = %BottomRow
+@onready var _bottom_box: ScrollContainer = %BottomBox
+@onready var _bottom_toggle: Button = %BottomToggleButton
+@onready var _played_name: Label = %PlayedName
+@onready var _played_row: HBoxContainer = %PlayedRow
+@onready var _played_combo: Label = %PlayedCombo
+@onready var _turn_timer_panel: PanelContainer = %TurnTimerPanel
+@onready var _turn_prompt: Label = %TurnPrompt
+@onready var _turn_seconds: Label = %TurnSeconds
+@onready var _turn_timer_bar: ProgressBar = %TurnTimerBar
+@onready var _group_box: VBoxContainer = %GroupBox
+@onready var _settlement_box: VBoxContainer = %SettlementBox
+@onready var _combo_box: VBoxContainer = %ComboBox
+@onready var _history_log: RichTextLabel = %HistoryLog
+@onready var _chat_log: VBoxContainer = %ChatLog
+@onready var _chat_input: LineEdit = %ChatInput
+@onready var _chat_send_button: Button = %ChatSendButton
+@onready var _hand_view: HandView = %HandView
+@onready var _hand_hint: Label = %HandHint
+@onready var _preview_bar: HBoxContainer = %PreviewBar
+@onready var _preview_label: Label = %PreviewLabel
+@onready var _cancel_preview_btn: Button = %CancelPreviewButton
+@onready var _actions: HFlowContainer = %ActionRow
+@onready var _tip_label: Label = %TipLabel
+@onready var _test_box: VBoxContainer = %TestBox
+@onready var _test_panel: PanelContainer = %TestPanel
+@onready var _leave_button: Button = %LeaveButton
+
 var _test_built := false
 var _test_controls: Dictionary = {}
 var _history_text := ""
+var _bottom_expanded := false
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var bg := ColorRect.new()
-	bg.color = UiTheme.BG
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 10)
-	add_child(margin)
-
-	var root_box := VBoxContainer.new()
-	root_box.add_theme_constant_override("separation", 8)
-	margin.add_child(root_box)
-	root_box.add_child(_build_topbar())
-
-	var body := HBoxContainer.new()
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 8)
-	root_box.add_child(body)
-	body.add_child(_build_left_column())
-	body.add_child(_build_center_column())
-	body.add_child(_build_right_column())
-	root_box.add_child(_build_hand_area())
-	set_process(true)
-
-
-# ---------------------------------------------------------------------------
-# 布局
-# ---------------------------------------------------------------------------
-
-func _build_topbar() -> Control:
-	var panel := UiTheme.make_panel(UiTheme.panel_style(UiTheme.BG_2, UiTheme.LINE, 8))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
-	panel.add_child(row)
-	_room_label = UiTheme.make_label("房间 ——", 16, UiTheme.TEXT)
-	_mode_label = UiTheme.make_label("模式 ——", 14, UiTheme.MUTED)
-	_phase_label = UiTheme.make_label("等待加入", 14, UiTheme.ACCENT)
-	_latency_label = UiTheme.make_label("延迟 --", 13, UiTheme.MUTED)
-	row.add_child(_room_label)
-	row.add_child(_mode_label)
-	row.add_child(_phase_label)
-	row.add_child(_latency_label)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
-	var leave_btn := UiTheme.make_button("退出房间")
-	leave_btn.pressed.connect(func() -> void: leave_requested.emit())
-	row.add_child(leave_btn)
-	panel.custom_minimum_size = Vector2(0, 44)
-	return panel
-
-
-func _build_left_column() -> Control:
-	var column := VBoxContainer.new()
-	column.custom_minimum_size = Vector2(232, 0)
-	column.add_theme_constant_override("separation", 8)
-
-	var counter := UiTheme.make_panel()
-	var counter_box := VBoxContainer.new()
-	counter_box.add_theme_constant_override("separation", 6)
-	counter.add_child(counter_box)
-	counter_box.add_child(UiTheme.make_label("记牌板（剩余未出）", 15, UiTheme.ACCENT))
-	_counter_grid = GridContainer.new()
-	_counter_grid.columns = 5
-	_counter_grid.add_theme_constant_override("h_separation", 10)
-	_counter_grid.add_theme_constant_override("v_separation", 6)
-	counter_box.add_child(_counter_grid)
-	column.add_child(counter)
-
-	var test_panel := UiTheme.make_panel()
-	_test_box = VBoxContainer.new()
-	_test_box.add_theme_constant_override("separation", 6)
-	test_panel.add_child(_test_box)
-	test_panel.visible = false
-	_test_box.set_meta("panel", test_panel)
-	column.add_child(test_panel)
-
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(spacer)
-	return column
-
-
-func _build_center_column() -> Control:
-	var column := VBoxContainer.new()
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 8)
-
-	var opponents_panel := UiTheme.make_panel(UiTheme.panel_style(UiTheme.BG_2, UiTheme.LINE, 8))
-	opponents_panel.custom_minimum_size = Vector2(0, 186)
-	var opponents_scroll := ScrollContainer.new()
-	opponents_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	opponents_panel.add_child(opponents_scroll)
-	_opponents = GridContainer.new()
-	_opponents.columns = 4
-	_opponents.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_opponents.add_theme_constant_override("h_separation", 8)
-	_opponents.add_theme_constant_override("v_separation", 8)
-	opponents_scroll.add_child(_opponents)
-	column.add_child(opponents_panel)
-
-	var center := UiTheme.make_panel()
-	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var center_box := VBoxContainer.new()
-	center_box.add_theme_constant_override("separation", 6)
-	center.add_child(center_box)
-
-	var status_box := VBoxContainer.new()
-	status_box.add_theme_constant_override("separation", 2)
-	for index in 3:
-		var line := UiTheme.make_label("", 13, UiTheme.MUTED)
-		_status_lines.append(line)
-		status_box.add_child(line)
-	center_box.add_child(status_box)
-
-	_bottom_box = HBoxContainer.new()
-	_bottom_box.add_theme_constant_override("separation", 8)
-	_bottom_box.add_child(UiTheme.make_label("地主牌", 13, UiTheme.MUTED))
-	_bottom_row = HBoxContainer.new()
-	_bottom_row.add_theme_constant_override("separation", 2)
-	_bottom_box.add_child(_bottom_row)
-	center_box.add_child(_bottom_box)
-
-	_group_box = VBoxContainer.new()
-	_group_box.add_theme_constant_override("separation", 6)
-	center_box.add_child(_group_box)
-
-	var played := UiTheme.make_panel(UiTheme.panel_style(UiTheme.BG_2, UiTheme.LINE, 8))
-	played.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var played_box := VBoxContainer.new()
-	played_box.add_theme_constant_override("separation", 4)
-	played.add_child(played_box)
-	_played_name = UiTheme.make_label("本轮未开牌", 14, UiTheme.MUTED)
-	played_box.add_child(_played_name)
-	var played_scroll := ScrollContainer.new()
-	played_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	played_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	played_box.add_child(played_scroll)
-	_played_row = HBoxContainer.new()
-	_played_row.add_theme_constant_override("separation", 2)
-	played_scroll.add_child(_played_row)
-	_played_combo = UiTheme.make_label("", 15, UiTheme.ACCENT)
-	played_box.add_child(_played_combo)
-	center_box.add_child(played)
-
-	_turn_prompt = UiTheme.make_label("", 17, UiTheme.ACCENT)
-	_turn_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	center_box.add_child(_turn_prompt)
-
-	_combo_box = VBoxContainer.new()
-	_combo_box.add_theme_constant_override("separation", 4)
-	center_box.add_child(_combo_box)
-
-	_settlement_box = VBoxContainer.new()
-	_settlement_box.add_theme_constant_override("separation", 4)
-	center_box.add_child(_settlement_box)
-	column.add_child(center)
-	return column
-
-
-func _build_right_column() -> Control:
-	var column := VBoxContainer.new()
-	column.custom_minimum_size = Vector2(300, 0)
-	column.add_theme_constant_override("separation", 8)
-
-	var chat := UiTheme.make_panel()
-	var chat_box := VBoxContainer.new()
-	chat_box.add_theme_constant_override("separation", 6)
-	chat.add_child(chat_box)
-	chat_box.add_child(UiTheme.make_label("聊天", 15, UiTheme.ACCENT))
-	_chat_log = VBoxContainer.new()
-	_chat_log.add_theme_constant_override("separation", 2)
-	_chat_log.custom_minimum_size = Vector2(0, 96)
-	chat_box.add_child(_chat_log)
-	var chat_row := HBoxContainer.new()
-	chat_row.add_theme_constant_override("separation", 6)
-	_chat_input = LineEdit.new()
-	_chat_input.placeholder_text = "说句话"
-	_chat_input.max_length = 80
-	_chat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_chat_input.add_theme_stylebox_override("normal", UiTheme.panel_style(UiTheme.BG_2, UiTheme.LINE, 8))
-	_chat_input.add_theme_stylebox_override("focus", UiTheme.panel_style(UiTheme.BG_2, UiTheme.ACCENT, 8))
+	_leave_button.pressed.connect(func() -> void: leave_requested.emit())
+	_left_rail_collapse.pressed.connect(_toggle_left_rail)
+	_rail_collapse.pressed.connect(_toggle_info_rail)
+	_bottom_toggle.pressed.connect(_toggle_bottom_cards)
+	_counter_toggle.pressed.connect(_toggle_counter)
+	_chat_send_button.pressed.connect(_send_chat)
 	_chat_input.text_submitted.connect(func(_text: String) -> void: _send_chat())
-	chat_row.add_child(_chat_input)
-	var send_btn := UiTheme.make_button("发送")
-	send_btn.pressed.connect(_send_chat)
-	chat_row.add_child(send_btn)
-	chat_box.add_child(chat_row)
-	column.add_child(chat)
-
-	var history := UiTheme.make_panel()
-	history.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var history_box := VBoxContainer.new()
-	history_box.add_theme_constant_override("separation", 4)
-	history.add_child(history_box)
-	history_box.add_child(UiTheme.make_label("历史记录", 15, UiTheme.ACCENT))
-	_history_log = RichTextLabel.new()
-	_history_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_history_log.scroll_following = true
-	_history_log.bbcode_enabled = false
-	_history_log.add_theme_font_size_override("normal_font_size", 13)
-	_history_log.add_theme_color_override("default_color", UiTheme.MUTED)
-	history_box.add_child(_history_log)
-	column.add_child(history)
-	return column
-
-
-func _build_hand_area() -> Control:
-	var panel := UiTheme.make_panel()
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-	panel.add_child(box)
-
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
-	_hand_hint = UiTheme.make_label("正在加入房间……", 14, UiTheme.TEXT)
-	head.add_child(_hand_hint)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(spacer)
-	_preview_bar = HBoxContainer.new()
-	_preview_bar.add_theme_constant_override("separation", 8)
-	_preview_bar.visible = false
-	_preview_label = UiTheme.make_label("AI 已选牌", 13, UiTheme.ACCENT_2)
-	_preview_bar.add_child(_preview_label)
-	_cancel_preview_btn = UiTheme.make_button("取消托管")
-	_cancel_preview_btn.pressed.connect(func() -> void:
-		_send({ "action": "toggleAutoPlay" }))
-	_preview_bar.add_child(_cancel_preview_btn)
-	head.add_child(_preview_bar)
-	box.add_child(head)
-
-	_hand_view = HandView.new()
-	_hand_view.custom_minimum_size = Vector2(0, 100)
-	_hand_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cancel_preview_btn.pressed.connect(func() -> void: _send({ "action": "toggleAutoPlay", "enabled": false }))
 	_hand_view.selection_changed.connect(_on_selection_changed)
-	box.add_child(_hand_view)
-
-	_actions = HBoxContainer.new()
-	_actions.add_theme_constant_override("separation", 8)
-	box.add_child(_actions)
-
-	_tip_label = UiTheme.make_label("", 13, UiTheme.MUTED)
-	box.add_child(_tip_label)
-
-	panel.custom_minimum_size = Vector2(0, 196)
-	return panel
+	_table_area.resized.connect(_layout_round_seats)
+	_table_ring.draw.connect(_draw_table_ring)
+	# 开局只保留两条窄折叠把手，把横向空间还给牌桌。
+	_set_left_rail_expanded(false)
+	_set_info_rail_expanded(false)
+	_set_bottom_cards_expanded(false)
+	_layout_round_seats.call_deferred()
+	set_process(true)
 
 
 # ---------------------------------------------------------------------------
@@ -355,7 +149,14 @@ func set_status_line(text: String, is_error: bool = false) -> void:
 
 func handle_result(action: String, data: Dictionary) -> void:
 	if action == "recommend":
-		_apply_recommendation(data.get("recommendation"))
+		var recommendation = data.get("recommendation")
+		var applied_index := _apply_hint(recommendation)
+		if applied_index >= 0:
+			var hint_count := 0
+			if recommendation != null and typeof(recommendation) == TYPE_DICTIONARY:
+				hint_count = int(recommendation.get("hintCount", 0))
+			_hint_index = (applied_index + 1) % maxi(1, hint_count)
+		_reset_hint_cursor_if_needed()
 	elif action == "addBots":
 		set_status_line("已添加 %d 个 AI" % int(data.get("added", 0)))
 	elif action == "setTestConfig":
@@ -370,12 +171,20 @@ func handle_error(action: String, message: String, details: Dictionary) -> void:
 		_show_combo_choices(details["combos"])
 
 
-func _apply_recommendation(recommendation) -> void:
-	if recommendation == null or typeof(recommendation) != TYPE_DICTIONARY:
-		set_status_line("当前没有可用的 AI 建议")
-		return
-	var data: Dictionary = recommendation
+func _send_hint() -> void:
+	_reset_hint_cursor_if_needed()
+	_send({ "action": "recommend", "hintIndex": _hint_index })
+
+
+## 返回已应用的提示序号；非出牌提示返回 -1。
+func _apply_hint(hint) -> int:
+	if hint == null or typeof(hint) != TYPE_DICTIONARY:
+		set_status_line("提示：没有可出的牌")
+		return -1
+	var data: Dictionary = hint
 	var label := str(data.get("label", ""))
+	var index := int(data.get("hintIndex", 0))
+	var count := int(data.get("hintCount", 0))
 	match str(data.get("action", "")):
 		"play":
 			var ids: Array = []
@@ -383,16 +192,35 @@ func _apply_recommendation(recommendation) -> void:
 				if typeof(card) == TYPE_DICTIONARY:
 					ids.append(str(card.get("id", "")))
 			_hand_view.set_selection(ids)
-			set_status_line("AI 建议出牌：%s" % label)
+			if count > 1:
+				var prefix := "提示 %d/%d：" % [index + 1, count]
+				set_status_line("%s%s（再点提示切换）" % [prefix, label])
+			else:
+				set_status_line("提示：%s" % (label if label != "" else "已选择可出的牌"))
+			return index
 		"pass":
 			_hand_view.clear_selection()
-			set_status_line("AI 建议：不要")
+			set_status_line("提示：要不起")
+			return 0
 		"claimGroup":
-			set_status_line("AI 建议选第 %d 组地主牌" % (int(data.get("groupIndex", 0)) + 1))
+			set_status_line("提示：选择第 %d 组地主牌" % (int(data.get("groupIndex", 0)) + 1))
 		"firstPlayer":
-			set_status_line("AI 建议：%s" % label)
+			set_status_line("提示：%s" % label)
 		_:
-			set_status_line("AI 建议：%s" % label)
+			set_status_line("提示：%s" % label if label != "" else "提示：暂无可用操作")
+	return -1
+
+
+func _reset_hint_cursor_if_needed() -> void:
+	var key := "%s|%s|%s|%s" % [
+		str(state.get("phase", "")),
+		str(state.get("turnSeat", "")),
+		str(state.get("yourHand", []).size()),
+		str(state.get("currentCombo", {}).get("key", "") if state.get("currentCombo") != null else ""),
+	]
+	if key != _hint_cursor_key:
+		_hint_cursor_key = key
+		_hint_index = 0
 
 
 func _refresh_topbar() -> void:
@@ -413,7 +241,7 @@ func _refresh_counter() -> void:
 	var cells: Array = []
 	for rank in order:
 		var total: int = decks if int(rank) >= 16 else decks * 4
-		var played := int(counts.get(rank, 0))
+		var played := int(counts.get(str(rank), counts.get(rank, 0)))
 		var left: int = maxi(0, total - played)
 		cells.append([int(rank), total, played, left])
 	if cells.size() == _counter_grid.get_child_count() and _counter_grid.get_meta("key", 0) == str(cells):
@@ -424,92 +252,273 @@ func _refresh_counter() -> void:
 	for cell in cells:
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 0)
+		var total: int = cell[1]
+		var played: int = cell[2]
 		var left: int = cell[3]
 		var color: Color = UiTheme.ACCENT_2 if left == 0 else UiTheme.TEXT
-		box.add_child(UiTheme.make_label(Cards.rank_label(cell[0]), 13, color))
-		box.add_child(UiTheme.make_label("已出 %d 剩 %d" % [cell[2], left], 11,
-			UiTheme.ACCENT_2 if left == 0 else UiTheme.MUTED))
+		box.add_child(UiTheme.make_label(Cards.rank_label(cell[0]), 12, UiTheme.MUTED))
+		var value := UiTheme.make_label("%d /\n%d" % [played, left], 12, color)
+		value.tooltip_text = "%s：已出 %d 张，剩余 %d 张" % [Cards.rank_label(cell[0]), played, left]
+		box.add_child(value)
 		_counter_grid.add_child(box)
 
 
 func _refresh_opponents() -> void:
-	for child in _opponents.get_children():
-		child.queue_free()
-	var viewer_seat := int(state.get("viewerSeat", -1))
+	_clear_container(_seat_layer)
 	var can_manage := bool(state.get("canManageRoom", false))
 	var phase := str(state.get("phase", ""))
-	var turn_seat = state.get("turnSeat")
-	var bid_turn = state.get("bidTurnSeat")
-	for player in state.get("players", []):
-		if bool(player.get("empty", false)):
-			_opponents.add_child(_empty_seat_panel(int(player.get("seat", 0)), can_manage))
-			continue
+	var active_seat = _active_action_seat()
+	var players: Array = state.get("players", [])
+	var compact := players.size() >= 9
+	for player in players:
 		var seat := int(player.get("seat", 0))
-		if seat == viewer_seat:
-			continue
-		_opponents.add_child(_opponent_panel(player, turn_seat, bid_turn, can_manage, phase))
+		var panel: Control
+		if bool(player.get("empty", false)):
+			panel = _empty_seat_panel(seat, can_manage, compact)
+		else:
+			panel = _seat_panel(player, seat, active_seat, can_manage, phase, compact)
+		panel.set_meta("seat", seat)
+		_seat_layer.add_child(panel)
+	_layout_round_seats()
 
 
-func _opponent_panel(player: Dictionary, turn_seat, bid_turn, can_manage: bool, phase: String) -> Control:
-	var seat := int(player.get("seat", 0))
-	var is_turn: bool = turn_seat != null and int(turn_seat) == seat
-	var border: Color = UiTheme.ACCENT if is_turn else UiTheme.LINE
-	var panel := UiTheme.make_panel(UiTheme.panel_style(UiTheme.PANEL_2, border, 8, 2 if is_turn else 1))
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+func _active_action_seat():
+	var phase := str(state.get("phase", ""))
+	match phase:
+		"bidding":
+			return state.get("bidTurnSeat")
+		"landlordAssignment":
+			return state.get("pendingAssignmentSeat")
+		"playing":
+			return state.get("turnSeat")
+	return null
+
+
+func _seat_panel(
+	player: Dictionary,
+	seat: int,
+	active_seat,
+	can_manage: bool,
+	phase: String,
+	compact: bool
+) -> Control:
+	var viewer_seat := int(state.get("viewerSeat", -1))
+	var is_active: bool = active_seat != null and int(active_seat) == seat
+	var connected := bool(player.get("connected", true))
+	var is_landlord := bool(player.get("isLandlord", false))
+	var border: Color = UiTheme.DANGER if not connected else (UiTheme.LANDLORD if is_landlord else (UiTheme.ACCENT if is_active else UiTheme.LINE_SOFT))
+	var bg: Color = UiTheme.PANEL_3 if is_active else UiTheme.PANEL_2
+	var style := UiTheme.panel_style(bg, border, 10, 2 if is_active or is_landlord or not connected else 1)
+	style.content_margin_left = 7.0
+	style.content_margin_right = 7.0
+	style.content_margin_top = 6.0
+	style.content_margin_bottom = 6.0
+	var panel := UiTheme.make_panel(style)
+	panel.clip_contents = true
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	panel.add_child(box)
 
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 6)
-	head.add_child(UiTheme.make_label("%d. %s" % [seat + 1, str(player.get("name", "?"))], 14, UiTheme.TEXT))
-	var role := "地主" if bool(player.get("isLandlord", false)) else "农民"
-	var role_color: Color = UiTheme.ACCENT if bool(player.get("isLandlord", false)) else UiTheme.ACCENT_2
-	head.add_child(UiTheme.make_label(role, 12, role_color))
+	head.add_theme_constant_override("separation", 4)
+	var name_label := UiTheme.make_label(
+		"%d · %s" % [seat + 1, str(player.get("name", "?"))],
+		12 if compact else 13,
+		UiTheme.TEXT
+	)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.clip_text = true
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head.add_child(name_label)
+	if seat == viewer_seat:
+		head.add_child(UiTheme.make_label("我", 10, UiTheme.ACCENT))
 	if bool(player.get("isBot", false)):
-		head.add_child(UiTheme.make_label("AI", 12, UiTheme.MUTED))
-	head.add_child(_spacer())
+		head.add_child(UiTheme.make_label("AI", 10, UiTheme.MUTED))
 	if can_manage and not bool(player.get("isBot", false)) and (phase == "waiting" or phase == "ended"):
-		var kick := UiTheme.make_button("移出")
-		kick.add_theme_font_size_override("font_size", 12)
+		var kick := UiTheme.make_button("×")
+		kick.theme_type_variation = &"GhostButton"
+		kick.custom_minimum_size = Vector2(20, 20)
+		kick.tooltip_text = "移出 %s" % str(player.get("name", ""))
+		kick.add_theme_font_size_override("font_size", 11)
 		kick.pressed.connect(func() -> void: _send({ "action": "adminKick", "seat": seat }))
 		head.add_child(kick)
 	box.add_child(head)
 
-	var info := "剩 %d 张 · %s 分" % [int(player.get("cardCount", 0)), _format_score(player.get("score", 0))]
-	var info_label := UiTheme.make_label(info, 12, UiTheme.TEXT if bool(player.get("connected", true)) else UiTheme.DANGER)
-	box.add_child(info_label)
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 4)
+	var role := "地主" if is_landlord else "农民"
+	var role_color: Color = UiTheme.LANDLORD if is_landlord else UiTheme.ACCENT_2
+	stats.add_child(UiTheme.make_label(role, 10 if compact else 11, role_color))
+	stats.add_child(UiTheme.make_label(
+		"剩 %d" % int(player.get("cardCount", 0)),
+		10 if compact else 11,
+		UiTheme.TEXT if connected else UiTheme.DANGER
+	))
+	stats.add_child(_spacer())
+	stats.add_child(UiTheme.make_label(
+		"积分 %s" % _format_score(player.get("score", 0)),
+		11 if compact else 13,
+		UiTheme.ACCENT
+	))
+	box.add_child(stats)
 
 	var extras: PackedStringArray = []
-	var bid_value = state.get("bids", [])[seat] if seat < state.get("bids", []).size() else null
+	if not connected:
+		extras.append("离线")
+	var bids: Array = state.get("bids", [])
+	var bid_value = bids[seat] if seat < bids.size() else null
 	if bid_value != null:
 		extras.append("叫 %s" % ("不叫" if int(bid_value) == 0 else "%d 分" % int(bid_value)))
-	if bool(player.get("isLandlord", false)):
-		extras.append("名额 %d" % int(player.get("landlordEntitlement", 0)))
 	if int(player.get("markerCount", 0)) > 0:
-		extras.append("标记 x%d" % int(player.get("markerCount", 0)))
+		extras.append("标记 ×%d" % int(player.get("markerCount", 0)))
 	if player.get("finishedPosition") != null:
 		extras.append("第 %d 名" % int(player["finishedPosition"]))
-	if bid_turn != null and int(bid_turn) == seat and phase == "bidding":
-		extras.append("等待叫分")
+	if is_active:
+		extras.append("当前行动")
 	if not extras.is_empty():
-		box.add_child(UiTheme.make_label(" · ".join(extras), 12, UiTheme.MUTED))
+		var detail := UiTheme.make_label(
+			" · ".join(extras),
+			9 if compact else 10,
+			UiTheme.ACCENT if is_active else UiTheme.MUTED
+		)
+		detail.clip_text = true
+		detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		box.add_child(detail)
+	panel.tooltip_text = "%d · %s\n%s · 剩余 %d 张 · 积分 %s" % [
+		seat + 1,
+		str(player.get("name", "?")),
+		role,
+		int(player.get("cardCount", 0)),
+		_format_score(player.get("score", 0)),
+	]
 	return panel
 
 
-func _empty_seat_panel(seat: int, can_manage: bool) -> Control:
-	var panel := UiTheme.make_panel(UiTheme.panel_style(UiTheme.BG_2, UiTheme.LINE, 8))
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+func _empty_seat_panel(seat: int, can_manage: bool, compact: bool = false) -> Control:
+	var style := UiTheme.panel_style(UiTheme.BG_2, UiTheme.LINE_SOFT, 10)
+	style.content_margin_left = 7.0
+	style.content_margin_right = 7.0
+	style.content_margin_top = 6.0
+	style.content_margin_bottom = 6.0
+	var panel := UiTheme.make_panel(style)
+	panel.clip_contents = true
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	panel.add_child(box)
-	box.add_child(UiTheme.make_label("%d. 空位" % [seat + 1], 14, UiTheme.MUTED))
+	box.add_child(UiTheme.make_label("%d · 空位" % [seat + 1], 12 if compact else 14, UiTheme.MUTED))
+	box.add_child(UiTheme.make_label("等待玩家", 9 if compact else 10, UiTheme.MUTED.darkened(0.12)))
 	if can_manage:
 		var add_bot := UiTheme.make_button("添加 AI")
-		add_bot.add_theme_font_size_override("font_size", 12)
+		add_bot.theme_type_variation = &"GhostButton"
+		add_bot.add_theme_font_size_override("font_size", 9 if compact else 10)
 		add_bot.pressed.connect(func() -> void: _send({ "action": "addBots" }))
 		box.add_child(add_bot)
+	panel.tooltip_text = "座位 %d 为空，可添加 AI" % (seat + 1)
 	return panel
+
+
+func _layout_round_seats() -> void:
+	if _seat_layer == null or _table_area == null or _felt_panel == null:
+		return
+	var panels: Array = _seat_layer.get_children()
+	var total := panels.size()
+	if total == 0:
+		return
+	var table_size := _table_area.size
+	if table_size.x <= 1.0 or table_size.y <= 1.0:
+		return
+	var metrics := _round_table_metrics(total)
+	var center: Vector2 = metrics["center"]
+	var radius: Vector2 = metrics["radius"]
+	var card_size: Vector2 = metrics["cardSize"]
+	var viewer_seat := int(state.get("viewerSeat", -1))
+	for index in total:
+		var panel := panels[index] as Control
+		if panel == null:
+			continue
+		var seat := int(panel.get_meta("seat", index))
+		var order_index := index
+		if viewer_seat >= 0:
+			order_index = posmod(seat - viewer_seat, total)
+		var angle := PI * 0.5 + TAU * float(order_index) / float(total)
+		var point := center + Vector2(cos(angle) * radius.x, sin(angle) * radius.y)
+		panel.size = card_size
+		panel.position = point - card_size * 0.5
+		panel.set_meta("ringIndex", order_index)
+	var felt_size := Vector2(
+		clampf(radius.x * 1.12, 230.0, 420.0),
+		clampf(radius.y * 1.18, 112.0, 176.0)
+	)
+	_felt_panel.position = center - felt_size * 0.5
+	_felt_panel.size = felt_size
+	_queue_table_ring_redraw()
+
+
+func _queue_table_ring_redraw() -> void:
+	if _table_ring != null:
+		_table_ring.queue_redraw()
+
+
+func _round_table_metrics(total: int) -> Dictionary:
+	var table_size := _table_area.size
+	var card_size := _seat_card_size(total)
+	# 牌桌优先铺满中央可用区域；再用席位尺寸限制半径，避免卡片被裁切。
+	var max_rx := maxf(72.0, table_size.x * 0.5 - card_size.x * 0.5 - 12.0)
+	var max_ry := maxf(62.0, table_size.y * 0.5 - card_size.y * 0.5 - 10.0)
+	# 0.48 在常规窗口下会命中 max_rx/max_ry，同时保留极窄窗口的缩放余量。
+	var horizontal_share := 0.48
+	var vertical_share := 0.48
+	var radius := Vector2(
+		clampf(table_size.x * horizontal_share, minf(120.0, max_rx), max_rx),
+		clampf(table_size.y * vertical_share, minf(85.0, max_ry), max_ry)
+	)
+	# 上下等距，圆桌不再被压成一条偏上的扁椭圆。
+	var center := table_size * 0.5
+	return {
+		"center": center,
+		"radius": radius,
+		"cardSize": card_size,
+	}
+
+
+func _seat_card_size(total: int) -> Vector2:
+	if total <= 4:
+		return Vector2(148, 78)
+	if total <= 6:
+		return Vector2(136, 72)
+	if total <= 8:
+		return Vector2(126, 66)
+	if total <= 10:
+		return Vector2(116, 62)
+	return Vector2(104, 58)
+
+
+func _draw_table_ring() -> void:
+	if _table_ring == null or _seat_layer == null or _seat_layer.get_child_count() == 0:
+		return
+	var metrics := _round_table_metrics(_seat_layer.get_child_count())
+	var center: Vector2 = metrics["center"]
+	var radius: Vector2 = metrics["radius"]
+	var outer := _ellipse_points(center, radius.x + 10.0, radius.y + 10.0)
+	_table_ring.draw_colored_polygon(outer, Color("#071a13"))
+	var rim := _ellipse_points(center, radius.x + 4.0, radius.y + 4.0)
+	_table_ring.draw_colored_polygon(rim, Color("#2b5d48"))
+	var felt := _ellipse_points(center, radius.x - 2.0, radius.y - 2.0)
+	_table_ring.draw_colored_polygon(felt, Color("#153b2b"))
+	var accent := _ellipse_points(center, radius.x + 4.0, radius.y + 4.0)
+	accent.append(accent[0])
+	_table_ring.draw_polyline(accent, Color(0.55, 0.82, 0.66, 0.22), 1.5, true)
+	var inner := _ellipse_points(center, radius.x * 0.69, radius.y * 0.69)
+	inner.append(inner[0])
+	_table_ring.draw_polyline(inner, Color(0.48, 0.75, 0.59, 0.12), 1.0, true)
+
+
+func _ellipse_points(center: Vector2, radius_x: float, radius_y: float, segments: int = 96) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for index in segments:
+		var angle := TAU * float(index) / float(segments)
+		points.append(center + Vector2(cos(angle) * radius_x, sin(angle) * radius_y))
+	return points
 
 
 func _refresh_status() -> void:
@@ -529,15 +538,15 @@ func _refresh_status() -> void:
 		current = "%s 叫分" % _seat_name(int(bid_turn))
 	elif pending != null:
 		current = "%s 指定地主" % _seat_name(int(pending))
-	_status_lines[0].text = "地主：%s ｜ 地主名额 %s" % [landlord_text, str(mode.get("landlordSlots", 1))]
-	_status_lines[1].text = "当前操作：%s ｜ 地主进度 %s/%s ｜ 农民进度 %s/%s" % [
+	_status_lines[0].text = "地主：%s · 名额 %s" % [landlord_text, str(mode.get("landlordSlots", 1))]
+	_status_lines[1].text = "当前：%s · 地主 %s/%s · 农民 %s/%s" % [
 		current,
 		str(state.get("landlordFinishedMarkers", 0)),
 		str(state.get("landlordWinNeed", "?")),
 		str(state.get("farmerFinishedCount", 0)),
 		str(state.get("farmerWinNeed", "?")),
 	]
-	_status_lines[2].text = "本局总分 %s ｜ 倍率 x%s ｜ 炸弹 %d ｜ 胜者：%s" % [
+	_status_lines[2].text = "总分 %s · 倍率 x%s · 炸弹 %d · 胜者 %s" % [
 		_format_score(state.get("baseScore", 0)),
 		_format_score(state.get("multiplier", 1)),
 		int(state.get("bombCount", 0)),
@@ -549,9 +558,12 @@ func _refresh_bottom_and_groups() -> void:
 	for child in _bottom_row.get_children():
 		child.queue_free()
 	var bottom_cards: Array = state.get("bottomCards", [])
-	_bottom_box.visible = not bottom_cards.is_empty()
+	_bottom_toggle.visible = not bottom_cards.is_empty()
+	if bottom_cards.is_empty():
+		_bottom_expanded = false
+	_set_bottom_cards_expanded(_bottom_expanded)
 	for card in bottom_cards:
-		_bottom_row.add_child(_mini_card(card))
+		_bottom_row.add_child(_bottom_card(card))
 
 	for child in _group_box.get_children():
 		child.queue_free()
@@ -575,7 +587,7 @@ func _refresh_bottom_and_groups() -> void:
 
 
 func _group_panel(group: Dictionary, my_picks: int) -> Control:
-	var panel := UiTheme.make_panel(UiTheme.panel_style(UiTheme.BG_2, UiTheme.LINE, 8))
+	var panel := UiTheme.make_panel(UiTheme.panel_style(UiTheme.BG_2, UiTheme.LINE_SOFT, 9))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	panel.add_child(box)
@@ -586,10 +598,10 @@ func _group_panel(group: Dictionary, my_picks: int) -> Control:
 	box.add_child(cards_row)
 	var claimed = group.get("claimedBy")
 	if claimed != null:
-		box.add_child(UiTheme.make_label("已被 %s 选走" % _seat_name(int(claimed)), 12, UiTheme.MUTED))
+		box.add_child(UiTheme.make_label("已被 %s 选走" % _seat_name(int(claimed)), 11, UiTheme.MUTED))
 	else:
 		var claim := UiTheme.make_button("选这组")
-		claim.add_theme_font_size_override("font_size", 13)
+		claim.add_theme_font_size_override("font_size", 12)
 		claim.disabled = my_picks <= 0
 		var group_id := str(group.get("id", ""))
 		claim.pressed.connect(func() -> void: _send({ "action": "claimLandlordGroup", "groupId": group_id }))
@@ -602,6 +614,7 @@ func _refresh_played() -> void:
 		child.queue_free()
 	var cards: Array = state.get("currentCards", [])
 	var last_seat = state.get("lastPlaySeat")
+	_played_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	if cards.is_empty():
 		_played_name.text = "本轮未开牌"
 		_played_combo.text = ""
@@ -611,10 +624,51 @@ func _refresh_played() -> void:
 			_played_row.add_child(_mini_card(card))
 		var combo: Dictionary = state.get("currentCombo", {}) if state.get("currentCombo") != null else {}
 		_played_combo.text = str(combo.get("label", ""))
-	var my_turn := false
-	my_turn = state.get("turnSeat") != null and int(state.get("turnSeat", -1)) == int(state.get("viewerSeat", -1))
-	_turn_prompt.text = "轮到你出牌" if my_turn else ""
-	_turn_prompt.visible = my_turn
+	_sync_turn_countdown()
+
+
+func _sync_turn_countdown() -> void:
+	var phase := str(state.get("phase", ""))
+	var server_deadline := int(state.get("turnDeadline", 0))
+	if phase != "playing" or state.get("turnSeat") == null or server_deadline <= 0:
+		_turn_client_deadline = 0
+		_turn_server_deadline = 0
+		_turn_timer_panel.visible = false
+		return
+	if server_deadline != _turn_server_deadline or _turn_client_deadline <= 0:
+		var remaining := maxi(0, int(state.get("turnRemainingMs", 0)))
+		_turn_client_deadline = Time.get_ticks_msec() + remaining
+		_turn_server_deadline = server_deadline
+	_turn_timer_panel.visible = true
+	_update_turn_countdown()
+
+
+func _update_turn_countdown() -> void:
+	if _turn_client_deadline <= 0:
+		return
+	var remaining := maxi(0, _turn_client_deadline - Time.get_ticks_msec())
+	var seconds := int(ceil(float(remaining) / 1000.0))
+	var my_turn: bool = state.get("turnSeat") != null \
+		and int(state.get("turnSeat", -1)) == int(state.get("viewerSeat", -1))
+	var ratio := clampf(float(remaining) / float(TURN_TIMEOUT_MS), 0.0, 1.0)
+	_turn_timer_bar.value = ratio * 100.0
+	if remaining <= 0:
+		_turn_prompt.text = "超时处理中"
+		_turn_seconds.text = "剩余 0 秒"
+	elif my_turn:
+		_turn_prompt.text = "轮到你了"
+		_turn_seconds.text = "剩余 %d 秒" % seconds
+	else:
+		_turn_prompt.text = "等待 %s" % _seat_name(int(state.get("turnSeat", -1)))
+		_turn_seconds.text = "剩余 %d 秒" % seconds
+	var warning := remaining <= 10000
+	var color := UiTheme.DANGER if warning else UiTheme.ACCENT
+	_turn_prompt.add_theme_color_override("font_color", color)
+	_turn_seconds.add_theme_color_override("font_color", color)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	fill.set_corner_radius_all(99)
+	_turn_timer_bar.add_theme_stylebox_override("fill", fill)
 
 
 func _refresh_settlement() -> void:
@@ -673,7 +727,7 @@ func _refresh_hand_hint() -> void:
 	var hand: Array = state.get("yourHand", [])
 	parts.append("手牌 %d 张" % hand.size())
 	if score_text != "":
-		parts.append("分数 %s" % score_text)
+		parts.append("积分 %s" % score_text)
 	if bool(state.get("yourAutoPlay", false)):
 		parts.append("AI 托管中")
 	if selected_count > 0:
@@ -694,9 +748,8 @@ func _refresh_chat() -> void:
 
 
 func _refresh_test_panel() -> void:
-	var panel: PanelContainer = _test_box.get_meta("panel")
 	var editable := bool(state.get("canEditTestConfig", false))
-	panel.visible = editable
+	_test_panel.visible = editable
 	if not editable:
 		return
 	if _test_built:
@@ -704,7 +757,7 @@ func _refresh_test_panel() -> void:
 	_test_built = true
 	for child in _test_box.get_children():
 		child.queue_free()
-	_test_box.add_child(UiTheme.make_label("测试模式配置", 15, UiTheme.ACCENT))
+	_test_box.add_child(UiTheme.make_label("测试配置", 14, UiTheme.ACCENT))
 	var config: Dictionary = state.get("testConfig", {}) if state.get("testConfig") != null else {}
 	_test_controls["farmerHandCount"] = _make_option(["23", "24", "25", "26"], int(config.get("farmerHandCount", 25)) - 23)
 	_test_controls["landlordWinNeed"] = _make_option(["地主需 1 名额", "地主需 2 名额"], int(config.get("landlordWinNeed", 1)) - 1)
@@ -788,6 +841,7 @@ func _update_preview_countdown() -> void:
 
 
 func _refresh_actions() -> void:
+	_play_button = null
 	for child in _actions.get_children():
 		child.queue_free()
 	var phase := str(state.get("phase", ""))
@@ -795,7 +849,7 @@ func _refresh_actions() -> void:
 	var my_turn: bool = state.get("turnSeat") != null and int(state.get("turnSeat", -1)) == viewer_seat
 
 	if bool(state.get("canAutoPlay", false)):
-		_actions.add_child(_toggle_button("AI托管", bool(state.get("yourAutoPlay", false)), "toggleAutoPlay"))
+		_actions.add_child(_toggle_button("AI 托管", bool(state.get("yourAutoPlay", false)), "toggleAutoPlay"))
 	if bool(state.get("canKeepAutoPlay", false)):
 		_actions.add_child(_toggle_button("保持托管", bool(state.get("yourKeepAutoPlay", false)), "toggleKeepAutoPlay"))
 
@@ -843,6 +897,7 @@ func _refresh_actions() -> void:
 
 	if phase == "playing" and my_turn:
 		var play_btn := UiTheme.make_button("出牌", true)
+		_play_button = play_btn
 		play_btn.disabled = _selected_ids.is_empty()
 		play_btn.pressed.connect(_send_play)
 		_actions.add_child(play_btn)
@@ -850,10 +905,13 @@ func _refresh_actions() -> void:
 		pass_btn.disabled = state.get("currentCombo") == null
 		pass_btn.pressed.connect(func() -> void: _send({ "action": "pass" }))
 		_actions.add_child(pass_btn)
-		var hint_btn := UiTheme.make_button("AI 建议")
-		hint_btn.pressed.connect(func() -> void: _send({ "action": "recommend" }))
+		var hint_btn := UiTheme.make_button("提示")
+		hint_btn.theme_type_variation = &"GhostButton"
+		hint_btn.tooltip_text = "选择一组合法出牌；再次点击切换下一组"
+		hint_btn.pressed.connect(_send_hint)
 		_actions.add_child(hint_btn)
 		var clear_btn := UiTheme.make_button("清空选择")
+		clear_btn.theme_type_variation = &"GhostButton"
 		clear_btn.pressed.connect(func() -> void: _hand_view.clear_selection())
 		_actions.add_child(clear_btn)
 	elif phase == "playing":
@@ -881,10 +939,12 @@ func _refresh_actions() -> void:
 
 	if (phase == "waiting" or phase == "ended") and bool(state.get("canManageRoom", false)):
 		var add_ai := UiTheme.make_button("添加 AI")
+		add_ai.theme_type_variation = &"GhostButton"
 		add_ai.pressed.connect(func() -> void: _send({ "action": "addBots" }))
 		_actions.add_child(add_ai)
 	if bool(state.get("canSwitchSeat", false)):
 		var switch_btn := UiTheme.make_button("换到空位")
+		switch_btn.theme_type_variation = &"GhostButton"
 		switch_btn.pressed.connect(_send_move_seat)
 		_actions.add_child(switch_btn)
 
@@ -971,10 +1031,17 @@ func _on_selection_changed(ids: Array) -> void:
 	_selected_ids = ids
 	if state.has("yourHand"):
 		_refresh_hand_hint()
+	_refresh_play_button()
+
+
+func _refresh_play_button() -> void:
+	if is_instance_valid(_play_button):
+		_play_button.disabled = _selected_ids.is_empty()
 
 
 func _process(_delta: float) -> void:
 	_update_preview_countdown()
+	_update_turn_countdown()
 
 
 # ---------------------------------------------------------------------------
@@ -985,9 +1052,69 @@ func _send(body: Dictionary) -> void:
 	action_requested.emit(body)
 
 
+func _toggle_left_rail() -> void:
+	_set_left_rail_expanded(not _left_rail_body.visible)
+
+
+func _set_left_rail_expanded(expanded: bool) -> void:
+	_left_rail_body.visible = expanded
+	_left_rail_title.visible = expanded
+	_left_rail_wrapper.custom_minimum_size.x = 230.0 if expanded else 34.0
+	_left_rail_collapse.text = "<" if expanded else ">"
+	_left_rail_collapse.tooltip_text = "收起左侧工具栏" if expanded else "展开左侧工具栏"
+	_layout_round_seats.call_deferred()
+
+
+func _toggle_info_rail() -> void:
+	_set_info_rail_expanded(not _info_tabs.visible)
+
+
+func _set_info_rail_expanded(expanded: bool) -> void:
+	_info_tabs.visible = expanded
+	_rail_title.visible = expanded
+	_right_rail_wrapper.custom_minimum_size.x = 332.0 if expanded else 34.0
+	_rail_collapse.text = ">" if expanded else "<"
+	_rail_collapse.tooltip_text = "收起历史记录和聊天" if expanded else "展开历史记录和聊天"
+	_layout_round_seats.call_deferred()
+
+
+func _toggle_bottom_cards() -> void:
+	_set_bottom_cards_expanded(not _bottom_expanded)
+
+
+func _set_bottom_cards_expanded(expanded: bool) -> void:
+	_bottom_expanded = expanded
+	_bottom_box.visible = expanded and _bottom_toggle.visible
+	_bottom_toggle.text = "地主牌 ▴" if expanded else "地主牌 ▸"
+	_bottom_toggle.tooltip_text = "收起地主牌" if expanded else "查看地主牌"
+	_layout_round_seats.call_deferred()
+
+
+func _bottom_card(card) -> Control:
+	if typeof(card) != TYPE_DICTIONARY:
+		return UiTheme.make_label("?", 11, UiTheme.TEXT)
+	var view := CardView.new()
+	view.configure(card, false, Vector2(30, 44))
+	return view
+
+
+func _toggle_counter() -> void:
+	var expanded := not _counter_grid.visible
+	_counter_grid.visible = expanded
+	_counter_sub.visible = expanded
+	_counter_toggle.text = "▾" if expanded else "▸"
+	_counter_toggle.tooltip_text = "收起记牌器" if expanded else "展开记牌器"
+
+
+func _clear_container(container: Node) -> void:
+	for child in container.get_children():
+		container.remove_child(child)
+		child.queue_free()
+
+
 func _toggle_button(title: String, is_on: bool, action: String) -> Button:
 	var button := UiTheme.make_button("%s：%s" % [title, "开" if is_on else "关"], is_on)
-	button.pressed.connect(func() -> void: _send({ "action": action }))
+	button.pressed.connect(func() -> void: _send({ "action": action, "enabled": not is_on }))
 	return button
 
 
@@ -995,7 +1122,8 @@ func _mini_card(card) -> Control:
 	if typeof(card) != TYPE_DICTIONARY:
 		return UiTheme.make_label("?", 13, UiTheme.TEXT)
 	var view := CardView.new()
-	view.configure(card, false, Vector2(40, 60))
+	# 中央公共牌与 PlayedRow 的负间距配合，长顺子也不会把面板撑到满屏。
+	view.configure(card, false, Vector2(34, 50))
 	return view
 
 
@@ -1004,14 +1132,14 @@ func _make_option(items: Array, selected: int) -> OptionButton:
 	for text in items:
 		option.add_item(str(text))
 	option.selected = clampi(selected, 0, items.size() - 1)
-	option.add_theme_font_size_override("font_size", 13)
+	option.add_theme_font_size_override("font_size", 12)
 	return option
 
 
 func _row_with_label(title: String, control: Control) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	row.add_child(UiTheme.make_label(title, 13, UiTheme.MUTED))
+	row.add_child(UiTheme.make_label(title, 12, UiTheme.MUTED))
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(control)
 	return row
@@ -1029,7 +1157,7 @@ func _append_history(entries: Array) -> void:
 			continue
 		_last_seq = seq
 		_history_text += str(data.get("text", "")) + "\n"
-	_history_log.text = _history_text
+	_history_log.text = _history_text if not _history_text.is_empty() else "等待开局……"
 
 
 func _seat_name(seat: int) -> String:

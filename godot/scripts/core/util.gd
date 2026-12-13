@@ -44,4 +44,9 @@ static func num(value, fallback: float = 0.0) -> float:
 
 
 static func is_int(value) -> bool:
-	return typeof(value) == TYPE_INT
+	var type := typeof(value)
+	if type == TYPE_INT:
+		return true
+	# JSON.parse_string() 在 Godot 4.5 中会把 JSON 数字解析成 float。
+	# 网络动作经 JSON 往返后必须接受 3.0 这种整数数值，但不能放过 2.5。
+	return type == TYPE_FLOAT and is_finite(value) and value == floor(value)

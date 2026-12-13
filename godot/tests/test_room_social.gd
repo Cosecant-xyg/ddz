@@ -1,0 +1,78 @@
+extends RefCounted
+## 房间社交用例测试：聊天文本与礼物结算边界。
+
+const Room = preload("res://scripts/room/room.gd")
+const RoomSocial = preload("res://scripts/server/room_social.gd")
+
+
+static func title() -> String:
+	return "房间社交用例"
+
+
+static func _room(count: int = 2) -> Room:
+	var room := Room.new("SOCIAL", "classic3")
+	for seat in count:
+		var id := "p%d" % seat
+		room.seats[seat] = id
+		room.players[id] = {
+			"id": id,
+			"name": "P%d" % seat,
+			"seat": seat,
+			"connected": true,
+			"isBot": false,
+			"score": 100,
+			"joinedAt": 0,
+		}
+	return room
+
+
+static func run(t) -> bool:
+	_chat(t)
+	_gift(t)
+	return true
+
+
+static func _chat(t) -> void:
+	var room := _room()
+	var player: Dictionary = room.players["p0"]
+	t.eq(RoomSocial.normalize_chat_text("  你好  "), "你好", "聊天文本去除首尾空格")
+	t.eq(RoomSocial.normalize_chat_text("中".repeat(90)).length(), RoomSocial.MAX_CHAT_LENGTH, "聊天文本按最大长度截断")
+	var sent := RoomSocial.chat(room, player, { "text": "  你好  " })
+	t.eq(sent["ok"], true, "合法聊天成功")
+	t.eq(room.chatMessages.size(), 1, "写入一条聊天")
+	t.eq(room.chatMessages[0]["text"], "你好", "聊天内容已归一化")
+	var empty := RoomSocial.chat(room, player, { "text": "   " })
+	t.eq(empty["statusCode"], 400, "空聊天被拒绝")
+	t.eq(room.chatMessages.size(), 1, "空聊天不写入")
+
+
+static func _gift(t) -> void:
+	var room := _room()
+	var sender: Dictionary = room.players["p0"]
+	var receiver: Dictionary = room.players["p1"]
+	var sent := RoomSocial.gift(room, sender, { "targetSeat": 1, "itemId": "egg" })
+	t.eq(sent["ok"], true, "礼物投掷成功")
+	t.eq(sent["gift"]["itemId"], "egg", "返回礼物项")
+	t.eq(sender["score"], 99.0, "发送者扣除礼物价格")
+	t.eq(receiver["score"], 101.0, "接收者获得礼物价格")
+	t.eq(room.giftEvents.size(), 1, "记录礼物事件")
+	t.ok(room.history.any(func(entry: Dictionary) -> bool: return str(entry["text"]).contains("投掷了")),
+		"礼物写入历史")
+
+	var self_gift := RoomSocial.gift(room, sender, { "targetSeat": 0, "itemId": "egg" })
+	t.eq(self_gift["statusCode"], 400, "不能送给自己")
+	var missing := RoomSocial.gift(room, sender, { "targetSeat": 1, "itemId": "missing" })
+	t.eq(missing["statusCode"], 400, "无效礼物被拒绝")
+	var no_target := RoomSocial.gift(room, sender, { "itemId": "egg" })
+	t.eq(no_target["statusCode"], 400, "缺少接收者被拒绝")
+	var empty_target := RoomSocial.gift(room, sender, { "targetSeat": 2, "itemId": "egg" })
+	t.eq(empty_target["statusCode"], 409, "空座接收者返回冲突")
+	var expensive := RoomSocial.gift(room, sender, { "targetSeat": 1, "itemId": "diamond" })
+	t.eq(expensive["statusCode"], 409, "余额不足返回冲突")
+	t.eq(sender["score"], 99.0, "失败礼物不扣分")
+
+	for index in 25:
+		var result := RoomSocial.gift(room, sender, { "targetSeat": 1, "itemId": "egg" })
+		if index == 0 or index == 24:
+			t.eq(result["ok"], true, "连续礼物成功 %d" % (index + 1))
+	t.eq(room.giftEvents.size(), 20, "礼物事件最多保留二十条")
