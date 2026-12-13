@@ -6,22 +6,11 @@ extends RefCounted
 const Cards = preload("res://scripts/core/cards.gd")
 const Combo = preload("res://scripts/core/combo.gd")
 const RoomAdmin = preload("res://scripts/server/room_admin.gd")
+const RoomSocial = preload("res://scripts/server/room_social.gd")
 const Room = preload("res://scripts/room/room.gd")
-const Seats = preload("res://scripts/core/seats.gd")
 const State = preload("res://scripts/room/state.gd")
 const Util = preload("res://scripts/core/util.gd")
 
-const INITIAL_SCORE := 100
-const MAX_CHAT_LENGTH := 80
-
-const GIFT_ITEMS: Dictionary = {
-	"egg": { "id": "egg", "name": "臭鸡蛋", "price": 1 },
-	"tomato": { "id": "tomato", "name": "烂番茄", "price": 10 },
-	"flower": { "id": "flower", "name": "鲜花", "price": 100 },
-	"silver": { "id": "silver", "name": "白银", "price": 1000 },
-	"gold": { "id": "gold", "name": "黄金", "price": 1000000 },
-	"diamond": { "id": "diamond", "name": "钻石", "price": 1000000000 },
-}
 
 
 static func _error(message: String, status_code: int = 400, extra: Dictionary = {}) -> Dictionary:
@@ -53,10 +42,7 @@ static func _int_or(value, fallback: int = -1) -> int:
 
 
 static func normalize_chat_text(input) -> String:
-	var text := str(input if input != null else "").strip_edges()
-	if text.length() > MAX_CHAT_LENGTH:
-		text = text.substr(0, MAX_CHAT_LENGTH)
-	return text
+	return RoomSocial.normalize_chat_text(input)
 
 
 static func cards_from_ids(room: Room, seat: int, ids: Array) -> Dictionary:
@@ -71,7 +57,7 @@ static func cards_from_ids(room: Room, seat: int, ids: Array) -> Dictionary:
 	return { "cards": cards }
 
 
-static func _finish_admin(room: Room, player_id, result: Dictionary) -> Dictionary:
+static func _finish_action(room: Room, player_id, result: Dictionary) -> Dictionary:
 	if not bool(result.get("ok", false)):
 		return result
 	var extra := result.duplicate()
@@ -97,74 +83,29 @@ static func handle(room: Room, player_id, body: Dictionary) -> Dictionary:
 	var seat := int(player["seat"])
 
 	if action == "chat":
-		var text := normalize_chat_text(body.get("text"))
-		if text == "":
-			return _error("聊天内容不能为空")
-		room.push_chat_message(player, text)
-		return _ok(room, player_id)
+		return _finish_action(room, player_id, RoomSocial.chat(room, player, body))
 
 	if action == "gift":
-		var raw_target = body.get("targetSeat")
-		if _is_blank(raw_target):
-			return _error("请选择礼物接收者")
-		var item_id := str(body.get("itemId", ""))
-		if not GIFT_ITEMS.has(item_id):
-			return _error("礼物不存在")
-		var item: Dictionary = GIFT_ITEMS[item_id]
-		var raw_target_seat = body.get("targetSeat")
-		if not Util.is_int(raw_target_seat) or int(raw_target_seat) == seat:
-			return _error("请选择其他玩家作为礼物接收者")
-		var target_seat := int(raw_target_seat)
-		var target = Seats.player_at(room, target_seat)
-		if target == null:
-			return _error("接收者不在房间内", 409)
-		var sender_score := float(player["score"]) if Util.is_number(player["score"]) else float(INITIAL_SCORE)
-		if sender_score < float(item["price"]):
-			return _error("分数不足，%s需要 %s 分" % [str(item["name"]), Room.format_score(item["price"])], 409)
-		player["score"] = sender_score - float(item["price"])
-		target["score"] = (float(target["score"]) if Util.is_number(target["score"]) else float(INITIAL_SCORE)) + float(item["price"])
-		room.giftSeq += 1
-		var gift := {
-			"id": "gift-%d-%d" % [Room.now_ms(), room.giftSeq],
-			"fromSeat": seat,
-			"fromName": player["name"],
-			"toSeat": target_seat,
-			"toName": target["name"],
-			"itemId": item["id"],
-			"itemName": item["name"],
-			"price": item["price"],
-			"ts": Room.now_ms(),
-		}
-		room.giftEvents.append(gift)
-		if room.giftEvents.size() > 20:
-			room.giftEvents.pop_front()
-		var event := gift.duplicate()
-		event["type"] = "gift"
-		room.push_history("%s 向 %s 投掷了 %s（%s 分）" % [
-			str(player["name"]),
-			str(target["name"]),
-			str(item["name"]),
-			Room.format_score(item["price"]),
-		], event)
-		return _ok(room, player_id, { "gift": gift })
+		return _finish_action(room, player_id, RoomSocial.gift(room, player, body))
 
 	if action == "moveSeat":
-		return _finish_admin(room, player_id, RoomAdmin.move_self(room, player_id, player, body))
+		return _finish_action(room, player_id, RoomAdmin.move_self(room, player_id, player, body))
 
 	if action == "adminMoveSeat":
-		return _finish_admin(room, player_id, RoomAdmin.move_seat(room, player_id, body))
+		return _finish_action(room, player_id, RoomAdmin.move_seat(room, player_id, body))
 
 	if action == "adminKick":
-		return _finish_admin(room, player_id, RoomAdmin.kick(room, player_id, seat, body))
+		return _finish_action(room, player_id, RoomAdmin.kick(room, player_id, seat, body))
 
 	if action == "setTestConfig":
-		return _finish_admin(room, player_id, RoomAdmin.set_test_config(room, player_id, body))
+		return _finish_action(room, player_id, RoomAdmin.set_test_config(room, player_id, body))
 
 	if action == "addBots":
-		return _finish_admin(room, player_id, RoomAdmin.add_bots(room))
+		return _finish_action(room, player_id, RoomAdmin.add_bots(room))
 
 	if action == "start" or action == "restart":
-		return _finish_admin(room, player_id, RoomAdmin.start_round(room, player_id, action))
+		return _finish_action(room, player_id, RoomAdmin.start_round(room, player_id, action))
+
 	if action == "assignLandlord":
 		if room.phase != "landlordAssignment" or room.pendingAssignmentSeat != seat:
 			return _error("当前不由你指定地主", 409)

@@ -20,6 +20,7 @@ const MODULES: Array = [
 	preload("res://tests/test_turn_timer_planner.gd"),
 	preload("res://tests/test_room_membership.gd"),
 	preload("res://tests/test_room_admin.gd"),
+	preload("res://tests/test_room_social.gd"),
 	preload("res://tests/test_auto_play_planner.gd"),
 	preload("res://tests/test_auto_play_executor.gd"),
 	preload("res://tests/test_action_entry.gd"),
