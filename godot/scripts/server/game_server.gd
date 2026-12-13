@@ -10,9 +10,7 @@ const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")
 const ActionEntry = preload("res://scripts/server/action_entry.gd")
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 const PlayingPhaseActions = preload("res://scripts/server/playing_phase_actions.gd")
-const BotTurnPlanner = preload("res://scripts/server/bot_turn_planner.gd")
-const BotActionPlanner = preload("res://scripts/server/bot_action_planner.gd")
-const BotActionExecutor = preload("res://scripts/server/bot_action_executor.gd")
+const BotTurnController = preload("res://scripts/server/bot_turn_controller.gd")
 const TurnTimerPlanner = preload("res://scripts/server/turn_timer_planner.gd")
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
 const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
@@ -25,14 +23,6 @@ const BOT_ACTION_DELAY_MS := 1500
 const AUTO_PLAY_DELAY_MS := 3000
 const AUTO_RESTART_DELAY_MS := 5000
 const TURN_TIMEOUT_MS := 30000
-
-const BOT_PHASES: Array = [
-	"bidding",
-	"playing",
-	"landlordAssignment",
-	"landlordCardSelection",
-	"firstPlayerSelection",
-]
 
 var rooms: Dictionary = {}
 var _timers: Dictionary = {}
@@ -198,9 +188,9 @@ func _seat_player(room: Room, seat: int) -> Variant:
 	return room.players.get(player_id)
 
 
-## 兼容代理：机器人行动者判定已由纯读取的 BotTurnPlanner 负责。
+## 兼容代理：机器人回合的判定与执行统一委托 BotTurnController。
 func current_bot_turn_player(room: Room) -> Variant:
-	return BotTurnPlanner.current_bot_turn_player(room)
+	return BotTurnController.current_player(room)
 
 
 func _scheduling_now_ms() -> int:
@@ -209,27 +199,22 @@ func _scheduling_now_ms() -> int:
 
 func schedule_bot_turn(room: Room, base_now: int = -1) -> void:
 	var runtime := _runtime(room)
-	var has_bot := current_bot_turn_player(room) != null
-	if not TurnTimerPlanner.should_schedule_bot(room, runtime, has_bot):
-		return
 	var now := _scheduling_now_ms() if base_now < 0 else base_now
-	runtime["botAt"] = TurnTimerPlanner.bot_deadline(now, BOT_ACTION_DELAY_MS)
+	var deadline := BotTurnController.schedule_deadline(
+		room, runtime, now, BOT_ACTION_DELAY_MS,
+	)
+	if deadline > 0:
+		runtime["botAt"] = deadline
 
 
-## 兼容代理：兜底选牌已由纯读取的 BotTurnPlanner 负责。
+## 兼容代理：兜底选牌由 BotTurnController 统一对外提供。
 func choose_bot_card(room: Room, seat: int) -> Variant:
-	return BotTurnPlanner.choose_bot_card(room, seat)
+	return BotTurnController.choose_card(room, seat)
 
 
-## 兼容入口：动作选择与状态写入已拆到 BotActionPlanner / BotActionExecutor。
+## 兼容入口：动作选择与状态写入由 BotTurnController 编排。
 func _run_bot_step(room: Room) -> void:
-	var player: Variant = current_bot_turn_player(room)
-	if player == null:
-		return
-	var plan: Variant = BotActionPlanner.plan(room, player)
-	if plan == null:
-		return
-	BotActionExecutor.execute(room, player, plan)
+	BotTurnController.execute_step(room)
 
 
 # ---------------------------------------------------------------------------
