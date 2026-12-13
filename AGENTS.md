@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-11（Godot 4.3 全量移植 + AI 档 0/1/2：配对评估、PIMC 覆盖 10/8）
+**最近更新**：2026-12-14（Godot 版一键开服/加入启动脚本 + 命令行进房参数）；2026-12-11（Godot 4.3 全量移植 + AI 档 0/1/2：配对评估、PIMC 覆盖 10/8）
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -47,6 +47,8 @@ npm start
 - `start.ps1` 会检查 Node 版本、端口占用，并打印局域网地址。
 - 创建房间时选择 3/5/6/12 人模式；勾选「测试模式」可创建 6 人 · 3 副 · 2 地主的参数测试房间（创建后不可退出）；加入已有房间会使用房间模式。
 - 单人调试：进入房间后点“补齐模拟用户”，补齐后开始。
+
+**Godot 版一键开服 / 加入**：双击仓库根目录的 `启动Godot联机.cmd`，菜单里选 1=本机开服并加入、2=加入朋友的房间、3=只打开游戏自己填。选 1 会自动生成房间码、打印局域网地址、尝试添加 UDP 防火墙规则；脚本会自动定位 Godot 4 可执行文件（找不到时询问路径并记住），首次运行自动导入美术资源，再以 `--host=端口 --room=房间码 --name=昵称 --mode=玩法` 启动，游戏会跳过大厅直接进房。可选参数：`-Action host/join/play/menu`、`-Join 地址`、`-Port`、`-Room`、`-Name`、`-Mode`、`-Test`、`-DebugLog`、`-Exe`、`-Account`（同一台电脑开两个客户端时给第二个换身份，避免抢同一个座位；本机连本机时脚本会自动改用第二身份）。命令行参数解析在 `godot/scripts/core/launch_args.gd`，由 `godot/scripts/ui/main.gd` 在 `_ready` 末尾调用 `_apply_launch_args()` 提交给原有的大厅流程。
 
 ### 1.2 测试
 
@@ -155,6 +157,8 @@ git push
 | `启动游戏.cmd` | **一键开服入口**：双击自动启动服务并打开局域网地址 | 关闭窗口停止服务 |
 | `scripts/start-game.ps1` | 一键开服脚本：检查 Node、在 18080 启动/复用服务、自动检测公网 IP、尝试添加防火墙入站规则、打印公网/局域网地址并打开浏览器 | `-Port` 端口；`-PublicIp` 手动指定公网地址；`-Ip` 内网地址；`-NoBrowser` 只启动不打开 |
 | `godot/` | **Godot 4.3 全量移植**：GDScript 服务器（ENet 联网）+ 桌面客户端（大厅/牌桌 UI），规则、AI、测试与网页版对齐 | 用 Godot 4.3 打开 `godot/project.godot`；测试：`godot --headless --path godot --script res://tests/run_tests.gd`（另有 `tests/run_net_tests.gd`、`tests/run_ui_tests.gd`） |
+| `启动Godot联机.cmd` | **Godot 版一键联机入口**：双击后选 1 本机开服、2 加入朋友的房间、3 只打开游戏 | 详细参数见 `scripts/start-godot.ps1` |
+| `scripts/start-godot.ps1` | 自动定位 Godot 4、首次导入资源、检测 UDP 端口占用、打印局域网地址、尝试加防火墙规则并带命令行参数启动游戏 | `-Action host/join/play/menu`、`-Port`、`-Room`、`-Name`、`-Mode`、`-Test`、`-DebugLog`、`-Exe`、`-Account` |
 
 ### 2.2 `MFL-html-main/` 服务端与前端
 

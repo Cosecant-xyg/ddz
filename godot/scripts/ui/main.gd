@@ -4,13 +4,16 @@ extends Control
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const GameClient = preload("res://scripts/net/game_client.gd")
 const EnetServer = preload("res://scripts/net/enet_server.gd")
+const LaunchArgs = preload("res://scripts/core/launch_args.gd")
 
-const IDENTITY_PATH := "user://mfl_identity.cfg"
+const IDENTITY_PREFIX := "user://mfl_identity"
 const DEFAULT_PORT := 27960
 const DEFAULT_HOST := "127.0.0.1"
 
 var client: Node
 var local_server: Node = null
+var identity_path := IDENTITY_PREFIX + ".cfg"
+var _launch_args: Dictionary = {}
 @onready var lobby: Control = $Lobby
 @onready var table_screen: Control = $TableScreen
 var _ping_timer: Timer
@@ -23,6 +26,10 @@ var _last_port := DEFAULT_PORT
 
 func _ready() -> void:
 	theme = UiTheme.make_theme()
+	_launch_args = LaunchArgs.parse(OS.get_cmdline_user_args())
+	var account := str(_launch_args.get("account", ""))
+	if account != "":
+		identity_path = "%s_%s.cfg" % [IDENTITY_PREFIX, account]
 	_load_identity()
 
 	client = GameClient.new()
@@ -57,6 +64,29 @@ func _ready() -> void:
 	add_child(_leave_timer)
 
 	lobby.prefill(_player_name, "", _last_host, _last_port)
+	_apply_launch_args()
+
+
+func _apply_launch_args() -> void:
+	var args := _launch_args
+	var error_text := str(args.get("error", ""))
+	if error_text != "":
+		lobby.set_status("启动参数有误：%s" % error_text, true)
+		return
+	if str(args.get("name", "")) != "":
+		_player_name = str(args["name"])
+	lobby.prefill(_player_name, str(args.get("roomCode", "")), str(args.get("host", "")), int(args.get("port", 0)))
+	if not bool(args.get("auto", false)):
+		return
+	_on_lobby_submit({
+		"host": str(args.get("host", DEFAULT_HOST)),
+		"port": int(args.get("port", DEFAULT_PORT)),
+		"name": _player_name if _player_name != "" else "玩家",
+		"roomCode": str(args.get("roomCode", "")),
+		"mode": str(args.get("mode", "classic3")),
+		"testMode": bool(args.get("testMode", false)),
+		"debug": bool(args.get("debug", false)),
+	}, bool(args.get("host_local", false)))
 
 
 # ---------------------------------------------------------------------------
@@ -194,7 +224,7 @@ func _load_identity() -> void:
 	_player_id = ""
 	_player_name = ""
 	var config := ConfigFile.new()
-	if config.load(IDENTITY_PATH) != OK:
+	if config.load(identity_path) != OK:
 		return
 	_player_id = str(config.get_value("identity", "playerId", ""))
 	_player_name = str(config.get_value("identity", "name", ""))
@@ -210,7 +240,7 @@ func _save_identity() -> void:
 	config.set_value("identity", "name", _player_name)
 	config.set_value("identity", "host", _last_host)
 	config.set_value("identity", "port", _last_port)
-	config.save(IDENTITY_PATH)
+	config.save(identity_path)
 
 
 static func _make_player_id() -> String:
