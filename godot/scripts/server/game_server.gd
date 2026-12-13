@@ -14,6 +14,7 @@ const ServerTickScheduler = preload("res://scripts/server/server_tick_scheduler.
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
 const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
 const RoomMembership = preload("res://scripts/server/room_membership.gd")
+const RoomSessionController = preload("res://scripts/server/room_session_controller.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
@@ -66,32 +67,23 @@ func _runtime(room: Room) -> Dictionary:
 
 
 func join(body: Dictionary) -> Dictionary:
-	var room_code := normalize_room_code(body.get("roomCode"))
-	if room_code == "":
-		room_code = generate_room_code()
-	var name := normalize_name(body.get("name"))
-	var player_id := normalize_player_id(body.get("playerId"))
-	var wants_test: bool = body.get("testMode", false) == true
-	var room := get_or_create_room(room_code, "six3test" if wants_test else body.get("mode"))
-	var membership := RoomMembership.join(
-		room,
-		player_id,
-		name,
-		body.get("debug", false) == true,
-		body.has("debug"),
-	)
-	if not bool(membership.get("ok", false)):
-		return membership
-	if bool(membership.get("clearAutoRestart", false)):
+	var session := RoomSessionController.join(rooms, body)
+	if not bool(session.get("ok", false)):
+		return session
+	var room: Room = session["room"]
+	if bool(session.get("created", false)):
+		_scheduler.ensure_runtime(room.code)
+	if bool(session.get("clearAutoRestart", false)):
 		clear_auto_restart(room)
 
 	# 重连必须携带当前回合的原始截止时间，不能因为 join/broadcast 给玩家续时。
 	_sync_turn_timer(room)
+	var player_id := str(session["playerId"])
 	var state := State.build_state(room, player_id)
 	broadcast(room)
 	return {
 		"ok": true,
-		"roomCode": room_code,
+		"roomCode": session["roomCode"],
 		"playerId": player_id,
 		"seat": room.seat_of(player_id),
 		"state": state,
@@ -99,37 +91,29 @@ func join(body: Dictionary) -> Dictionary:
 
 
 func leave(body: Dictionary) -> Dictionary:
-	var room_code := normalize_room_code(body.get("roomCode"))
-	var player_id := normalize_player_id(body.get("playerId"))
-	if room_code == "" or not rooms.has(room_code):
+	var session := RoomSessionController.leave(rooms, body)
+	if not bool(session.get("handled", false)):
 		return { "ok": true }
-	var room: Room = rooms[room_code]
-	var player = room.players.get(player_id)
-	if player == null:
-		return { "ok": true }
-
-	var seat := int(player["seat"])
-	disable_auto_play(room, seat)
-	var membership := RoomMembership.leave(room, player_id)
-	if not bool(membership.get("handled", false)):
-		return { "ok": true }
-
-	if bool(membership.get("hostLeft", false)):
+	var room: Room = session["room"]
+	if bool(session.get("clearAutoPlayPreview", false)):
+		_scheduler.clear_auto_play_timer(room)
+	if bool(session.get("clearAllAutoPlay", false)):
 		clear_all_auto_play(room)
+	elif bool(session.get("clearAutoRestart", false)):
 		clear_auto_restart(room)
+	if bool(session.get("clearBotTimer", false)):
 		_runtime(room)["botAt"] = 0
-		room_event.emit(room, "hostLeft", {
-			"message": "主机 %s 已退出，房间已关闭" % str(membership["hostName"]),
-			"hostName": str(membership["hostName"]),
-		})
-		rooms.erase(room.code)
-		_scheduler.erase_room(room.code)
-		return { "ok": true, "hostLeft": true }
 
-	if bool(membership.get("emptied", false)):
+	var host_left := bool(session.get("hostLeft", false))
+	if host_left:
+		room_event.emit(room, "hostLeft", {
+			"message": "主机 %s 已退出，房间已关闭" % str(session.get("hostName", "")),
+			"hostName": str(session.get("hostName", "")),
+		})
+	if bool(session.get("removeRoom", false)):
 		rooms.erase(room.code)
 		_scheduler.erase_room(room.code)
-		return { "ok": true }
+		return { "ok": true, "hostLeft": host_left }
 
 	broadcast(room)
 	return { "ok": true }
