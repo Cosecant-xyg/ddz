@@ -11,6 +11,7 @@ const MODULES: Array = [
 	preload("res://tests/test_seats.gd"),
 	preload("res://tests/test_mode_config.gd"),
 	preload("res://tests/test_launch_args.gd"),
+	preload("res://tests/test_protocol.gd"),
 	preload("res://tests/test_twelve_mode.gd"),
 	preload("res://tests/test_room_flow.gd"),
 	preload("res://tests/test_landlord_group_planner.gd"),

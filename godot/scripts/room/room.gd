@@ -443,7 +443,8 @@ func log_round_setup() -> void:
 			"seat": seat,
 			"name": name,
 			"role": null if seat == null else ("地主" if is_landlord_seat(seat) else "农民"),
-			"cards": Cards.clone_cards(group["cards"]) if visible else [],
+			# 历史事件会随归档/状态跨 ENet 传输，这里必须是纯字典。
+			"cards": Cards.cards_to_dicts(group["cards"]) if visible else [],
 		})
 		group_parts.append("%s 第%d组：%s" % [
 			name if name != null else "未选择",

@@ -28,7 +28,8 @@ static func build_remaining_hands(
 			"name": str(player["name"]) if player != null else "空位",
 			"role": "地主" if landlord_seats.has(seat) else "农民",
 			"isBot": bool(player != null and player.get("isBot", false)),
-			"cards": Cards.clone_cards(hands[seat]),
+			# 纯字典，避免归档经 ENet var_to_bytes 传输时退化成对象占位符。
+			"cards": Cards.cards_to_dicts(hands[seat]),
 		})
 	return result
 

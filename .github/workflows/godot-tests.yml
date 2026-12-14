@@ -1,0 +1,52 @@
+name: Godot Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "godot/**"
+      - ".github/workflows/**"
+  pull_request:
+    paths:
+      - "godot/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+jobs:
+  headless-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GODOT_BIN: Godot_v4.5-stable_linux.x86_64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Godot 4.5
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/4.5-stable/${GODOT_BIN}.zip"
+          unzip -q /tmp/godot.zip -d "$HOME/godot"
+          chmod +x "$HOME/godot/${GODOT_BIN}"
+          echo "$HOME/godot" >> "$GITHUB_PATH"
+
+      - name: Import assets
+        run: |
+          cd godot
+          "${GODOT_BIN}" --headless --path . --import
+
+      - name: Unit tests
+        run: |
+          cd godot
+          "${GODOT_BIN}" --headless --path . --script res://tests/run_tests.gd
+
+      - name: UI tests
+        run: |
+          cd godot
+          "${GODOT_BIN}" --headless --path . --script res://tests/run_ui_tests.gd
+
+      - name: Net tests
+        run: |
+          cd godot
+          "${GODOT_BIN}" --headless --path . --script res://tests/run_net_tests.gd

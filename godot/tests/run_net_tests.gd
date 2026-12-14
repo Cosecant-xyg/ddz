@@ -4,6 +4,7 @@ extends SceneTree
 
 const EnetServer = preload("res://scripts/net/enet_server.gd")
 const GameClient = preload("res://scripts/net/game_client.gd")
+const RoundArchive = preload("res://scripts/game/round_archive.gd")
 
 var server = null
 var failures: Array = []
@@ -109,6 +110,7 @@ func _initialize() -> void:
 	var room = server.game.rooms.get(room_code)
 	_check(room != null and room.chatMessages.size() == 1, "服务器记录了一条聊天")
 	_check(room != null and str(room.chatMessages[0]["text"]) == "你好", "聊天内容正确")
+	_check(not b.state.is_empty() and b.state.get("chatMessages", []).size() == 1, "B 的客户端状态经补丁合并出聊天记录")
 
 	# 5. 非法动作返回错误
 	b.send_action({ "action": "chat", "text": "" })
@@ -178,6 +180,7 @@ func _initialize() -> void:
 	server.stop()
 	_run_bidding_test()
 	_run_callback_disconnect_test()
+	_run_archives_test()
 	_finish()
 
 
@@ -241,6 +244,47 @@ func _run_bidding_test() -> void:
 	_check(state_counts[0] > before_state_count, "叫分成功后客户端收到新状态")
 	_check(clients_errors.is_empty(), "叫分没有收到服务端错误")
 
+	# 更新序号被人为打乱后，客户端应自动 resync 换全量并恢复状态
+	clients[1]._state_seq = -99
+	clients[0].send_action({ "action": "chat", "text": "同步测试" })
+	_check(_pump(clients, 3000, func() -> bool: return int(clients[1]._state_seq) >= 1), "断档客户端的序号通过 resync 恢复")
+	_check(_pump(clients, 3000, func() -> bool:
+		return str(clients[1].state.get("phase", "")) == str(room.phase)), "断档客户端 resync 后状态完整")
+
+	# 意外断线自动重连：同一身份自动回到原座位
+	var reconnected_flags: Array = []
+	var reconnect_failures: Array = []
+	clients[1].reconnected.connect(func() -> void: reconnected_flags.append(true))
+	clients[1].reconnect_failed.connect(func(reason: String) -> void: reconnect_failures.append(reason))
+	var seat_before := int(room.players["bid-p2"]["seat"])
+	clients[1].connection.destroy()
+	clients[1].connection = null
+	clients[1].server_peer = null
+	clients[1]._connected = false
+	clients[1]._begin_reconnect("测试断线")
+	_check(bool(clients[1].reconnecting), "断线后进入自动重连")
+	_check(_pump(clients, 15000, func() -> bool: return not reconnected_flags.is_empty()), "自动重连成功")
+	_check(reconnect_failures.is_empty(), "自动重连没有失败回调")
+	_check(int(clients[1].seat) == seat_before, "重连回到原座位（实际 %d）" % int(clients[1].seat))
+	_check(str(clients[1].room_code) == room_code, "重连回到原房间")
+	_check(not clients[1].state.is_empty() and int(clients[1].state.get("viewerSeat", -1)) == seat_before, "重连后状态是本人视角")
+	_check(_pump(clients, 3000, func() -> bool:
+		var current_room = server.game.rooms.get(room_code)
+		return current_room != null and bool(current_room.players["bid-p2"]["connected"])), "服务器把重连玩家标记为在线")
+
+	# 房间不存在时，重连应停止并回调失败（而不是凭空建房）
+	var missing_failures: Array = []
+	clients[2].reconnect_failed.connect(func(reason: String) -> void: missing_failures.append(reason))
+	clients[2].connection.destroy()
+	clients[2].connection = null
+	clients[2].server_peer = null
+	clients[2]._connected = false
+	clients[2]._retry_join["roomCode"] = "ZZZZZZ"
+	clients[2]._begin_reconnect("测试断线-房间不存在")
+	_check(_pump(clients, 15000, func() -> bool: return not missing_failures.is_empty()), "房间不存在时自动重连回调失败")
+	_check(str(clients[2].room_code) == "" and not bool(clients[2].reconnecting), "重连失败后客户端已清理状态")
+	_check(not server.game.rooms.has("ZZZZZZ"), "重连被拒后没有凭空建出房间")
+
 	for client in clients:
 		client.disconnect_from()
 	server.stop()
@@ -267,6 +311,106 @@ func _run_callback_disconnect_test() -> void:
 	client.disconnect_from()
 	server.stop()
 	server.queue_free()
+
+
+func _run_archives_test() -> void:
+	server = EnetServer.new()
+	root.add_child(server)
+	var port := _start_random_port()
+	_check(port != 0, "归档测试服务器绑定端口")
+	if port == 0:
+		return
+
+	var client = _make_client()
+	var joined: Array = []
+	var results: Array = []
+	client.joined.connect(func(_payload: Dictionary) -> void: joined.append(true))
+	client.action_result.connect(func(action: String, data: Dictionary) -> void: results.append([action, data]))
+	_check(client.connect_to("127.0.0.1", port, {
+		"roomCode": "", "name": "归档甲", "playerId": "arc-p1", "mode": "classic3",
+	}) == OK, "归档测试客户端发起连接")
+	_check(_pump([client], 5000, func() -> bool: return not joined.is_empty()), "归档测试客户端加入房间")
+	var room = server.game.rooms.get(client.room_code)
+	if room == null:
+		_check(false, "归档测试房间存在")
+		client.disconnect_from()
+		server.stop()
+		server.queue_free()
+		return
+
+	# 按真实路径构造归档（内部会把 Card 序列化为字典），再经 ENet 往返一次。
+	var Cards = preload("res://scripts/core/cards.gd")
+	room.hands = [
+		[Cards.Card.new("c1", 3, "S", "3", "3♠"), Cards.Card.new("c2", 5, "H", "5", "5♥")],
+		[Cards.Card.new("c3", 17, "BJ", "大王", "大王")],
+		[],
+	]
+	var setup_cards: Array = Cards.cards_to_dicts(room.hands[0])
+	room.roundArchives.append(RoundArchive.build({
+		"round": 1,
+		"archivedAt": 111,
+		"mode": room.mode_of(),
+		"winnerSeat": 0,
+		"settlement": null,
+		"seats": room.seats.duplicate(),
+		"hands": room.hands.duplicate(),
+		"players": room.players.duplicate(),
+		"landlordSeats": [0],
+		"landlordEntitlements": [1, 0, 0],
+		"cardsPlayed": [0, 0, 0],
+		"bombsPlayed": [0, 0, 0],
+		"finishedOrder": [],
+		"history": [
+			{ "ts": 1, "round": 1, "text": "开局身份：甲（地主）", "event": {
+				"type": "setup",
+				"players": [{ "name": "甲", "role": "地主", "entitlement": 1 }],
+				"landlordGroups": [{
+					"groupId": "g1", "index": 1, "seat": 0, "name": "甲", "role": "地主",
+					"cards": setup_cards,
+				}],
+			} },
+		],
+	}))
+
+	client.send_action({ "action": "archives" })
+	var arrived := _pump([client], 5000, func() -> bool: return not results.is_empty())
+	_check(arrived, "客户端收到 archives 动作结果")
+	if not results.is_empty():
+		var payload: Dictionary = results[0][1]
+		var archives: Array = payload.get("archives", [])
+		_check(str(results[0][0]) == "archives", "结果动作名为 archives")
+		_check(archives.size() == 1, "归档结果包含一局")
+		if archives.size() == 1:
+			var archive: Dictionary = archives[0]
+			t_check_archive_wire(client, archive)
+	client.disconnect_from()
+	server.stop()
+	server.queue_free()
+
+
+func t_check_archive_wire(client, archive: Dictionary) -> void:
+	var remaining: Array = archive.get("remainingHands", [])
+	_check(remaining.size() == 1, "归档剩余手牌只覆盖有牌座位")
+	var card_ok := true
+	var display_ok := true
+	for hand in remaining:
+		for card in hand.get("cards", []):
+			if typeof(card) != TYPE_DICTIONARY:
+				card_ok = false
+			elif str(card.get("display", "")) == "":
+				display_ok = false
+	_check(card_ok, "经 ENet 传输的归档卡牌仍是字典")
+	_check(display_ok, "归档卡牌保留 display 牌面")
+	var events: Array = archive.get("events", [])
+	var setup_group_cards_ok := true
+	for entry in events:
+		var event = entry.get("event")
+		if typeof(event) == TYPE_DICTIONARY and str(event.get("type", "")) == "setup":
+			for group in event.get("landlordGroups", []):
+				for card in group.get("cards", []):
+					if typeof(card) != TYPE_DICTIONARY:
+						setup_group_cards_ok = false
+	_check(setup_group_cards_ok, "开局事件地主牌经 ENet 传输仍是字典")
 
 
 func _start_random_port() -> int:

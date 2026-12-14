@@ -16,6 +16,7 @@ static func run(t) -> bool:
 	_invalid(t)
 	_flags(t)
 	_account(t)
+	_server(t)
 	return true
 
 
@@ -97,6 +98,23 @@ static func _account(t) -> void:
 	t.eq(str(plain["account"]), "二号", "本机多开身份原样保留")
 	var unsafe := _parse(t, ["--host", "--account=a/b:c*d"])
 	t.eq(str(unsafe["account"]), "a_b_c_d", "身份中的非法文件名字符被替换")
+
+
+static func _server(t) -> void:
+	var plain := _parse(t, ["--server"])
+	t.eq(bool(plain["server"]), true, "--server 进入专用服务器模式")
+	t.eq(bool(plain["auto"]), false, "专用服务器不自动进房")
+	t.eq(int(plain["port"]), 27960, "专用服务器默认端口 27960")
+	var custom := _parse(t, ["--server=28123"])
+	t.eq(int(custom["port"]), 28123, "--server=端口 指定监听端口")
+	var override := _parse(t, ["--server", "--port=30001"])
+	t.eq(int(override["port"]), 30001, "--port 可覆盖服务器端口")
+	var bad_port: Dictionary = LaunchArgs.parse(_args(["--server=abc"]))
+	t.ok(str(bad_port["error"]) != "", "非法服务器端口报错")
+	var with_join: Dictionary = LaunchArgs.parse(_args(["--server", "--join=1.2.3.4"]))
+	t.ok(str(with_join["error"]) != "", "--server 不能和 --join 同时用")
+	var with_host: Dictionary = LaunchArgs.parse(_args(["--server", "--host"]))
+	t.ok(str(with_host["error"]) != "", "--server 不能和 --host 同时用")
 	var none := _parse(t, ["--host"])
 	t.eq(str(none["account"]), "", "未指定身份时留空")
 	var only := _parse(t, ["--account=x"])

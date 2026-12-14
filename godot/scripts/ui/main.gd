@@ -27,6 +27,9 @@ var _last_port := DEFAULT_PORT
 func _ready() -> void:
 	theme = UiTheme.make_theme()
 	_launch_args = LaunchArgs.parse(OS.get_cmdline_user_args())
+	if bool(_launch_args.get("server", false)):
+		_start_dedicated_server(int(_launch_args.get("port", DEFAULT_PORT)))
+		return
 	var account := str(_launch_args.get("account", ""))
 	if account != "":
 		identity_path = "%s_%s.cfg" % [IDENTITY_PREFIX, account]
@@ -45,6 +48,9 @@ func _ready() -> void:
 	client.left_room.connect(_on_left)
 	client.latency_updated.connect(_on_latency)
 	client.server_error.connect(_on_server_error)
+	client.reconnect_started.connect(_on_reconnect_started)
+	client.reconnected.connect(_on_reconnected)
+	client.reconnect_failed.connect(_on_reconnect_failed)
 
 	lobby.submitted.connect(_on_lobby_submit)
 
@@ -135,6 +141,26 @@ func _ensure_local_server(port: int) -> Error:
 	return error
 
 
+## --server[=端口]：只跑 ENet 服务器，不建客户端、不进大厅（配合 --headless 无窗口运行）。
+func _start_dedicated_server(port: int) -> void:
+	lobby.visible = false
+	table_screen.visible = false
+	if not DisplayServer.get_name() == "headless":
+		get_window().title = "斗地主专用服务器 - UDP %d" % port
+	local_server = EnetServer.new()
+	add_child(local_server)
+	var error: Error = local_server.start(port)
+	if error != OK:
+		printerr("专用服务器启动失败（端口 %d 可能被占用）：%s" % [port, error_string(error)])
+		if DisplayServer.get_name() == "headless":
+			get_tree().quit(1)
+		else:
+			lobby.visible = true
+			lobby.set_status("专用服务器启动失败：端口 %d 被占用（%s）" % [port, error_string(error)], true)
+		return
+	print("斗地主专用服务器已启动：UDP %d（Ctrl+C 或关闭窗口退出）" % port)
+
+
 func _on_connected() -> void:
 	lobby.set_status("已连接，正在加入房间……")
 
@@ -144,8 +170,22 @@ func _on_connect_failed(reason: String) -> void:
 
 
 func _on_disconnected() -> void:
-	if table_screen.visible:
+	if table_screen.visible and not client.reconnecting:
 		_back_to_lobby("与服务器的连接已断开", true)
+
+
+func _on_reconnect_started(attempt: int) -> void:
+	if table_screen.visible:
+		table_screen.set_status_line("与服务器断开，正在自动重连（第 %d 次）……" % attempt, true)
+
+
+func _on_reconnected() -> void:
+	if table_screen.visible:
+		table_screen.set_status_line("已重新连接", false)
+
+
+func _on_reconnect_failed(reason: String) -> void:
+	_back_to_lobby(reason, true)
 
 
 func _on_joined(payload: Dictionary) -> void:

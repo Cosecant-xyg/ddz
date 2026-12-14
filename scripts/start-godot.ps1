@@ -1,5 +1,5 @@
 ﻿param(
-  [ValidateSet('menu', 'host', 'join', 'play')] [string]$Action = 'menu',
+  [ValidateSet('menu', 'host', 'join', 'play', 'server')] [string]$Action = 'menu',
   [string]$Join = '',
   [string]$Port = '27960',
   [string]$Room = '',
@@ -32,6 +32,12 @@ function Ask([string]$prompt, [string]$default = '') {
   return $answer.Trim()
 }
 
+function Get-GodotVersion([string]$path) {
+  $m = [regex]::Match([System.IO.Path]::GetFileName($path), 'Godot[_-]?v?(\d+(?:\.\d+)+)')
+  if ($m.Success) { return [version]$m.Groups[1].Value }
+  return [version]'0.0'
+}
+
 function Find-GodotExe {
   if ($Exe) {
     if (Test-Path -LiteralPath $Exe) { return (Resolve-Path -LiteralPath $Exe).Path }
@@ -39,9 +45,10 @@ function Find-GodotExe {
     exit 1
   }
   if ($env:GODOT_EXE -and (Test-Path -LiteralPath $env:GODOT_EXE)) { return (Resolve-Path -LiteralPath $env:GODOT_EXE).Path }
+  $cached = ''
   if (Test-Path -LiteralPath $exeCache) {
-    $cached = (Get-Content -LiteralPath $exeCache -TotalCount 1).Trim()
-    if ($cached -and (Test-Path -LiteralPath $cached)) { return $cached }
+    $cacheLine = (Get-Content -LiteralPath $exeCache -TotalCount 1).Trim()
+    if ($cacheLine -and (Test-Path -LiteralPath $cacheLine)) { $cached = $cacheLine }
   }
   $candidates = @()
   $roots = @(
@@ -63,22 +70,16 @@ function Find-GodotExe {
     if ($found) { $candidates += $found.Source }
   }
   $candidates = @($candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique)
-  if ($candidates.Count -eq 1) { return $candidates[0] }
-  Say '没有自动找到 Godot 4 可执行文件。' 'Yellow'
-  $manual = ''
-  if ($candidates.Count -gt 1) {
-    Say '检测到这些候选：' 'DarkGray'
-    for ($i = 0; $i -lt $candidates.Count; $i++) { Say "  [$($i + 1)] $($candidates[$i])" 'DarkGray' }
-    $pick = Ask '输入序号，或直接粘贴 Godot 4 路径（回车选第一个）' '1'
-    if ($pick -match '^\d+$' -and [int]$pick -ge 1 -and [int]$pick -le $candidates.Count) {
-      return $candidates[[int]$pick - 1]
-    }
-    $manual = $pick
-  } else {
-    $manual = Ask '粘贴 Godot 4.x 的 Godot_v4.x-stable_win64.exe 完整路径'
+  if ($cached) { $candidates = @($candidates | Where-Object { $_ -ne $cached }) }
+  if ($candidates.Count -gt 0) {
+    $best = @($candidates | Sort-Object -Property @{ Expression = { Get-GodotVersion $_ } } -Descending)[0]
+    if (-not $cached -or (Get-GodotVersion $best) -ge (Get-GodotVersion $cached)) { return $best }
   }
+  if ($cached) { return $cached }
+  Say '没有自动找到 Godot 4 可执行文件。' 'Yellow'
+  $manual = Ask '粘贴 Godot 4.x 的 Godot_v4.x-stable_win64.exe 完整路径'
   if (-not $manual -or -not (Test-Path -LiteralPath $manual)) {
-    Say '路径无效。可以从 https://godotengine.org/download 下载 4.3+ 正式版后重新运行。' 'Red'
+    Say '路径无效。可以从 https://godotengine.org/download 下载 4.5 正式版后重新运行。' 'Red'
     exit 1
   }
   return (Resolve-Path -LiteralPath $manual).Path
@@ -169,10 +170,12 @@ if ($Action -eq 'menu') {
   Say '   1. 本机开服并加入（朋友加入你的 IP + 房间码）'
   Say '   2. 加入朋友已开的房间'
   Say '   3. 只打开游戏，自己在大厅里填'
+  Say '   4. 开专用服务器（只跑服务器，不开游戏窗口）'
   $choice = Ask '请选择' '1'
   switch ($choice) {
     '2' { $Action = 'join' }
     '3' { $Action = 'play' }
+    '4' { $Action = 'server' }
     default { $Action = 'host' }
   }
 }
@@ -182,6 +185,25 @@ $intPort = $defaultPort
 if (-not [int]::TryParse($Port, [ref]$intPort) -or $intPort -lt 1 -or $intPort -gt 65535) {
   Say "端口无效：$Port" 'Red'
   exit 1
+}
+
+if ($Action -eq 'server') {
+  if (-not (Test-UdpFree $intPort)) {
+    Say "端口 $intPort 已被占用，换一个或先关掉占用它的程序。" 'Red'
+    exit 1
+  }
+  $fw = Ensure-FirewallRule $intPort
+  if ($fw -eq 'created') { Say "已添加防火墙入站规则（UDP $intPort）。" 'Green' }
+  else {
+    $ips = @(Get-LanAddresses)
+    if ($ips.Count -gt 0) { Say "局域网地址：$($ips[0]):$intPort" 'Green' }
+    if ($fw -eq 'failed') { Say '未能自动添加防火墙规则（需要管理员权限），局域网外可能连不进来。' 'Yellow' }
+  }
+  Say '专用服务器模式：所有玩家各自在游戏里建房/加入，房间码由建房玩家决定。' 'Gray'
+  Say '按 Ctrl+C 或关闭窗口停止服务器。' 'Gray'
+  $consoleExe = Get-HeadlessExe $godotExe
+  & $consoleExe --headless --path $godotDir -- "--server=$intPort"
+  exit $LASTEXITCODE
 }
 
 if ($Action -eq 'host') {

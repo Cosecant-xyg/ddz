@@ -14,6 +14,7 @@ static func run(t) -> bool:
 	_validation(t)
 	_room_event(t)
 	_hint_and_auto_play(t)
+	_archives(t)
 	_normal_action(t)
 	return true
 
@@ -90,6 +91,25 @@ static func _hint_and_auto_play(t) -> void:
 	t.eq(broadcasts.size(), 1, "托管开关广播一次")
 	t.ok(room.autoPlaySeats.has(0), "托管状态写入房间")
 	t.ok(int(scheduler.runtime(room)["autoPlayAt"]) > 0, "开启托管后写入预览截止时间")
+
+
+static func _archives(t) -> void:
+	var rooms := {}
+	var scheduler := ServerTickScheduler.new()
+	var room := _setup(rooms)
+	room.roundArchives.append({
+		"round": 1,
+		"winnerCamp": "landlord",
+		"players": [{ "id": "p0", "seat": 0, "name": "玩家0", "role": "地主", "isBot": false, "score": 110 }],
+	})
+	var broadcasts: Array = []
+	var outcome := ServerActionController.handle(rooms, {
+		"roomCode": "ACT01", "playerId": "p1", "action": "archives",
+	}, scheduler, func(target): broadcasts.append(target))
+	t.eq(outcome["response"]["ok"], true, "归档查询成功")
+	t.eq(outcome["response"]["archives"].size(), 1, "归档查询返回全部归档")
+	t.eq(outcome["response"]["archives"][0]["round"], 1, "归档内容透传")
+	t.eq(broadcasts.size(), 0, "归档查询不广播、不重置计时")
 
 
 static func _normal_action(t) -> void:

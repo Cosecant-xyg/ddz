@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_main_scene()
 	await _test_bidding_flow()
 	await _test_marker_flow()
+	await _test_feature_panel()
 	if failures.is_empty():
 		print("ALL UI TESTS PASSED")
 		quit(0)
@@ -411,6 +412,219 @@ func _child_count(node) -> int:
 	if node == null:
 		return 0
 	return node.get_child_count()
+
+
+## 功能补齐：规则 / 计分榜 / 导出 / 手牌一览 / 自动提示 / 炸弹签名。
+func _test_feature_panel() -> void:
+	print("=== 功能补齐 ===")
+	var server = GameServer.new()
+	var first = server.join({ "roomCode": "", "name": "甲", "playerId": "f1", "mode": "classic3" })
+	if not bool(first.get("ok", false)):
+		_check(false, "功能测试建房（%s）" % str(first.get("error", "")))
+		return
+	var code := str(first["roomCode"])
+	server.join({ "roomCode": code, "name": "乙", "playerId": "f2" })
+	server.join({ "roomCode": code, "name": "丙", "playerId": "f3" })
+	var start = server.handle_action({ "roomCode": code, "playerId": "f1", "action": "start" })
+	if not bool(start.get("ok", false)):
+		_check(false, "功能测试开局（%s）" % str(start.get("error", "")))
+		return
+	var room = server.rooms[code]
+	var guard := 0
+	while str(room.phase) == "bidding" and guard < 10:
+		guard += 1
+		var seat := int(room.bidTurnSeat)
+		var bid_result: Dictionary = server.handle_action({
+			"roomCode": code, "playerId": str(room.seats[seat]),
+			"action": "bid", "score": 3 if guard == 1 else 0,
+		})
+		if not bool(bid_result.get("ok", false)):
+			_check(false, "功能测试叫分（%s）" % str(bid_result.get("error", "")))
+			return
+	_check(str(room.phase) == "playing", "功能测试进入出牌阶段")
+	if str(room.phase) != "playing":
+		return
+
+	var turn_id := str(room.seats[int(room.turnSeat)])
+	var table = TableScene.instantiate()
+	root.add_child(table)
+	table.update_state(State.build_state(room, turn_id))
+	await process_frame
+
+	var rules_button: Button = table.get("_rules_button")
+	var scoreboard_button: Button = table.get("_scoreboard_button")
+	var export_button: Button = table.get("_export_button")
+	var auto_check: CheckBox = table.get("_auto_hint_check")
+	var inspect_box = table.get("_hand_inspect_box")
+	_check(rules_button != null and scoreboard_button != null and export_button != null,
+		"顶栏绑定规则/计分榜/导出按钮")
+	_check(auto_check != null and inspect_box != null, "自动提示复选框与手牌一览已绑定")
+	var info_tabs = table.get("_info_tabs")
+	_check(info_tabs != null and int(info_tabs.get_tab_count()) == 3, "信息栏包含三个页签")
+	if info_tabs != null and int(info_tabs.get_tab_count()) == 3:
+		_check(str(info_tabs.get_tab_title(2)) == "手牌一览", "第三个页签名为手牌一览")
+	if export_button != null:
+		_check(export_button.disabled, "对局进行中导出按钮禁用")
+
+	# 规则弹窗
+	if rules_button != null:
+		rules_button.pressed.emit()
+		_check(bool(table.get("_modal_layer").visible), "点击规则打开弹窗")
+		var body = table.get("_modal_body")
+		_check(_node_text_contains(body, "当前配置"), "规则弹窗包含当前配置")
+		_check(_node_text_contains(body, "每组地主牌：3 张"), "规则弹窗显示地主牌组大小")
+		_check(_node_text_contains(body, "出牌 · 压牌"), "规则弹窗包含出牌规则")
+		_check(_node_text_contains(body, "胜利规则"), "规则弹窗包含胜利规则")
+		table.call("_close_modal")
+		_check(not bool(table.get("_modal_layer").visible), "关闭按钮收起规则弹窗")
+
+	# 计分榜弹窗（先请求归档，再喂回真实结构的归档）
+	var archives_requests: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: archives_requests.append(body))
+	if scoreboard_button != null:
+		scoreboard_button.pressed.emit()
+		_check(bool(table.get("_modal_layer").visible), "点击计分榜打开弹窗")
+		var asked := false
+		for body in archives_requests:
+			if str(body.get("action", "")) == "archives":
+				asked = true
+		_check(asked, "打开计分榜会请求归档数据")
+	var turn_seat := int(room.turnSeat)
+	var archive := {
+		"round": 1,
+		"winnerCamp": "landlord",
+		"settlement": {
+			"poolScore": 20, "unitScore": 10, "multiplier": 1,
+			"playerIds": [room.seats[turn_seat], room.seats[(turn_seat + 1) % 3], room.seats[(turn_seat + 2) % 3]],
+			"deltas": [10.0, -5.0, -5.0],
+		},
+		"players": [
+			{ "id": room.seats[turn_seat], "seat": turn_seat, "name": "甲", "role": "地主", "isBot": false, "score": 110.0, "roundDelta": 10.0 },
+			{ "id": room.seats[(turn_seat + 1) % 3], "seat": (turn_seat + 1) % 3, "name": "乙", "role": "农民", "isBot": false, "score": 95.0, "roundDelta": -5.0 },
+			{ "id": room.seats[(turn_seat + 2) % 3], "seat": (turn_seat + 2) % 3, "name": "丙", "role": "农民", "isBot": false, "score": 95.0, "roundDelta": -5.0 },
+		],
+	}
+	table.call("handle_result", "archives", { "archives": [archive] })
+	await process_frame
+	var modal_body = table.get("_modal_body")
+	_check(_node_text_contains(modal_body, "第 1 局"), "计分榜渲染局号行")
+	_check(_node_text_contains(modal_body, "+10"), "计分榜渲染正分变化")
+	_check(_node_text_contains(modal_body, "-5"), "计分榜渲染负分变化")
+	_check(_node_text_contains(modal_body, "胜率"), "计分榜渲染胜率卡片")
+	table.call("_close_modal")
+
+	# 纯逻辑：计分榜汇总与炸弹签名
+	var TableScript = load("res://scripts/ui/table.gd")
+	var summary_players: Array = TableScript.scoreboard_players([archive], [])
+	_check(summary_players.size() == 3, "计分榜静态汇总覆盖全部归档玩家")
+	if summary_players.size() == 3:
+		var landlord_row: Dictionary = {}
+		var farmer_row: Dictionary = {}
+		for row in summary_players:
+			if str(row["key"]) == str(room.seats[turn_seat]):
+				landlord_row = row
+			elif farmer_row.is_empty():
+				farmer_row = row
+		_check(not landlord_row.is_empty(), "计分榜汇总包含地主")
+		if not landlord_row.is_empty():
+			_check(int(landlord_row["wins"]) == 1 and int(landlord_row["rounds"]) == 1, "地主胜局统计正确")
+			_check(float(landlord_row["total"]) == 110.0, "总分取最后归档分数")
+		if not farmer_row.is_empty():
+			_check(int(farmer_row["wins"]) == 0 and int(farmer_row["rounds"]) == 1, "农民胜局统计正确")
+	var bomb_state := {
+		"round": 2, "lastPlaySeat": 1,
+		"currentCombo": {
+			"type": "bomb", "key": "bomb-4-10", "bombKind": "star",
+			"n": 4, "m": 0, "mainRank": 10, "cardCount": 4, "bigCount": 0,
+		},
+	}
+	_check(TableScript.bomb_signature_of(bomb_state) != "", "炸弹签名识别炸弹")
+	_check(TableScript.bomb_signature_of(bomb_state).contains("bomb-4-10"), "炸弹签名包含牌型 key")
+	_check(TableScript.bomb_signature_of({ "currentCombo": { "type": "single" } }) == "",
+		"普通牌型不触发炸弹签名")
+
+	# 自动提示：轮到自己且勾选后只发送一次提示请求
+	var auto_hint_actions: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: auto_hint_actions.append(body))
+	if auto_check != null:
+		auto_check.button_pressed = true
+		table.call("_maybe_auto_hint")
+		_check(_count_action(auto_hint_actions, "recommend") == 1, "自动提示在轮到自己时发送提示请求")
+		table.update_state(State.build_state(room, turn_id))
+		await process_frame
+		_check(_count_action(auto_hint_actions, "recommend") == 1, "同一回合不重复发送自动提示")
+
+	# 手牌一览：默认只显示自己的手牌，调试视角可看到 AI 手牌
+	var inspect_entries: Array = TableScript.hand_inspect_entries(table.get("state"))
+	_check(inspect_entries.size() == 3, "手牌一览包含全部玩家")
+	var visible_count := 0
+	for entry in inspect_entries:
+		if entry["cards"] != null:
+			visible_count += 1
+	_check(visible_count == 1, "非调试视角只显示自己的手牌")
+	var debug_state := State.build_state(room, turn_id)
+	var neighbor_seat := (turn_seat + 1) % 3
+	debug_state["debugHands"] = [{
+		"seat": neighbor_seat,
+		"name": str(room.players[room.seats[neighbor_seat]]["name"]),
+		"role": "农民",
+		"cards": Cards.cards_to_dicts(room.hands[neighbor_seat]),
+	}]
+	var debug_entries: Array = TableScript.hand_inspect_entries(debug_state)
+	var debug_visible := false
+	for entry in debug_entries:
+		if int(entry["seat"]) == neighbor_seat and entry["cards"] != null and str(entry["cards_text"]) != "":
+			debug_visible = true
+	_check(debug_visible, "调试身份可在手牌一览看到 AI 手牌")
+
+	# 导出：出完牌进入 ended 后启用，并输出与网页版一致的结构
+	var landlord_seat := int(room.landlordSeat)
+	room.hands[landlord_seat] = [room.hands[landlord_seat][0]]
+	room.turnSeat = landlord_seat
+	var Combo = load("res://scripts/core/combo.gd")
+	var last_card = room.hands[landlord_seat][0]
+	room.commit_play(room.players[room.seats[landlord_seat]], [last_card], Combo.list_combos([last_card])[0])
+	_check(str(room.phase) == "ended", "强制结束本局用于导出测试")
+	table.update_state(State.build_state(room, turn_id))
+	await process_frame
+	if export_button != null:
+		_check(not export_button.disabled, "结束后导出按钮启用")
+	var export_text: String = table.call("build_export_text")
+	_check(export_text.contains("斗地主对局记录"), "导出文本包含标题")
+	_check(export_text.contains("房间：%s" % code), "导出文本包含房间号")
+	_check(export_text.contains("模式：3 人 · 1 副 · 1 地主"), "导出文本包含模式描述")
+	_check(export_text.contains("阵营胜利"), "导出文本包含胜利事件")
+	_check(export_text.contains("结算：本局总分"), "导出文本包含结算行")
+	_check(export_text.contains("终局剩余手牌："), "导出文本包含终局剩余手牌")
+	_check(export_text.contains("\r\n"), "导出文本使用 CRLF 换行")
+	var filename: String = table.call("export_filename")
+	_check(filename.begins_with("斗地主-%s-第1局-" % code), "导出文件名含房间与局号")
+	_check(filename.ends_with(".txt"), "导出文件名以 .txt 结尾")
+	var probe_path := ProjectSettings.globalize_path("user://export_probe.txt")
+	table.call("_save_export", probe_path)
+	var saved := FileAccess.open(probe_path, FileAccess.READ)
+	_check(saved != null, "导出文件写入成功")
+	if saved != null:
+		_check(saved.get_as_text() == export_text, "导出文件内容与文本构建一致")
+		saved.close()
+	DirAccess.remove_absolute(probe_path)
+
+	# 结束后手牌一览应使用 remainingHands 显示所有未出完的玩家
+	var ended_entries: Array = TableScript.hand_inspect_entries(table.get("state"))
+	var ended_visible := 0
+	for entry in ended_entries:
+		if entry["cards"] != null:
+			ended_visible += 1
+	_check(ended_visible >= 2, "结束后剩余手牌对所有人可见")
+	table.queue_free()
+
+
+func _count_action(actions: Array, action_name: String) -> int:
+	var count := 0
+	for body in actions:
+		if typeof(body) == TYPE_DICTIONARY and str(body.get("action", "")) == action_name:
+			count += 1
+	return count
 
 
 func _card_count(table) -> int:

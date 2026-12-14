@@ -1,7 +1,7 @@
 # AGENTS.md — 项目总览与 Agent 操作手册
 
 **项目根目录**：`E:\GAMES\Multiplayer_Fight_the_Landlord`  
-**最近更新**：2026-12-14（Godot 版一键开服/加入启动脚本 + 命令行进房参数）；2026-12-11（Godot 4.3 全量移植 + AI 档 0/1/2：配对评估、PIMC 覆盖 10/8）
+**最近更新**：2026-12-14（Godot：对齐 4.5、状态增量同步/断线自动重连/无头专用服务器 `--server`/GitHub Actions CI、功能补齐：规则说明·计分榜·对局导出·手牌一览·自动提示·炸弹/发牌动画、`archives` 动作与纯字典传输规则；Godot 版一键开服/加入启动脚本 + 命令行进房参数）；2026-12-11（Godot 4.3 全量移植 + AI 档 0/1/2：配对评估、PIMC 覆盖 10/8）
 **阅读对象**：接手本项目的其它 AI agent / 开发者  
 **维护要求**：本文件是“项目地图 + 操作说明 + 状态快照”，**每次增删文件、改规则、改协议、改训练结果、改 UI，都必须同步更新本文件**。
 
@@ -16,6 +16,7 @@
 - UI：v3 桌面一屏布局（1366×768 起），两侧栏加宽、中央计分榜（12 人两栏）、状态/计分行居中；右侧可折叠地主牌+可滚动历史；中央右上角调试入口（展开占右半区）；规则/历史对局弹窗；当前玩家/自己手牌高亮；历史含终局剩余牌并可导出 .txt；**手牌区新增 AI 建议自动选中、礼物投掷系统、历史胜率统计、计分表炸弹数**。
 - 功能：调试者模式（仅看 AI 手牌，入口在中央区右上角、展开占中央右半区）；AI 托管（地主指定/选牌阶段起可开关，地主指定/选组/首家/出牌均可自动，3 秒预览，可取消）；**AI 推荐**（只给参考、不自动出牌，手牌区左侧显示；开关在 AI 托管旁）；**检视手牌**（手牌区右下角开关，三列显示各牌面数量，0 红、可炸绿）；**保持 AI 托管**（勾选后跨局保留，主机勾选时本局结束 5 秒自动开下一局）；**换座**（等待/局间，自助只能去空位，主机可交换任意座位）；**房间管理**（左上角，主机可踢人/删 AI/换座/补 AI/开始下一局）；**中途加入**（`ended` 阶段有空位时可加入）；计分榜弹窗；2AI 地主按各自手牌的偏好分配；1 真人+1AI 真人优先；主机退出强制关房；规则/历史对局弹窗；当前玩家高亮；**测试模式**（创建时勾选，进入后不可退出，每局前主机可调农民手牌/地主胜场/农民胜场/地主牌可见）。
 - 测试：`npm test` 全量通过（牌型、跨序列、AI 模拟器）。
+- **Godot 版**：Godot 4.5 全量移植（ENet 二进制协议 + 桌面客户端）；已实现状态增量同步、断线自动重连、无头专用服务器 `--server`、GitHub Actions CI；三套 headless 测试全绿；功能已对齐网页版（规则说明/计分榜/对局导出/手牌一览/自动提示/炸弹与发牌动画）。
 - 工程状态：**已建立 git 仓库**（`main` 分支，首个提交 `c0a2826`，GitHub 远程）；重复副本已清理，文档集中在 `docs/`；`balance-2026-12-07/` 只保留报告、脚本与配置；对局记录不入库，统一放 `replays/` 并用其中的 `replay.js` 复原。
 - 待办：7~11 人模式；7+ 多标记指定；不等地主牌组；结算/平衡；其余 P1 项。
 
@@ -48,7 +49,7 @@ npm start
 - 创建房间时选择 3/5/6/12 人模式；勾选「测试模式」可创建 6 人 · 3 副 · 2 地主的参数测试房间（创建后不可退出）；加入已有房间会使用房间模式。
 - 单人调试：进入房间后点“补齐模拟用户”，补齐后开始。
 
-**Godot 版一键开服 / 加入**：双击仓库根目录的 `启动Godot联机.cmd`，菜单里选 1=本机开服并加入、2=加入朋友的房间、3=只打开游戏自己填。选 1 会自动生成房间码、打印局域网地址、尝试添加 UDP 防火墙规则；脚本会自动定位 Godot 4 可执行文件（找不到时询问路径并记住），首次运行自动导入美术资源，再以 `--host=端口 --room=房间码 --name=昵称 --mode=玩法` 启动，游戏会跳过大厅直接进房。可选参数：`-Action host/join/play/menu`、`-Join 地址`、`-Port`、`-Room`、`-Name`、`-Mode`、`-Test`、`-DebugLog`、`-Exe`、`-Account`（同一台电脑开两个客户端时给第二个换身份，避免抢同一个座位；本机连本机时脚本会自动改用第二身份）。命令行参数解析在 `godot/scripts/core/launch_args.gd`，由 `godot/scripts/ui/main.gd` 在 `_ready` 末尾调用 `_apply_launch_args()` 提交给原有的大厅流程。
+**Godot 版一键开服 / 加入**：双击仓库根目录的 `启动Godot联机.cmd`，菜单里选 1=本机开服并加入、2=加入朋友的房间、3=只打开游戏自己填、4=开专用服务器（只跑服务器不开窗口）。选 1 会自动生成房间码、打印局域网地址、尝试添加 UDP 防火墙规则；脚本会自动定位 Godot 4.5 可执行文件（找不到时询问路径并记住），首次运行自动导入美术资源，再以 `--host=端口 --room=房间码 --name=昵称 --mode=玩法` 启动，游戏会跳过大厅直接进房。专用服务器：`-Action server`（配合 `-Port`，以 `--headless --server=端口` 运行，房间由玩家在客户端里自建）。可选参数：`-Action host/join/play/server/menu`、`-Join 地址`、`-Port`、`-Room`、`-Name`、`-Mode`、`-Test`、`-DebugLog`、`-Exe`、`-Account`（同一台电脑开两个客户端时给第二个换身份，避免抢同一个座位；本机连本机时脚本会自动改用第二身份）。命令行参数解析在 `godot/scripts/core/launch_args.gd`，由 `godot/scripts/ui/main.gd` 在 `_ready` 末尾调用 `_apply_launch_args()` 提交给原有的大厅流程；`--server[=端口]` 与 `--host/--join` 互斥，专用服务器模式不建客户端、不进大厅。
 
 ### 1.2 测试
 
@@ -156,9 +157,10 @@ git push
 | `.gitattributes` | 文本统一 `eol=lf`，图片/xlsx 视为二进制 | 避免跨平台换行差异 |
 | `启动游戏.cmd` | **一键开服入口**：双击自动启动服务并打开局域网地址 | 关闭窗口停止服务 |
 | `scripts/start-game.ps1` | 一键开服脚本：检查 Node、在 18080 启动/复用服务、自动检测公网 IP、尝试添加防火墙入站规则、打印公网/局域网地址并打开浏览器 | `-Port` 端口；`-PublicIp` 手动指定公网地址；`-Ip` 内网地址；`-NoBrowser` 只启动不打开 |
-| `godot/` | **Godot 4.3 全量移植**：GDScript 服务器（ENet 联网）+ 桌面客户端（大厅/牌桌 UI），规则、AI、测试与网页版对齐 | 用 Godot 4.3 打开 `godot/project.godot`；测试：`godot --headless --path godot --script res://tests/run_tests.gd`（另有 `tests/run_net_tests.gd`、`tests/run_ui_tests.gd`） |
-| `启动Godot联机.cmd` | **Godot 版一键联机入口**：双击后选 1 本机开服、2 加入朋友的房间、3 只打开游戏 | 详细参数见 `scripts/start-godot.ps1` |
-| `scripts/start-godot.ps1` | 自动定位 Godot 4、首次导入资源、检测 UDP 端口占用、打印局域网地址、尝试加防火墙规则并带命令行参数启动游戏 | `-Action host/join/play/menu`、`-Port`、`-Room`、`-Name`、`-Mode`、`-Test`、`-DebugLog`、`-Exe`、`-Account` |
+| `godot/` | **Godot 4.5 全量移植**：GDScript 服务器（ENet 二进制协议）+ 桌面客户端（大厅/牌桌 UI），规则、AI、测试与网页版对齐；支持 `--server` 无头专用服务器 | 用 Godot 4.5 打开 `godot/project.godot`；测试：`godot --headless --path godot --script res://tests/run_tests.gd`（另有 `tests/run_ui_tests.gd`、`tests/run_net_tests.gd`）；细节见 2.8、5.7 |
+| `.github/workflows/godot-tests.yml` | **Godot CI**：push/PR 改到 `godot/**` 时在 Ubuntu 上跑 Godot 4.5 headless，依次执行导入 + 三套测试 | 可手动 `workflow_dispatch`；Godot 版本在 `env.GODOT_BIN` 里改 |
+| `启动Godot联机.cmd` | **Godot 版一键联机入口**：双击后选 1 本机开服、2 加入朋友的房间、3 只打开游戏、4 开专用服务器 | 详细参数见 `scripts/start-godot.ps1` |
+| `scripts/start-godot.ps1` | 自动定位 Godot 4.5、首次导入资源、检测 UDP 端口占用、打印局域网地址、尝试加防火墙规则并带命令行参数启动游戏 | `-Action host/join/play/server/menu`、`-Port`、`-Room`、`-Name`、`-Mode`、`-Test`、`-DebugLog`、`-Exe`、`-Account`；`server` 以 `--headless --server=端口` 运行 |
 
 ### 2.2 `MFL-html-main/` 服务端与前端
 
@@ -274,6 +276,20 @@ node replay.js --all --out report.txt     # 全部写进一个文件
 - 支持两代导出格式：v2（含 `开局身份`/`地主牌`/`剩余`/`终局剩余手牌`）可完整复原并推断过牌；v1（只有 `玩家——牌型：牌面` + `已出完牌`）只能复原出完玩家的手牌，且无法推断座位顺序与过牌，脚本会明确标注“部分”。
 - 校验：牌堆张数（按模式推 54×副数）、每种牌 ≤ 副数、手牌张数（农民/地主/独龙）、每手牌型合法且能压住、`剩余 N 张牌` 与终局剩余一致、胜负与动态胜利阈值一致，异常逐条列出。
 - 模式表 `MODES` 与 `server.js` 的 `GAME_MODES` 手工同步；新增人数/副数模式时要一起改。
+
+### 2.8 `godot/`（Godot 4.5 移植）
+
+| 路径 | 用途 | 备注 |
+|---|---|---|
+| `godot/project.godot` | Godot 4.5 工程（主场景 `scenes/main.tscn`） | 用 4.5 打开/导出 |
+| `godot/scripts/core/` | 纯规则：牌（`cards.gd`）、牌型（`combo.gd`）、炸弹跨序列（`bomb_rules.gd`）、计分、接牌、座位、模式、启动参数（`launch_args.gd`） | 与网页版规则对齐 |
+| `godot/scripts/game/` | 回合编排：开局（`round_setup.gd`）、选组/先手规划、结算（`round_settlement.gd`）、归档（`round_archive.gd`） | 归档卡牌必须是纯字典 |
+| `godot/scripts/room/` | 房间状态机（`room.gd`）、动作分发（`actions.gd`）、状态构建（`state.gd`） | `build_state` 生成每视角快照 |
+| `godot/scripts/server/` | 服务端控制器：动作路由（`action_entry.gd`）、权威动作（`server_action_controller.gd`）、AI 托管/机器人时段、超时 | `GameServer` 内置 ENet 服务器 |
+| `godot/scripts/net/` | `enet_server.gd`（可靠/非可靠双通道、会话、重连）、`game_client.gd`（重连状态机、seq 校验/resync）、`protocol.gd`（二进制编解码） | 见 5.7 |
+| `godot/scripts/ui/` | 大厅（`lobby.gd`）、牌桌（`table.gd`）、手牌、主题；规则/计分榜弹窗、导出、手牌一览、自动提示、炸弹/发牌动画均在 `table.gd` | headless 下动画自动跳过 |
+| `godot/scripts/ai/` | 启发式策略、价值模型、PIMC、发牌/模拟器、agent 适配器；权重在 `godot/data/*.json` | 与网页版 AI 对齐 |
+| `godot/tests/` | 单元/流程测试（`run_tests.gd` 串联 `test_*.gd`）+ UI 测试（`run_ui_tests.gd`）+ 真 ENet 集成测试（`run_net_tests.gd`）+ fixtures | 新增 `test_protocol.gd`（二进制补丁/seq 编解码） |
 
 ---
 
@@ -535,6 +551,19 @@ UI v3 新增/依赖：
 
 ---
 
+### 5.7 Godot 版（ENet）协议
+
+Godot 版不跑 HTTP/SSE，客户端直连内嵌或独立的 ENet 服务器（默认端口 18080，`--server[=端口]` 无头运行）。报文一律走 `protocol.gd` 的 `var_to_bytes` 二进制（收发两端同版本 Godot），**不允许出现 RefCounted 对象**：`var_to_bytes` 会把 `Cards.Card` 编码成 `EncodedObjectAsID` 占位符，重启后无法还原。因此所有要进状态/归档/历史的卡牌数据必须在源头用 `Cards.cards_to_dicts` 转纯字典（`round_archive.gd` 的 `remainingHands`、`room.gd` 的 `log_round_setup` 已按此处理）。
+
+- 通道：`CHANNEL_RELIABLE=0`（join/action/result/event/kicked/left/error、全量状态、补丁状态），`CHANNEL_VOLATILE=1`（pong 等可丢报文）。
+- 报文 `t`：`join`、`action`、`resync`、`leave`、`ping`；回包 `joined`、`state`、`result`、`event`、`error`、`kicked`、`left`、`pong`。
+- **状态增量同步**：服务器为每个会话维护 `seq`/`lastState`；房间变化时 `_send_delta_state` 只下发变化的顶层字段 `{t:"state", seq, base:seq-1, patch}`；无变化不发。首次加入、动作被接受、`resync` 时发全量 `{t:"state", seq, full}` 并推进序号。客户端按 `base == 本地seq` 合并补丁，断档就自动发 `resync` 换全量（`_state_seq` 被人为打乱也能恢复）。`history` 字段在 `state.gd` 里按玩家游标增量下发，`historyReset:true` 表示全量重发（换局/加入/重连）；**客户端 UI 只收到增量，导出对局记录时要把历史事件自己累加**（`table.gd` 的 `_history_entries`）。
+- **断线自动重连**：客户端意外断线后用同一 `playerId` + 房间码重新 `join`（带 `reconnect:true`），服务器拒绝为不存在的房间重建（404，客户端回调 `reconnect_failed`），成功则回原座位并重置为本人视角；重试间隔 1.2s/2.5s/4s，单次等待 6s 超时。主动 `leave`/`disconnect_from` 不会触发重连。服务器侧同一 playerId 新会话会顶掉旧会话，避免迟到的断线事件把新会话标记离线。
+- **`archives` 动作**（对齐网页版 `GET /api/archives`）：`action_entry.gd` 路由 `ROUTE_ARCHIVES`，`server_action_controller.gd` 只读返回 `{ok, archives: room.roundArchives}`，不广播、不推进计时；客户端结果走 `action_result("archives", payload)`。`state.archiveCount` 仍随状态下发，用于判断缓存是否过期；对局快照本身不进状态流。
+- 其余动作名/字段与 5.2/5.3 的网页版一致（Godot 端另见 `scripts/server/action_entry.gd` 的路由表）。
+
+---
+
 ## 6. AI 系统（标准局面）
 
 ### 6.1 数据流
@@ -669,6 +698,17 @@ npm test
 - `decompose.test.js`：`ALL DECOMPOSE TESTS PASSED`
 - `state-value.test.js`：`ALL STATE VALUE TESTS PASSED`
 
+**Godot 版测试**（Godot 4.5 可执行文件，headless）：
+
+```powershell
+cd godot
+godot --headless --path . --script res://tests/run_tests.gd      # 规则/流程/快照/模拟器，期望 ALL TESTS PASSED
+godot --headless --path . --script res://tests/run_ui_tests.gd   # 牌桌/大厅 UI + 功能补齐，期望 ALL UI TESTS PASSED
+godot --headless --path . --script res://tests/run_net_tests.gd  # 真 ENet 集成（加入/广播/叫分/resync/重连/踢人/主机退出/归档），期望 ALL NET TESTS PASSED
+```
+
+CI：`.github/workflows/godot-tests.yml` 在 push/PR 改到 `godot/**` 时用 Ubuntu + Godot 4.5 自动跑上面三套（含 `--import`）。本地 Windows 下若用 `timeout` 包住 Godot 进程，注意退出码以 Godot 的 `quit(0/1)` 为准。
+
 如果改动涉及服务端，建议再跑一局 6 人标准局（1 真人 + 5 机器人）：
 
 ```powershell
@@ -742,7 +782,7 @@ $env:PORT='3999'; node server.js
 ### 9.3 工程
 
 - git 已建立（`main` + GitHub 远程）；重复副本和对局记录已清理，文档收在 `docs/`。
-- 没有 CI；测试靠 `npm test`。
+- 网页版没有 CI，测试靠 `npm test`；**Godot 版已有 GitHub Actions CI**（`.github/workflows/godot-tests.yml`，Godot 4.5 headless，三套测试）。
 - Excel 是二进制，修改需 openpyxl（不要手改 XML）。
 - 新增 UI/托管/调试字段后更新 AGENTS.md；服务端改动后重启才加载新逻辑。
 
@@ -756,7 +796,7 @@ $env:PORT='3999'; node server.js
 4. **改前端**：更新本文件第 5.5 节。
 5. **改 AI**：更新 `docs/AI训练-标准局面-v3.md` 的指标/权重说明；同步 `ai/weights.json` / `value-model.json`（无副本）。
 6. **增删文件**：更新本文件第 2 节文件地图。
-7. **每次收尾**：运行 `npm test`；如有服务端改动，跑一局 6 人标准局；通过后 `git add -A && git commit -m "说明"` 并 `git push`（见 `docs/GIT-协作指南.md`）。
+7. **每次收尾**：运行 `npm test`；改动 `godot/**` 时再跑 Godot 三套 headless 测试（见第 7 节）；如有服务端改动，跑一局 6 人标准局；通过后 `git add -A && git commit -m "说明"` 并 `git push`（见 `docs/GIT-协作指南.md`）。
 8. **更新本文件顶部“最近更新”时间**。
 
 ---

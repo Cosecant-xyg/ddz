@@ -2,7 +2,8 @@ extends RefCounted
 ## 解析启动脚本传入的命令行参数（`--` 之后的用户参数），转成大厅提交用的数据。
 ##
 ## 支持：--host[=端口]、--join=地址[:端口]、--port=端口、--room=房间码、
-## --name=昵称、--mode=模式、--account=本机多开身份、--test、--debug。后出现的同名参数覆盖先出现的。
+## --name=昵称、--mode=模式、--account=本机多开身份、--server[=端口]、--test、--debug。
+## 后出现的同名参数覆盖先出现的；--server 与 --host/--join 互斥。
 
 const Modes = preload("res://scripts/core/modes.gd")
 
@@ -22,6 +23,7 @@ static func parse(args: PackedStringArray) -> Dictionary:
 		"testMode": false,
 		"debug": false,
 		"account": "",
+		"server": false,
 		"error": "",
 	}
 	var explicit_port := 0
@@ -74,9 +76,24 @@ static func parse(args: PackedStringArray) -> Dictionary:
 				result["testMode"] = _flag_value(value, true)
 			"debug":
 				result["debug"] = _flag_value(value, true)
+			"server":
+				result["server"] = true
+				if value != "":
+					var server_port := _port_value(value)
+					if server_port == 0:
+						return _fail(result, "--server 的端口无效：%s" % value)
+					explicit_port = server_port
 			_:
 				return _fail(result, "未识别的参数：--%s" % key)
-	if result["error"] != "" or not wants_room:
+	if result["error"] != "":
+		return result
+	if bool(result["server"]):
+		if wants_room:
+			return _fail(result, "--server 不能和 --host/--join 同时使用")
+		if explicit_port > 0:
+			result["port"] = explicit_port
+		return result
+	if not wants_room:
 		return result
 	if explicit_port > 0:
 		result["port"] = explicit_port

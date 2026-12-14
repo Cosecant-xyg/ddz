@@ -164,6 +164,30 @@ theme_override_font_sizes/font_size = 12
 text = "延迟 --"
 
 
+[node name="RulesButton" type="Button" parent="PageMargin/Root/TopBar/TopBarContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 34)
+layout_mode = 2
+tooltip_text = "查看当前模式规则"
+theme_type_variation = &"GhostButton"
+text = "规则"
+
+[node name="ScoreboardButton" type="Button" parent="PageMargin/Root/TopBar/TopBarContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 34)
+layout_mode = 2
+tooltip_text = "历局得分一览"
+theme_type_variation = &"GhostButton"
+text = "计分榜"
+
+[node name="ExportButton" type="Button" parent="PageMargin/Root/TopBar/TopBarContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(82, 34)
+layout_mode = 2
+tooltip_text = "导出本局对局记录（Text）"
+theme_type_variation = &"GhostButton"
+text = "导出记录"
+
 [node name="LeaveButton" type="Button" parent="PageMargin/Root/TopBar/TopBarContent"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(94, 36)
@@ -562,6 +586,23 @@ custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 text = "发送"
 
+[node name="手牌一览" type="MarginContainer" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="InspectScroll" type="ScrollContainer" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs/手牌一览"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="HandInspectBox" type="VBoxContainer" parent="PageMargin/Root/Main/RightRailWrapper/RightRail/InfoTabs/手牌一览/InspectScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
 [node name="HandPanel" type="PanelContainer" parent="PageMargin/Root"]
 custom_minimum_size = Vector2(0, 224)
 layout_mode = 2
@@ -585,6 +626,12 @@ text = "正在加入房间……"
 [node name="HeaderSpacer" type="Control" parent="PageMargin/Root/HandPanel/HandBox/HandHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
+
+[node name="AutoHintCheck" type="CheckBox" parent="PageMargin/Root/HandPanel/HandBox/HandHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "轮到你出牌时自动选中推荐牌（不会自动出牌）"
+text = "自动提示"
 
 [node name="PreviewBar" type="HBoxContainer" parent="PageMargin/Root/HandPanel/HandBox/HandHeader"]
 unique_name_in_owner = true

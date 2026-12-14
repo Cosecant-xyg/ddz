@@ -47,6 +47,12 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 					int(body.get("hintIndex", 0)),
 				),
 			})
+		ActionEntry.ROUTE_ARCHIVES:
+			# 只读查询已结束对局的归档快照，不广播、不推进计时。
+			return _outcome({
+				"ok": true,
+				"archives": room.roundArchives,
+			}, room)
 
 	var result: Dictionary = Actions.handle(room, player_id, body)
 	if bool(result.get("ok", false)):
