@@ -73,6 +73,8 @@ static func run(t) -> bool:
 	t.eq(archive["remainingHands"].size(), 2, "只快照仍有手牌的玩家")
 	t.eq(archive["remainingHands"][0]["name"], "甲", "剩余手牌玩家名稳定")
 	t.eq(archive["remainingHands"][0]["cards"].size(), 2, "剩余手牌张数稳定")
-	t.ok(archive["remainingHands"][0]["cards"][0] != hand0[0], "归档卡牌是独立克隆")
+	# 归档会经 ENet var_to_bytes 传输，卡牌必须是纯字典而不是 Card 对象。
+	t.eq(typeof(archive["remainingHands"][0]["cards"][0]), TYPE_DICTIONARY, "归档卡牌是纯字典")
+	t.eq(archive["remainingHands"][0]["cards"][0]["display"], hand0[0].display, "归档卡牌保留牌面")
 	t.eq(archive["settlement"], settlement, "归档结算内容一致")
 	return true

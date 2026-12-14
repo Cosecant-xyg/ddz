@@ -22,7 +22,7 @@ static func _error(message: String, status_code: int = 400, extra: Dictionary = 
 
 
 static func _ok(room: Room, player_id, extra: Dictionary = {}) -> Dictionary:
-	var result := { "ok": true, "statusCode": 200, "state": State.build_state(room, player_id) }
+	var result := { "ok": true, "statusCode": 200, "state": State.build_state(room, player_id, false) }
 	for key in extra.keys():
 		result[key] = extra[key]
 	return result

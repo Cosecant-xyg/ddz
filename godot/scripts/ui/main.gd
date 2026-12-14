@@ -5,6 +5,7 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const GameClient = preload("res://scripts/net/game_client.gd")
 const LocalServerHost = preload("res://scripts/net/local_server_host.gd")
 const ClientIdentityStore = preload("res://scripts/ui/client_identity_store.gd")
+const LaunchArgs = preload("res://scripts/core/launch_args.gd")
 
 const DEFAULT_PORT := 27960
 const DEFAULT_HOST := "127.0.0.1"
@@ -19,10 +20,17 @@ var _player_name := ""
 var _player_id := ""
 var _last_host := DEFAULT_HOST
 var _last_port := DEFAULT_PORT
+var _launch_args: Dictionary = {}
+var _identity_account := ""
 
 
 func _ready() -> void:
 	theme = UiTheme.make_theme()
+	_launch_args = LaunchArgs.parse(OS.get_cmdline_user_args())
+	if bool(_launch_args.get("server", false)):
+		_start_dedicated_server(int(_launch_args.get("port", DEFAULT_PORT)))
+		return
+	_identity_account = str(_launch_args.get("account", ""))
 	_load_identity()
 
 	client = GameClient.new()
@@ -38,6 +46,9 @@ func _ready() -> void:
 	client.left_room.connect(_on_left)
 	client.latency_updated.connect(_on_latency)
 	client.server_error.connect(_on_server_error)
+	client.reconnect_started.connect(_on_reconnect_started)
+	client.reconnected.connect(_on_reconnected)
+	client.reconnect_failed.connect(_on_reconnect_failed)
 
 	lobby.submitted.connect(_on_lobby_submit)
 
@@ -57,6 +68,7 @@ func _ready() -> void:
 	add_child(_leave_timer)
 
 	lobby.prefill(_player_name, "", _last_host, _last_port)
+	_apply_launch_args()
 
 
 # ---------------------------------------------------------------------------
@@ -96,6 +108,46 @@ func _ensure_local_server(port: int) -> Error:
 	local_server = result.get("server")
 	return int(result.get("error", FAILED))
 
+## --server[=端口]：只跑 ENet 服务器，不建客户端、不进大厅（配合 --headless 无窗口运行）。
+func _start_dedicated_server(port: int) -> void:
+	lobby.visible = false
+	table_screen.visible = false
+	if DisplayServer.get_name() != "headless":
+		get_window().title = "斗地主专用服务器 - UDP %d" % port
+	var result := LocalServerHost.replace(self, local_server, port)
+	local_server = result.get("server")
+	var error := int(result.get("error", FAILED))
+	if error != OK:
+		printerr("专用服务器启动失败（端口 %d 可能被占用）：%s" % [port, error_string(error)])
+		if DisplayServer.get_name() == "headless":
+			get_tree().quit(1)
+		else:
+			lobby.visible = true
+			lobby.set_status("专用服务器启动失败：端口 %d 被占用（%s）" % [port, error_string(error)], true)
+		return
+	print("斗地主专用服务器已启动：UDP %d（Ctrl+C 或关闭窗口退出）" % port)
+
+func _apply_launch_args() -> void:
+	var args := _launch_args
+	var error_text := str(args.get("error", ""))
+	if error_text != "":
+		lobby.set_status("启动参数有误：%s" % error_text, true)
+		return
+	if str(args.get("name", "")) != "":
+		_player_name = str(args["name"])
+	lobby.prefill(_player_name, str(args.get("roomCode", "")), str(args.get("host", "")), int(args.get("port", 0)))
+	if not bool(args.get("auto", false)):
+		return
+	_on_lobby_submit({
+		"host": str(args.get("host", DEFAULT_HOST)),
+		"port": int(args.get("port", DEFAULT_PORT)),
+		"name": _player_name if _player_name != "" else "玩家",
+		"roomCode": str(args.get("roomCode", "")),
+		"mode": str(args.get("mode", "classic3")),
+		"testMode": bool(args.get("testMode", false)),
+		"debug": bool(args.get("debug", false)),
+	}, bool(args.get("host_local", false)))
+
 
 func _on_connected() -> void:
 	lobby.set_status("已连接，正在加入房间……")
@@ -106,8 +158,22 @@ func _on_connect_failed(reason: String) -> void:
 
 
 func _on_disconnected() -> void:
-	if table_screen.visible:
+	if table_screen.visible and not client.reconnecting:
 		_back_to_lobby("与服务器的连接已断开", true)
+
+
+func _on_reconnect_started(attempt: int) -> void:
+	if table_screen.visible:
+		table_screen.set_status_line("与服务器断开，正在自动重连（第 %d 次）……" % attempt, true)
+
+
+func _on_reconnected() -> void:
+	if table_screen.visible:
+		table_screen.set_status_line("已重新连接", false)
+
+
+func _on_reconnect_failed(reason: String) -> void:
+	_back_to_lobby(reason, true)
 
 
 func _on_joined(payload: Dictionary) -> void:
@@ -183,7 +249,7 @@ func _ping_if_connected() -> void:
 # ---------------------------------------------------------------------------
 
 func _load_identity() -> void:
-	var identity := ClientIdentityStore.load_identity()
+	var identity := ClientIdentityStore.load_identity(_identity_account)
 	_player_id = str(identity.get("playerId", ""))
 	_player_name = str(identity.get("name", ""))
 
@@ -193,7 +259,8 @@ func _save_identity() -> void:
 		_player_id,
 		_player_name,
 		_last_host,
-		_last_port
+		_last_port,
+		_identity_account
 	)
 
 

@@ -17,7 +17,8 @@ static func auto_play_phase_allowed(room: Room, player) -> bool:
 	return StateAbilities.auto_play_phase_allowed(room, player)
 
 
-static func build_state(room: Room, viewer_id) -> Dictionary:
+## consume_history=false 用于动作回执/预览，避免提前消费真正广播所需的历史增量。
+static func build_state(room: Room, viewer_id, consume_history: bool = true) -> Dictionary:
 	var viewer_seat := room.seat_of(viewer_id)
 	var mode: Dictionary = room.mode_of()
 	var settlement = room.settlement
@@ -35,7 +36,7 @@ static func build_state(room: Room, viewer_id) -> Dictionary:
 	var debug_hands: Array = StateHands.debug(room, viewer_seat, is_debug_viewer)
 	var preview = StateHands.preview(room, viewer_seat)
 
-	var history: Dictionary = room.history_delta(viewer_id)
+	var history: Dictionary = room.history_delta(viewer_id, consume_history)
 
 	return {
 		"roomCode": room.code,

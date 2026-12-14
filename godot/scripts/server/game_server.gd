@@ -77,8 +77,9 @@ func join(body: Dictionary) -> Dictionary:
 	# 重连必须携带当前回合的原始截止时间，不能因为 join/broadcast 给玩家续时。
 	_sync_turn_timer(room)
 	var player_id := str(session["playerId"])
-	var state := State.build_state(room, player_id)
+	# 先跑广播副作用（托管预览等），再加入者取得最新完整快照。
 	broadcast(room)
+	var state := State.build_state(room, player_id)
 	return {
 		"ok": true,
 		"roomCode": session["roomCode"],

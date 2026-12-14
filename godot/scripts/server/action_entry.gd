@@ -8,6 +8,7 @@ const ROUTE_ROOM_EVENT := "room_event"
 const ROUTE_AUTO_PLAY := "auto_play"
 const ROUTE_KEEP_AUTO_PLAY := "keep_auto_play"
 const ROUTE_HINT := "hint"
+const ROUTE_ARCHIVES := "archives"
 const ROUTE_ROOM_ACTION := "room_action"
 
 
@@ -25,5 +26,7 @@ static func route(action) -> String:
 			return ROUTE_KEEP_AUTO_PLAY
 		"recommend":
 			return ROUTE_HINT
+		"archives":
+			return ROUTE_ARCHIVES
 		_:
 			return ROUTE_ROOM_ACTION

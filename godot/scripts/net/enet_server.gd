@@ -1,6 +1,7 @@
 extends Node
 ## ENet 服务器：把 GameServer 的房间逻辑接到网络。
 ## 报文协议见 scripts/net/protocol.gd；一个 ENetPeer 对应一个玩家会话。
+## 状态按会话缓存上次快照，只下发变化的顶层字段（增量补丁），客户端断档时用 resync 换全量。
 
 const Protocol = preload("res://scripts/net/protocol.gd")
 const GameServer = preload("res://scripts/server/game_server.gd")
@@ -12,12 +13,14 @@ signal peer_joined(peer_id: int, player_id: String)
 signal peer_left(peer_id: int, player_id: String)
 
 const CHANNEL_RELIABLE := 0
+const CHANNEL_VOLATILE := 1
 const CHANNEL_COUNT := 2
 
 var game = GameServer.new()
 var connection: ENetConnection = null
 var port := 0
-## peer_id -> { "playerId": String, "roomCode": String }
+## peer_id -> { "peer": ENetPacketPeer, "playerId": String, "roomCode": String,
+##   "seq": int, "lastState": Dictionary }
 var sessions: Dictionary = {}
 
 
@@ -82,11 +85,19 @@ func _handle_packet(peer: ENetPacketPeer, message: Dictionary) -> void:
 			_handle_action(peer, message)
 		"leave":
 			_handle_leave(peer, message)
+		"resync":
+			_handle_resync(peer)
 		"ping":
-			_send(peer, { "t": "pong", "ts": message.get("ts", 0) })
+			_send(peer, { "t": "pong", "ts": message.get("ts", 0) }, false)
 
 
 func _handle_join(peer: ENetPacketPeer, message: Dictionary) -> void:
+	# 自动重连不允许建房：房间已随主机关闭时必须拒绝，否则会凭空建出空房。
+	if bool(message.get("reconnect", false)):
+		var wanted := RoomMembership.normalize_room_code(message.get("roomCode"))
+		if not game.rooms.has(wanted):
+			_send(peer, { "t": "error", "message": "房间已不存在（主机可能已退出）", "statusCode": 404 })
+			return
 	var result: Dictionary = game.join({
 		"roomCode": message.get("roomCode", ""),
 		"name": message.get("name", ""),
@@ -103,16 +114,25 @@ func _handle_join(peer: ENetPacketPeer, message: Dictionary) -> void:
 		})
 		return
 	var player_id := str(result["playerId"])
+	# 同一玩家重连时，旧会话可能还没被 ENet 判定断开（超时前）；直接换掉，
+	# 避免旧连接迟到的断线事件把新会话标记成离线。
+	for key in sessions.keys():
+		var other: Dictionary = sessions[key]
+		if str(other["playerId"]) == player_id and str(other["roomCode"]) == str(result["roomCode"]):
+			sessions.erase(key)
 	sessions[_session_key(peer)] = {
 		"peer": peer,
 		"playerId": player_id,
 		"roomCode": str(result["roomCode"]),
+		"seq": 1,
+		"lastState": result["state"],
 	}
 	_send(peer, {
 		"t": "joined",
 		"roomCode": result["roomCode"],
 		"playerId": player_id,
 		"seat": result["seat"],
+		"seq": 1,
 		"state": result["state"],
 	})
 	peer_joined.emit(peer.get_instance_id(), player_id)
@@ -141,11 +161,26 @@ func _handle_action(peer: ENetPacketPeer, message: Dictionary) -> void:
 		_broadcast_event(session["roomCode"], "gift", result["gift"])
 	if result.has("kickedId"):
 		_notify_kicked(str(result["kickedId"]))
-	if result.has("state"):
-		_send(peer, { "t": "state", "state": result["state"] })
+	# 动作回执不重发旧全量快照；真正状态已由 room_changed 的增量广播发送。
+	var current_session: Dictionary = sessions.get(_session_key(peer), {})
 	var extras := _extras(result)
 	if not extras.is_empty():
-		_send(peer, { "t": "result", "action": action, "result": extras })
+		_send(peer, {
+			"t": "result",
+			"action": action,
+			"seq": int(current_session.get("seq", session.get("seq", 0))),
+			"result": extras,
+		})
+
+
+func _handle_resync(peer: ENetPacketPeer) -> void:
+	var session: Dictionary = sessions.get(_session_key(peer), {})
+	if session.is_empty():
+		return
+	var room: Room = game.rooms.get(str(session["roomCode"]))
+	if room == null:
+		return
+	_send_full_state(session, State.build_state(room, session["playerId"]))
 
 
 ## 动作结果里除通用字段外的附加信息（出牌提示、牌型候选、踢人对象等）。
@@ -208,10 +243,7 @@ func _on_room_changed(room: Room) -> void:
 	for session in sessions.values():
 		if str(session["roomCode"]) != room.code:
 			continue
-		_send(session["peer"], {
-			"t": "state",
-			"state": State.build_state(room, session["playerId"]),
-		})
+		_send_delta_state(session, room)
 
 
 func _on_room_event(room: Room, event: String, data: Dictionary) -> void:
@@ -225,7 +257,40 @@ func _broadcast_event(room_code: String, event: String, data: Dictionary) -> voi
 		_send(session["peer"], { "t": "event", "event": event, "data": data })
 
 
-func _send(peer: ENetPacketPeer, message: Dictionary) -> void:
+## 给单个会话发全量快照并推进序号（加入、动作回执、resync）。
+func _send_full_state(session: Dictionary, state: Dictionary) -> void:
+	session["seq"] = int(session.get("seq", 0)) + 1
+	session["lastState"] = state
+	_send(session["peer"], { "t": "state", "seq": session["seq"], "full": state })
+
+
+## 与上次快照对比，只下发变化的顶层字段。
+func _send_delta_state(session: Dictionary, room: Room) -> void:
+	var state := State.build_state(room, session["playerId"])
+	var prev: Dictionary = session.get("lastState", {})
+	if prev.is_empty():
+		_send_full_state(session, state)
+		return
+	var patch: Dictionary = {}
+	for key in state:
+		if not prev.has(key) or prev[key] != state[key]:
+			patch[key] = state[key]
+	if patch.is_empty():
+		return
+	session["seq"] = int(session.get("seq", 0)) + 1
+	session["lastState"] = state
+	_send(session["peer"], {
+		"t": "state",
+		"seq": session["seq"],
+		"base": session["seq"] - 1,
+		"patch": patch,
+	})
+
+
+func _send(peer: ENetPacketPeer, message: Dictionary, reliable: bool = true) -> void:
 	if peer == null or not peer.is_active():
 		return
-	peer.send(CHANNEL_RELIABLE, Protocol.encode(message), ENetPacketPeer.FLAG_RELIABLE)
+	if reliable:
+		peer.send(CHANNEL_RELIABLE, Protocol.encode(message), ENetPacketPeer.FLAG_RELIABLE)
+	else:
+		peer.send(CHANNEL_VOLATILE, Protocol.encode(message), 0)

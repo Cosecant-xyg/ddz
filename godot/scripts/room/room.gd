@@ -862,8 +862,10 @@ func public_bottom_cards(viewer_seat: int = -1) -> Array:
 	return LandlordPublicView.public_bottom_cards(public_landlord_groups(viewer_seat))
 
 
-func history_delta(viewer_id) -> Dictionary:
+## consume=false 只预览历史增量，不推进游标；仅真正发给客户端时消费。
+func history_delta(viewer_id, consume: bool = true) -> Dictionary:
 	var result := RoomHistory.delta(history, historySeq, historyCursors, viewer_id, round)
-	historyCursors = result["cursors"]
-	historyCursors[viewer_id] = historySeq
+	if consume:
+		historyCursors = result["cursors"]
+		historyCursors[viewer_id] = historySeq
 	return { "entries": result["entries"], "reset": result["reset"] }

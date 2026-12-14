@@ -1,16 +1,24 @@
 extends RefCounted
 ## 本地客户端身份存储：统一管理玩家 ID、昵称和最近连接地址。
 ##
-## 保持原有 user://mfl_identity.cfg 文件格式，迁移时不改变用户已有身份。
+## 默认仍使用 user://mfl_identity.cfg，保持已有身份不变；传入 account 时
+## 使用独立存档，支持同一台机器多开测试而不互相覆盖身份。
 
-const IDENTITY_PATH := "user://mfl_identity.cfg"
+const IDENTITY_PREFIX := "user://mfl_identity"
 
 
-static func load_identity() -> Dictionary:
+static func identity_path(account: String = "") -> String:
+	var cleaned := account.strip_edges()
+	if cleaned == "":
+		return IDENTITY_PREFIX + ".cfg"
+	return "%s_%s.cfg" % [IDENTITY_PREFIX, cleaned]
+
+
+static func load_identity(account: String = "") -> Dictionary:
 	var player_id := ""
 	var player_name := ""
 	var config := ConfigFile.new()
-	if config.load(IDENTITY_PATH) == OK:
+	if config.load(identity_path(account)) == OK:
 		player_id = str(config.get_value("identity", "playerId", ""))
 		player_name = str(config.get_value("identity", "name", ""))
 		if player_id == "":
@@ -22,7 +30,8 @@ static func save_identity(
 	player_id: String,
 	player_name: String,
 	host: String,
-	port: int
+	port: int,
+	account: String = ""
 ) -> String:
 	var saved_id := player_id
 	if saved_id == "":
@@ -32,7 +41,7 @@ static func save_identity(
 	config.set_value("identity", "name", player_name)
 	config.set_value("identity", "host", host)
 	config.set_value("identity", "port", port)
-	config.save(IDENTITY_PATH)
+	config.save(identity_path(account))
 	return saved_id
 
 

@@ -10,6 +10,8 @@ const MODULES: Array = [
 	preload("res://tests/test_finish_trick.gd"),
 	preload("res://tests/test_seats.gd"),
 	preload("res://tests/test_mode_config.gd"),
+	preload("res://tests/test_launch_args.gd"),
+	preload("res://tests/test_protocol.gd"),
 	preload("res://tests/test_round_table_layout.gd"),
 	preload("res://tests/test_table_counter_view.gd"),
 	preload("res://tests/test_table_history_view.gd"),

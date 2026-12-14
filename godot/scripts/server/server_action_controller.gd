@@ -47,12 +47,18 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 					int(body.get("hintIndex", 0)),
 				),
 			})
+		ActionEntry.ROUTE_ARCHIVES:
+			# 只读查询已结束对局的归档快照，不广播、不推进计时。
+			return _outcome({
+				"ok": true,
+				"archives": room.roundArchives,
+			}, room)
 
 	var result: Dictionary = Actions.handle(room, player_id, body)
 	if bool(result.get("ok", false)):
 		scheduler.sync_turn_timer(room)
 		# Actions 在动作完成后立即生成了快照；这里补上本次动作产生的新回合截止时间。
-		result["state"] = State.build_state(room, player_id)
+		result["state"] = State.build_state(room, player_id, false)
 		broadcast.call(room)
 		scheduler.schedule_bot_turn(room)
 	return _outcome(result, room)
@@ -73,7 +79,7 @@ static func _toggle_auto_play(
 	if bool(result.get("scheduleAutoPlay", false)):
 		scheduler.schedule_auto_play(room)
 	broadcast.call(room)
-	return { "ok": true, "state": State.build_state(room, player["id"]) }
+	return { "ok": true, "state": State.build_state(room, player["id"], false) }
 
 
 static func _toggle_keep_auto_play(
@@ -94,7 +100,7 @@ static func _toggle_keep_auto_play(
 		scheduler.clear_auto_restart_timer(room)
 		scheduler.schedule_auto_restart(room)
 	broadcast.call(room)
-	return { "ok": true, "state": State.build_state(room, player["id"]) }
+	return { "ok": true, "state": State.build_state(room, player["id"], false) }
 
 
 static func _clear_auto_restart(room: Room, scheduler) -> void:

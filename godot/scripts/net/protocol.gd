@@ -1,15 +1,15 @@
 extends RefCounted
-## 传输层报文编解码：全部走 JSON，字段名与网页版接口保持一致，方便对照。
+## 传输层报文编解码：Godot 原生 Variant 二进制（var_to_bytes）。
+## 收发两端都是同版本 Godot，二进制比 JSON 更快更小；不允许反序列化对象。
 
 static func encode(message: Dictionary) -> PackedByteArray:
-	return JSON.stringify(message).to_utf8_buffer()
+	return var_to_bytes(message)
 
 
 static func decode(packet: PackedByteArray) -> Dictionary:
 	if packet.is_empty():
 		return {}
-	var text := packet.get_string_from_utf8()
-	if text == "":
+	var parsed = bytes_to_var(packet)
+	if parsed == null or not (parsed is Dictionary):
 		return {}
-	var parsed = JSON.parse_string(text)
-	return parsed if parsed is Dictionary else {}
+	return parsed

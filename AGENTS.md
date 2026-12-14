@@ -3,7 +3,7 @@
 **仓库根目录**：`D:\software\Godot\doudizhu\ddz-main`
 **唯一主工程**：`godot/`
 **引擎版本**：Godot 4.5.1（Forward Plus / GL Compatibility）
-**最近更新**：2026-12-14（加入明牌机制：真人可在本局首次出牌前公开手牌，每次明牌令本局总分与倍率各 ×2；其他玩家悬停明牌者席位可查看其实时手牌。已补齐核心规则、UI 与联机回归测试，补全明牌模块 `.uid`，并同步工程大纲）
+**最近更新**：2026-12-14（融合朋友的联机更新：二进制裁剪报文、`seq/base/patch/full` 增量状态同步与断档 `resync`、自动重连、双 ENet 通道、启动参数/专用服务器/同机多开身份，以及经网络传输的归档卡牌字典化。已修正历史游标重复消费与旧快照覆盖新广播的问题，核心/UI/联机测试全部通过）
 **维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
 
 ---
@@ -42,11 +42,11 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 - 明牌机制：仅真人可在 `playing` 阶段、本局第一次出牌前明牌，重复明牌或首手后请求会被服务端拒绝。每次明牌立即令本局总分与倍率各 ×2，多人依次明牌继续翻倍；明牌不会改变当前行动座位或回合计时。明牌者席位显示“明 / 已明牌”，其他玩家把鼠标移到其席位可悬停查看当前剩余手牌；若该玩家是地主，橙色地主边框优先保留。
 - 创建/加入房间、本机开服、房间码、换座、移出玩家、添加 AI。
 - 测试模式配置：农民手牌数、地主胜场名额、农民胜场条件和地主牌可见性。
-- 牌局历史、聊天、记牌器、结算展示和当前回合提示；左侧“牌局工具”栏和右侧历史/聊天栏默认收起，只保留窄折叠把手，中央牌桌优先占用横向空间。动态重复内容由独立 UI 视图模块构建，`table.gd` 保留状态接线与动作转发。展开后左侧按钮显示 `<`、右侧按钮显示 `>`，收起时分别显示 `>`、`<`；记牌器在展开的左侧栏内使用 `▾` / `▸` 独立折叠。地主底牌默认只显示顶部的“地主牌 ▸”紧凑入口，点击后才展开小尺寸底牌，再次点击即可收起。记牌器不再显示多余标题文字，每个点数紧凑显示“已出 / 剩余”（例如 `0 /` 换行 `6`），并兼容 JSON 网络传输后 `playedCounts` 的字符串点数键。出牌阶段在公共牌区顶部显示独立倒计时面板：主提示为“轮到你了”或“等待某某”，右侧大字写明“剩余 N 秒”，下方进度条同步缩短，最后 10 秒整体变红，到点显示“超时处理中”和“剩余 0 秒”。
+- 牌局历史、聊天、记牌器、结算展示和当前回合提示；左侧“牌局工具”栏和右侧历史/聊天栏默认收起，只保留窄折叠把手，中央牌桌优先占用横向空间。动态重复内容由独立 UI 视图模块构建，`table.gd` 保留状态接线与动作转发。展开后左侧按钮显示 `<`、右侧按钮显示 `>`，收起时分别显示 `>`、`<`；记牌器在展开的左侧栏内使用 `▾` / `▸` 独立折叠。地主底牌默认只显示顶部的“地主牌 ▸”紧凑入口，点击后才展开小尺寸底牌，再次点击即可收起。记牌器不再显示多余标题文字，每个点数紧凑显示“已出 / 剩余”（例如 `0 /` 换行 `6`），并兼容网络状态同步后 `playedCounts` 的字符串点数键。出牌阶段在公共牌区顶部显示独立倒计时面板：主提示为“轮到你了”或“等待某某”，右侧大字写明“剩余 N 秒”，下方进度条同步缩短，最后 10 秒整体变红，到点显示“超时处理中”和“剩余 0 秒”。
 - 修复 `toggleAutoPlay` / `toggleKeepAutoPlay` 缺少 `enabled` 字段时服务端始终按关闭处理的问题；预览条“取消托管”也会显式发送关闭状态。
-- 修复 ENet 叫分无响应：Godot 4.5 的 JSON 数字会解码为 `float`，服务端现在接受 3.0 这类整数数值并继续拒绝 2.5；同时在客户端连接信号回调内主动断线时避免继续访问已销毁的 connection。
+- 修复 ENet 叫分无响应：服务端兼容 `3.0` 这类整值浮点数并继续拒绝 `2.5`；同时在客户端连接信号回调内主动断线时避免继续访问已销毁的 connection。
 - 修复出牌按钮未随选牌状态刷新：现在每次选牌/清空选择都会同步更新按钮可用状态。
-- ENet 客户端/服务器联机，默认端口 `27960`。
+- ENet 客户端/服务器联机，默认端口 `27960`；服务器按会话缓存状态序号和上次快照，只广播变化的顶层字段，客户端发现序号断档会自动请求全量 `resync`。连接中断后按 1.2/2.5/4 秒重试，每次 6 秒超时，并以同一身份回到原房间和座位。`ping/pong` 走不可靠通道，状态与动作走可靠通道。
 
 ### 当前 UI 状态
 
@@ -102,7 +102,7 @@ ddz-main/
 
 ### 关键脚本职责
 
-- `scripts/core/modes.gd`：人数、牌副、地主名额和测试模式配置。
+- `scripts/core/modes.gd`：人数、牌副、地主名额和测试模式配置。`scripts/core/launch_args.gd`：解析 `--host`、`--join`、`--server`、`--port`、`--room`、`--name`、`--mode`、`--account`、`--test`、`--debug`，生成大厅自动加入或专用服务器配置；不访问场景和网络。
 - `scripts/core/combo.gd`、`bomb_rules.gd`：牌型与炸弹规则。
 - `scripts/core/scoring.gd`、`finish_trick.gd`：计分与出完牌后的接牌规则。
 - `scripts/game/round_setup.gd`：纯发牌与初始牌局构造器；按模式生成手牌、地主牌组、标记分布、地主席位和开局阶段提示，不写 Room、不写历史、不调度 AI。
@@ -130,8 +130,8 @@ ddz-main/
 - `scripts/server/auto_play_controller.gd`：管理托管集合、预览快照和自动重开资格，不持有服务器计时器。
 - `scripts/server/turn_timeout_controller.gd`：把真人超时规划转换为一次真实出牌阶段动作，不广播、不建立下一回合计时。
 - `scripts/room/room.gd`：牌局聚合根；持有座位、阶段、手牌、历史与计分等一致性状态，并只应用经过规划的原子变更。
-- `scripts/net/enet_server.gd`、`game_client.gd`、`protocol.gd`：ENet 传输、客户端状态同步和 JSON 报文编解码。
-- `scripts/ui/main.gd`：大厅与牌桌切换、网络客户端与本地服务器生命周期。
+- `scripts/net/protocol.gd`：Godot 原生 Variant 二进制报文编解码（`var_to_bytes` / `bytes_to_var`），仅接受 Dictionary，不反序列化对象；协议与 Godot 版本绑定，旧 JSON 客户端不兼容。`scripts/net/enet_server.gd`：ENet 服务端、玩家会话、可靠/不可靠双通道、按会话的 `seq/base/patch/full` 增量状态与 `resync`。`scripts/net/game_client.gd`：ENet 客户端、补丁合并、断档恢复、自动重连与延迟探测。
+- `scripts/ui/main.gd`：大厅与牌桌切换、网络客户端与本地/专用服务器生命周期、启动参数落地和重连状态提示。`scripts/ui/client_identity_store.gd`：持久化玩家身份；`--account` 可为同机多开分配独立身份，便于本地联调。
 - `scripts/ui/lobby.gd`：大厅表单绑定和提交；固定节点结构位于 `lobby.tscn`。
 - `scripts/ui/table.gd`：牌桌组合根；负责状态绑定、场景节点接线、动作转发和调用各视图模块，不承载具体视图构建细节或提示游标状态。
 - `scripts/ui/table_hint_controller.gd`：提示交互状态机；只维护候选游标、局面变化重置和提示结果规范化，不访问节点、不发网络请求；`table.gd` 仅应用选牌与文案。
@@ -173,18 +173,18 @@ ddz-main/
 - 第 12 步（已完成）：抽出 `table_history_view.gd`，历史增量合并可独立测试；`table.gd` 收敛为状态绑定、节点接线、动作转发与视图组合根。
 - 第 13 步（已完成）：新增 `scripts/room/state_abilities.gd`，把单玩家视角的权限判定从状态快照中拆成无副作用模块；新增 `scripts/ui/table_hint_controller.gd`，把提示候选游标与提示结果解释从 `table.gd` 拆出。两个模块均有独立单元测试并接入核心/UI 回归。
 - 收口结论：应用层、规则层与牌桌 UI 的模块化目标已完成。`GameServer` 不再承载动作/tick 业务编排；`Room` 作为牌局聚合根保留 `commit_play`、`commit_pass`、`finish_player`、`claim_landlord_group`、`make_round`、`reset_to_waiting` 等原子事务，因为这些步骤必须保证同一份牌局状态的一致性，故意不机械拆散；`hint_planner.gd`、`combo.gd`、`movegen.gd`、`policy.gd`、`ui_theme.gd` 分别保持纯提示规划、牌型规则、合法出牌生成、AI 策略与主题职责；`table.tscn` 保留固定结构，动态重复内容由小型视图模块负责。后续新增玩法优先扩展 game/application 模块，不在 `table.gd` 重新堆叠具体视图构建，也不为追求行数把内聚算法或原子事务切碎。
-- 最终验收（2026-12-14）：核心、UI、联机测试各连续运行 3 轮，全部输出通过且日志无 `SCRIPT ERROR`、`Parse Error`、`Invalid call`、`Invalid access`；Godot `--editor --quit` 全量导入退出码 0、无错误。新增测试为 `test_state_abilities.gd` 与 `test_table_hint_controller.gd`。
+- 联机融合验收（2026-12-14）：核心、UI、联机测试全部通过，日志无 `SCRIPT ERROR`、`Parse Error`、`Invalid call`、`Invalid access` 或失败断言。此次新增 `test_launch_args.gd`、`test_protocol.gd`，并补充网络历史广播、断档 `resync`、自动重连和归档字典传输回归。
 
 
 ## 5. 网络架构
 
 - 传输：Godot `ENetConnection` / `ENetPacketPeer`。
-- 报文：JSON 字典，编解码见 `scripts/net/protocol.gd`。
+- 报文：Godot 原生 Variant 二进制 Dictionary，编解码见 `scripts/net/protocol.gd`（`var_to_bytes` / `bytes_to_var`）。协议与 Godot 版本绑定，不兼容旧 JSON 客户端；状态消息使用 `seq/base/patch/full`，客户端按序号合并顶层字段，断档时发送 `resync` 获取全量。
 - 客户端入口：`scripts/ui/main.gd` 创建 `GameClient`，连接后可加入房间。
-- 本机开服：`main.gd` 创建 `EnetServer` 并监听大厅填写的端口。
+- 本机开服：`main.gd` 创建 `EnetServer` 并监听大厅填写的端口；专用服务器可用 `--server[=端口]` 启动。常用参数另有 `--host[=端口]`、`--join=地址[:端口]`、`--room`、`--name`、`--mode`、`--account`、`--test`、`--debug`。
 - 默认端口：`27960`。
 - 房间码：服务端生成的短码，允许同一房间的客户端获得各自的脱敏状态快照。
-- 服务器权威：牌局状态和动作校验在服务端，客户端只提交动作并渲染返回状态。
+- 服务器权威：牌局状态和动作校验在服务端，客户端只提交动作并渲染返回状态。状态、动作和 `joined` 走可靠通道；`ping/pong` 走不可靠通道。断线后客户端按 1.2/2.5/4 秒间隔自动重连，每次 6 秒超时，成功时用同一身份回到原房间和座位；房间已不存在则拒绝重连，禁止凭空建房。
 - 明牌动作：客户端提交 `{ "action": "declareOpenHand" }`。服务端仅在首次出牌前接受真人请求，广播后的快照包含 `canDeclareOpenHand`、`openHandSeats`、`openHands` 与玩家 `isOpenHand` 字段；`openHands` 只包含其他明牌者的实时手牌，不重复下发查看者自己的手牌。
 
 未来若加入跨公网联机，应优先在现有多人房间与 ENet 架构上扩展，不要回退到旧版 HTTP/SSE 结构。
@@ -216,9 +216,9 @@ $env:TMP=$env:TEMP
 
 测试入口：
 
-- `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则，以及固定种子回放、圆桌几何、记牌器、历史记录和明牌机制单元测试（`test_open_hand.gd`）。
+- `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则、启动参数与二进制协议，以及固定种子回放、圆桌几何、记牌器、历史记录和明牌机制单元测试（含 `test_launch_args.gd`、`test_protocol.gd`、`test_open_hand.gd`）。
 - `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、手牌和牌桌状态刷新，并覆盖明牌按钮、席位标记、悬停手牌浮层与地主橙色边框。
-- `res://tests/run_net_tests.gd`：ENet 加入、广播、动作、错误、踢人、断线和退房流程。
+- `res://tests/run_net_tests.gd`：ENet 加入、广播、动作、错误、踢人、退房、历史广播、增量状态、断档 `resync`、自动重连与归档传输。
 
 当前已知限制：
 

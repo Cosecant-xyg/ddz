@@ -57,8 +57,10 @@ static func run(t) -> bool:
 	t.eq(state["players"].size(), 3, "3 个座位")
 	t.eq(state["mode"]["id"], "classic3", "模式 id")
 	t.eq(state["isHost"], true, "p0 是主机")
-	t.eq(State.build_state(room, "p2")["historyReset"], true, "首次拉取历史标记为重置")
-	t.eq(state["historyReset"], false, "同一观察者再次拉取是增量")
+	t.eq(state["historyReset"], true, "首次拉取历史标记为重置")
+	var stateAgain: Dictionary = State.build_state(room, "p0")
+	t.eq(stateAgain["historyReset"], false, "同一观察者再次拉取是增量")
+	t.eq(State.build_state(room, "p2")["historyReset"], true, "另一观察者首次拉取历史标记为重置")
 	t.eq(State.build_state(room, "p1")["isHost"], false, "p1 不是主机")
 	t.eq(state["canStart"], false, "对局中不能开始")
 

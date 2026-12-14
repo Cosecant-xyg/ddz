@@ -20,6 +20,7 @@ static func _special_routes(t) -> void:
 	t.eq(ActionEntry.route("toggleAutoPlay"), ActionEntry.ROUTE_AUTO_PLAY, "托管开关路由到托管入口")
 	t.eq(ActionEntry.route("toggleKeepAutoPlay"), ActionEntry.ROUTE_KEEP_AUTO_PLAY, "保留托管开关路由到保留托管入口")
 	t.eq(ActionEntry.route("recommend"), ActionEntry.ROUTE_HINT, "兼容动作 recommend 路由到提示入口")
+	t.eq(ActionEntry.route("archives"), ActionEntry.ROUTE_ARCHIVES, "归档查询路由到只读归档入口")
 
 
 static func _room_actions(t) -> void:

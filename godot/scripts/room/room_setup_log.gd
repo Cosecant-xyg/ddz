@@ -45,7 +45,7 @@ static func build(context: Dictionary) -> Dictionary:
 			"seat": seat,
 			"name": name,
 			"role": null if seat == null else ("地主" if landlord_seats.has(int(seat)) else "农民"),
-			"cards": Cards.clone_cards(group["cards"]) if cards_visible else [],
+			"cards": Cards.cards_to_dicts(group["cards"]) if cards_visible else [],
 		})
 		group_parts.append("%s 第%d组：%s" % [
 			name if name != null else "未选择",
