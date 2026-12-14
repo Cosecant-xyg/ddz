@@ -62,6 +62,7 @@ static func observe(state: Dictionary, seat: int) -> Dictionary:
 		"deckCount": int(Util.default(state.get("deckCount"), 3)),
 		"farmerHandCount": state["farmerHandCount"],
 		"landlordGroupSize": state["landlordGroupSize"],
+		"landlordGroupSizes": state.get("landlordGroupSizes", [state["landlordGroupSize"]]).duplicate(),
 		"landlordGroupCount": state["landlordGroupCount"],
 		"landlordGroupCards": group_cards,
 		"landlordCardsVisible": state.get("landlordCardsVisible", true) != false,

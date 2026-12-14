@@ -137,6 +137,7 @@ static func build_world(observation: Dictionary, unseen: Array, seed_value: int)
 		"deckCount": int(Util.default(observation.get("deckCount"), 3)),
 		"farmerHandCount": observation["farmerHandCount"],
 		"landlordGroupSize": observation["landlordGroupSize"],
+		"landlordGroupSizes": observation.get("landlordGroupSizes", [observation["landlordGroupSize"]]).duplicate(),
 		"landlordGroupCount": observation["landlordGroupCount"],
 		"landlordCardsVisible": observation.get("landlordCardsVisible", true) != false,
 		"landlordSeats": observation["landlordSeats"].duplicate(),

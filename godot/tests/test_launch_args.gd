@@ -14,6 +14,7 @@ static func run(t) -> bool:
 	_join(t)
 	_prefill_only(t)
 	_invalid(t)
+	_public_modes(t)
 	_flags(t)
 	_account(t)
 	_server(t)
@@ -81,6 +82,16 @@ static func _invalid(t) -> void:
 	t.eq(bool(bad_mode["auto"]), false, "未知模式不自动进房")
 	var unknown: Dictionary = LaunchArgs.parse(_args(["--host", "--lobby"]))
 	t.eq(bool(unknown["auto"]), false, "未识别参数报错")
+
+
+static func _public_modes(t) -> void:
+	var Modes = preload("res://scripts/core/modes.gd")
+	for mode_id in Modes.public_mode_ids():
+		var args := _parse(t, ["--host", "--mode=%s" % mode_id])
+		t.eq(str(args["mode"]), str(mode_id), "公开模式 %s 可从启动参数进入" % mode_id)
+	for internal_mode in ["six2", "six3test"]:
+		var internal: Dictionary = LaunchArgs.parse(_args(["--host", "--mode=%s" % internal_mode]))
+		t.eq(bool(internal["auto"]), false, "内部模式 %s 不允许从启动参数进入" % internal_mode)
 
 
 static func _flags(t) -> void:

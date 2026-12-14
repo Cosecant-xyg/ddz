@@ -1,7 +1,7 @@
 extends RefCounted
 ## 本局计分：边打边算。
-## - 星炸 n：当前总分 × (n / 2)
-## - 王炸 n：当前总分 × n
+## - 星炸 n：当前总分 × n
+## - 王炸 n：当前总分 × (2 × n)
 ## - 除单张/对子/炸弹外的牌型：当前总分 + 牌数
 ##   包括顺子、连对、飞机、三带单/对、N带2单/对（服务端类型为 attachment）。
 ## 加分会立刻进入总分，因此后面的炸弹会把它一起翻倍。
@@ -26,9 +26,9 @@ static func combo_score_effect(combo) -> Dictionary:
 	if combo.get("type") == "bomb":
 		var factor: float
 		if combo.get("bombKind") == "king":
-			factor = float(combo.get("m") if combo.get("m") else 2)
+			factor = float(combo.get("m") if combo.get("m") else 2) * 2.0
 		else:
-			factor = float(combo.get("n") if combo.get("n") else 4) / 2.0
+			factor = float(combo.get("n") if combo.get("n") else 4)
 		return { "added": 0, "factor": factor, "kind": "bomb" }
 	if combo.get("type") != "single" and combo.get("type") != "pair":
 		var added = combo.get("cardCount")

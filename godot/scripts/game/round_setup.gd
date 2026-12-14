@@ -6,6 +6,7 @@ extends RefCounted
 ## applies the returned data so Room remains responsible for orchestration.
 
 const Cards = preload("res://scripts/core/cards.gd")
+const Modes = preload("res://scripts/core/modes.gd")
 
 
 ## Returns the opening snapshot for `mode`. RNG call order is part of the replay
@@ -42,18 +43,23 @@ static func _create_classic_round(mode: Dictionary, seat_count: int) -> Dictiona
 
 static func _create_marker_round(mode: Dictionary, seat_count: int) -> Dictionary:
 	var full_deck := Cards.shuffle(Cards.create_deck(int(mode["deckCount"])))
-	var group_size := int(mode["landlordGroupSize"])
-	var landlord_card_count := int(mode["landlordSlots"]) * group_size
+	var group_sizes := Modes.landlord_group_sizes_for(mode)
+	var landlord_card_count := 0
+	for group_size in group_sizes:
+		landlord_card_count += int(group_size)
 	var landlord_cards := full_deck.slice(0, landlord_card_count)
 	var remaining := full_deck.slice(landlord_card_count)
 
 	var landlord_groups: Array = []
-	for index in int(mode["landlordSlots"]):
+	var group_offset := 0
+	for index in group_sizes.size():
+		var group_size := int(group_sizes[index])
 		landlord_groups.append({
 			"id": "group-%d" % (index + 1),
-			"cards": Cards.sort_cards_desc(landlord_cards.slice(index * group_size, (index + 1) * group_size)),
+			"cards": Cards.sort_cards_desc(landlord_cards.slice(group_offset, group_offset + group_size)),
 			"claimedBy": null,
 		})
+		group_offset += group_size
 	var bottom_cards: Array = []
 	for group in landlord_groups:
 		bottom_cards.append_array(group["cards"])

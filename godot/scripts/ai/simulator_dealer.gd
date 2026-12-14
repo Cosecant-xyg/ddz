@@ -9,13 +9,7 @@ const SimulatorRng = preload("res://scripts/ai/simulator_rng.gd")
 
 
 static func group_sizes_for(mode: Dictionary) -> Array:
-	var sizes = mode.get("landlordGroupSizes")
-	if sizes is Array and not sizes.is_empty():
-		return sizes.duplicate()
-	var result: Array = []
-	for _index in int(mode["landlordSlots"]):
-		result.append(int(mode["landlordGroupSize"]))
-	return result
+	return Modes.landlord_group_sizes_for(mode)
 
 
 ## 每个地主按自己的手牌，从剩余组里挑让手牌最整齐的组合。

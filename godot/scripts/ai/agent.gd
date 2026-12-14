@@ -4,6 +4,7 @@ extends RefCounted
 
 const Room = preload("res://scripts/room/room.gd")
 const Util = preload("res://scripts/core/util.gd")
+const Modes = preload("res://scripts/core/modes.gd")
 const Movegen = preload("res://scripts/ai/movegen.gd")
 const Evaluate = preload("res://scripts/ai/evaluate.gd")
 const HeuristicPolicy = preload("res://scripts/ai/heuristic_policy.gd")
@@ -97,6 +98,7 @@ static func build_observation(room: Room, seat: int) -> Dictionary:
 		played_counts[card.rank] = int(played_counts.get(card.rank, 0)) + 1
 
 	var mode: Dictionary = room.mode_of()
+	var group_sizes := Modes.landlord_group_sizes_for(mode)
 	var group_cards: Array = []
 	if room.roundMode == null or room.roundMode.get("landlordCardsVisible", true) != false:
 		for group in room.landlordGroups:
@@ -120,7 +122,8 @@ static func build_observation(room: Room, seat: int) -> Dictionary:
 		"playerCount": room.seats.size(),
 		"deckCount": int(Util.default(mode.get("deckCount"), 3)),
 		"farmerHandCount": int(Util.default(mode.get("farmerHandCount"), 26)),
-		"landlordGroupSize": int(Util.default(mode.get("landlordGroupSize"), 3)),
+		"landlordGroupSize": int(group_sizes[0]) if not group_sizes.is_empty() else 3,
+		"landlordGroupSizes": group_sizes,
 		"landlordGroupCount": room.landlordGroups.size() if not room.landlordGroups.is_empty() \
 			else int(Util.default(mode.get("landlordSlots"), 2)),
 		"landlordGroupCards": group_cards,

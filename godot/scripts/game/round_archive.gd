@@ -6,6 +6,7 @@ extends RefCounted
 
 const Cards = preload("res://scripts/core/cards.gd")
 const Util = preload("res://scripts/core/util.gd")
+const Modes = preload("res://scripts/core/modes.gd")
 
 const INITIAL_SCORE := 100
 const HISTORY_LIMIT := 300
@@ -98,6 +99,7 @@ static func build(input: Dictionary) -> Dictionary:
 			"landlordSlots": mode["landlordSlots"],
 			"farmerHandCount": mode["farmerHandCount"],
 			"landlordGroupSize": mode["landlordGroupSize"],
+			"landlordGroupSizes": Modes.landlord_group_sizes_for(mode),
 		},
 		"winnerSeat": input.get("winnerSeat"),
 		"winnerCamp": ("landlord" if settlement["landlordWon"] else "farmer") if settlement != null else null,

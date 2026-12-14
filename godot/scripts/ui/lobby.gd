@@ -6,13 +6,6 @@ signal submitted(body: Dictionary, host_local: bool)
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const Modes = preload("res://scripts/core/modes.gd")
 
-const MODE_OPTIONS: Array = [
-	{ "id": "classic3", "text": "3 人 · 1 副牌" },
-	{ "id": "five2", "text": "5 人 · 2 副牌" },
-	{ "id": "six3", "text": "6 人 · 3 副牌" },
-	{ "id": "twelve6", "text": "12 人 · 6 副牌" },
-]
-
 @onready var _name_input: LineEdit = %NameInput
 @onready var _room_input: LineEdit = %RoomInput
 @onready var _mode_select: OptionButton = %ModeSelect
@@ -28,8 +21,9 @@ const MODE_OPTIONS: Array = [
 
 func _ready() -> void:
 	_mode_select.clear()
-	for option in MODE_OPTIONS:
-		_mode_select.add_item(str(option["text"]))
+	for mode_id in Modes.public_mode_ids():
+		var mode := Modes.get_mode_config(mode_id)
+		_mode_select.add_item(_mode_option_text(mode))
 	_mode_select.item_selected.connect(func(_index: int) -> void: _refresh_mode_hint())
 	_join_button.pressed.connect(func() -> void: _submit(false))
 	_host_button.pressed.connect(func() -> void: _submit(true))
@@ -75,7 +69,7 @@ func _submit(host_local: bool) -> void:
 		"port": port,
 		"name": name_text,
 		"roomCode": _room_input.text.strip_edges(),
-		"mode": str(MODE_OPTIONS[maxi(0, _mode_select.selected)]["id"]),
+		"mode": str(Modes.public_mode_ids()[maxi(0, _mode_select.selected)]),
 		"testMode": _test_check.button_pressed,
 		"debug": _debug_check.button_pressed,
 	}
@@ -85,13 +79,34 @@ func _submit(host_local: bool) -> void:
 func _refresh_mode_hint() -> void:
 	if _mode_hint == null:
 		return
-	var mode_id := str(MODE_OPTIONS[maxi(0, _mode_select.selected)]["id"])
+	var mode_id := str(Modes.public_mode_ids()[maxi(0, _mode_select.selected)])
 	var mode := Modes.get_mode_config(mode_id)
-	_mode_hint.text = "%s：%d 人 · %d 副牌 · %d 个地主名额 · 农民 %d 张 · 每组地主牌 %d 张" % [
+	var group_sizes := Modes.landlord_group_sizes_for(mode)
+	var group_text := "每组地主牌 %d 张" % int(group_sizes[0])
+	if not _all_same_int(group_sizes):
+		group_text = "地主牌组 %s 张" % " / ".join(group_sizes.map(func(size): return str(size)))
+	_mode_hint.text = "%s：%d 人 · %d 副牌 · %d 个地主名额 · 农民 %d 张 · %s" % [
 		str(mode["name"]),
 		int(mode["playerCount"]),
 		int(mode["deckCount"]),
 		int(mode["landlordSlots"]),
 		int(mode["farmerHandCount"]),
-		int(mode["landlordGroupSize"]),
+		group_text,
 	]
+
+
+func _mode_option_text(mode: Dictionary) -> String:
+	return "%d 人 · %d 副牌 · %d 地主" % [
+		int(mode["playerCount"]),
+		int(mode["deckCount"]),
+		int(mode["landlordSlots"]),
+	]
+
+
+static func _all_same_int(values: Array) -> bool:
+	if values.is_empty():
+		return false
+	for value in values:
+		if int(value) != int(values[0]):
+			return false
+	return true

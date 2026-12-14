@@ -12,9 +12,21 @@ static func run(t) -> bool:
 	print("=== 发牌总数 ===")
 	# 每个模式：所有人先发的牌 + 地主牌池 = 整副牌，不能多也不能少
 	for mode in Modes.GAME_MODES.values():
-		var dealt := int(mode["playerCount"]) * int(mode["farmerHandCount"]) \
-			+ int(mode["landlordSlots"]) * int(mode["landlordGroupSize"])
+		var group_total := 0
+		for size in Modes.landlord_group_sizes_for(mode):
+			group_total += int(size)
+		var dealt := int(mode["playerCount"]) * int(mode["farmerHandCount"]) + group_total
 		t.eq(dealt, 54 * int(mode["deckCount"]), "%s 发牌总数" % mode["id"])
+
+	print("=== 公开模式覆盖 3~12 人 ===")
+	var public_ids := Modes.public_mode_ids()
+	t.eq(public_ids.size(), 10, "公开模式共 10 个")
+	var counts: Array = []
+	for mode_id in public_ids:
+		counts.append(int(Modes.get_mode_config(mode_id)["playerCount"]))
+	t.eq(counts, [3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "公开模式连续覆盖 3~12 人")
+	t.eq(Modes.landlord_group_sizes_for(Modes.get_mode_config("seven3")), [3, 3, 2], "7 人地主牌组")
+	t.eq(Modes.landlord_group_sizes_for(Modes.get_mode_config("eleven5")), [5, 4, 4, 4], "11 人地主牌组")
 
 	print("=== 6 人正式标准局面 ===")
 	var six3 := Modes.get_mode_config("six3")

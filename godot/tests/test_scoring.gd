@@ -27,11 +27,11 @@ static func run(t) -> bool:
 	var star6 := make_combo({ "type": "bomb", "bombKind": "star", "n": 6, "label": "6星炸", "cardCount": 6 })
 	var king2 := make_combo({ "type": "bomb", "bombKind": "king", "m": 2, "label": "2王炸", "cardCount": 2 })
 	var king3 := make_combo({ "type": "bomb", "bombKind": "king", "m": 3, "label": "3王炸", "cardCount": 3 })
-	t.eq(Scoring.combo_score_effect(star4)["factor"], 2, "4星炸倍率")
-	t.eq(Scoring.combo_score_effect(star5)["factor"], 2.5, "5星炸倍率")
-	t.eq(Scoring.combo_score_effect(star6)["factor"], 3, "6星炸倍率")
-	t.eq(Scoring.combo_score_effect(king2)["factor"], 2, "2王炸倍率")
-	t.eq(Scoring.combo_score_effect(king3)["factor"], 3, "3王炸倍率")
+	t.eq(Scoring.combo_score_effect(star4)["factor"], 4, "4星炸倍率")
+	t.eq(Scoring.combo_score_effect(star5)["factor"], 5, "5星炸倍率")
+	t.eq(Scoring.combo_score_effect(star6)["factor"], 6, "6星炸倍率")
+	t.eq(Scoring.combo_score_effect(king2)["factor"], 4, "2王炸倍率 = 2 × 王数")
+	t.eq(Scoring.combo_score_effect(king3)["factor"], 6, "3王炸倍率 = 2 × 王数")
 
 	# 单张/对子不加结构分；三带、N带2单/对（attachment）按实际牌数加分。
 	t.eq(Scoring.combo_score_effect(make_combo({ "type": "single", "cardCount": 1 }))["added"], 0, "单张不加分")
@@ -43,16 +43,16 @@ static func run(t) -> bool:
 
 	var round := Scoring.create_round_score(10)
 	Scoring.apply_play_score(round, star4)
-	t.eq(round["total"], 20, "4星炸把 10 翻倍到 20")
+	t.eq(round["total"], 40, "4星炸把 10 翻到 40")
 	Scoring.apply_play_score(round, make_combo({ "type": "straight", "cardCount": 5, "label": "顺子" }))
-	t.eq(round["total"], 25, "顺子立刻 +5")
+	t.eq(round["total"], 45, "顺子立刻 +5")
 	Scoring.apply_play_score(round, star5)
-	t.eq(round["total"], 62.5, "5星炸把已加入的顺子分一起 ×2.5")
+	t.eq(round["total"], 225, "5星炸把已加入的顺子分一起 ×5")
 	Scoring.apply_play_score(round, make_combo({ "type": "attachment", "cardCount": 6, "label": "6带2对" }))
-	t.eq(round["total"], 68.5, "炸弹带牌加分 立刻 +6")
+	t.eq(round["total"], 231, "炸弹带牌加分 立刻 +6")
 	Scoring.apply_play_score(round, king3)
-	t.eq(round["total"], 205.5, "3王炸 ×3")
-	t.eq(round["multiplier"], 2 * 2.5 * 3, "倍率累计")
+	t.eq(round["total"], 1386, "3王炸 ×6")
+	t.eq(round["multiplier"], 4 * 5 * 6, "倍率累计")
 
 	# 用真实牌型解析确认：服务端的“三带一”类型是 attachment，而不是 attach。
 	var three_with_one = null

@@ -29,7 +29,7 @@ static func decide(context: Dictionary) -> Dictionary:
 	var hand_features = context.get("handFeatures")
 	if candidate_has_ai_advantage(landlord_seats, candidates, context, hand_features):
 		var advantages := rank_first_player_advantages(
-			landlord_seats,
+			candidates,
 			context.get("hands", []),
 			hand_features,
 		)

@@ -15,6 +15,16 @@ const GAME_MODES: Dictionary = {
 		"landlordGroupSize": 3,
 		"markerFlow": false,
 	},
+	"four2": {
+		"id": "four2",
+		"name": "4 人 · 2 副牌 · 2 地主",
+		"playerCount": 4,
+		"deckCount": 2,
+		"landlordSlots": 2,
+		"farmerHandCount": 25,
+		"landlordGroupSize": 4,
+		"markerFlow": true,
+	},
 	"five2": {
 		"id": "five2",
 		"name": "5 人 · 2 副牌",
@@ -23,6 +33,61 @@ const GAME_MODES: Dictionary = {
 		"landlordSlots": 2,
 		"farmerHandCount": 20,
 		"landlordGroupSize": 4,
+		"markerFlow": true,
+	},
+	"eight3": {
+		"id": "eight3",
+		"name": "8 人 · 3 副牌 · 3 地主",
+		"playerCount": 8,
+		"deckCount": 3,
+		"landlordSlots": 3,
+		"farmerHandCount": 18,
+		"landlordGroupSize": 6,
+		"landlordGroupSizes": [6, 6, 6],
+		"markerFlow": true,
+	},
+	"nine4": {
+		"id": "nine4",
+		"name": "9 人 · 4 副牌 · 3 地主",
+		"playerCount": 9,
+		"deckCount": 4,
+		"landlordSlots": 3,
+		"farmerHandCount": 22,
+		"landlordGroupSize": 6,
+		"landlordGroupSizes": [6, 6, 6],
+		"markerFlow": true,
+	},
+	"ten4": {
+		"id": "ten4",
+		"name": "10 人 · 4 副牌 · 4 地主",
+		"playerCount": 10,
+		"deckCount": 4,
+		"landlordSlots": 4,
+		"farmerHandCount": 20,
+		"landlordGroupSize": 4,
+		"landlordGroupSizes": [4, 4, 4, 4],
+		"markerFlow": true,
+	},
+	"eleven5": {
+		"id": "eleven5",
+		"name": "11 人 · 5 副牌 · 4 地主",
+		"playerCount": 11,
+		"deckCount": 5,
+		"landlordSlots": 4,
+		"farmerHandCount": 23,
+		"landlordGroupSize": 5,
+		"landlordGroupSizes": [5, 4, 4, 4],
+		"markerFlow": true,
+	},
+	"seven3": {
+		"id": "seven3",
+		"name": "7 人 · 3 副牌 · 3 地主",
+		"playerCount": 7,
+		"deckCount": 3,
+		"landlordSlots": 3,
+		"farmerHandCount": 22,
+		"landlordGroupSize": 3,
+		"landlordGroupSizes": [3, 3, 2],
 		"markerFlow": true,
 	},
 	"six3": {
@@ -71,6 +136,20 @@ const GAME_MODES: Dictionary = {
 	},
 }
 
+const PUBLIC_MODE_IDS: Array = [
+	"classic3",
+	"four2",
+	"five2",
+	"six3",
+	"seven3",
+	"eight3",
+	"nine4",
+	"ten4",
+	"eleven5",
+	"twelve6",
+]
+
+
 # 测试模式可调项：农民手牌（必须能整除地主牌池）、地主胜场所需名额、农民胜场所需人数、地主牌是否可见。
 const TEST_FARMER_HANDS: Array = [23, 24, 25, 26]
 const TEST_LANDLORD_WIN_NEEDS: Array = [1, 2]
@@ -87,6 +166,54 @@ static func get_mode_config(mode_id) -> Dictionary:
 	if mode_id != null and GAME_MODES.has(mode_id):
 		return GAME_MODES[mode_id]
 	return GAME_MODES["classic3"]
+
+
+static func public_mode_ids() -> Array:
+	return PUBLIC_MODE_IDS.duplicate()
+
+
+## 返回配置自身可验证的结构错误；测试和创建房间前都应保持为空。
+static func validation_errors(mode: Dictionary) -> Array:
+	var errors: Array = []
+	var player_count := int(mode.get("playerCount", 0))
+	var deck_count := int(mode.get("deckCount", 0))
+	var landlord_slots := int(mode.get("landlordSlots", 0))
+	var farmer_hand_count := int(mode.get("farmerHandCount", 0))
+	var group_sizes := landlord_group_sizes_for(mode)
+	if player_count < 3 or player_count > 12:
+		errors.append("人数必须在 3~12 人之间")
+	if deck_count < 1:
+		errors.append("牌副数必须大于 0")
+	if landlord_slots < 1 or landlord_slots > player_count:
+		errors.append("地主名额必须在 1~人数之间")
+	if farmer_hand_count < 1:
+		errors.append("农民手牌必须大于 0")
+	if group_sizes.size() != landlord_slots:
+		errors.append("地主牌组数量必须等于地主名额")
+	for size in group_sizes:
+		if int(size) < 1:
+			errors.append("地主牌组必须至少 1 张")
+			break
+	var dealt := player_count * farmer_hand_count
+	for size in group_sizes:
+		dealt += int(size)
+	if dealt != 54 * deck_count:
+		errors.append("发牌总数必须等于牌堆总数")
+	return errors
+
+
+## 返回地主牌组大小。旧模式只有标量，新模板可通过数组使用不等长牌组。
+static func landlord_group_sizes_for(mode: Dictionary) -> Array:
+	var configured = mode.get("landlordGroupSizes")
+	if configured is Array and not configured.is_empty():
+		var result: Array = []
+		for size in configured:
+			result.append(int(size))
+		return result
+	var result: Array = []
+	for _index in int(mode.get("landlordSlots", 0)):
+		result.append(int(mode.get("landlordGroupSize", 0)))
+	return result
 
 
 static func landlord_group_size_for(mode: Dictionary, farmer_hand_count: int):

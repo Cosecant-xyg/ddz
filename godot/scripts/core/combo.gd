@@ -381,9 +381,15 @@ static func can_beat(candidate, current) -> bool:
 
 	match candidate.get("type"):
 		"attachment":
-			return candidate.get("n") == current.get("n") \
-				and candidate.get("attachType") == current.get("attachType") \
-				and int(candidate.get("mainRank")) > int(current.get("mainRank"))
+			if candidate.get("attachType") != current.get("attachType"):
+				return false
+			if int(candidate.get("m")) != int(current.get("m")):
+				return false
+			var candidate_n := int(candidate.get("n"))
+			var current_n := int(current.get("n"))
+			if candidate_n != current_n:
+				return candidate_n > current_n
+			return int(candidate.get("mainRank")) > int(current.get("mainRank"))
 		"plane":
 			return candidate.get("a") == current.get("a") \
 				and candidate.get("attachType") == current.get("attachType") \

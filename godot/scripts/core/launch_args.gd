@@ -102,8 +102,9 @@ static func parse(args: PackedStringArray) -> Dictionary:
 	var mode := str(result["mode"])
 	if mode == "":
 		mode = "classic3"
-	if not Modes.GAME_MODES.has(mode):
-		return _fail(result, "未知游戏模式：%s（可选 %s）" % [mode, ", ".join(Modes.GAME_MODES.keys())])
+	var public_modes := Modes.public_mode_ids()
+	if not public_modes.has(mode):
+		return _fail(result, "未知游戏模式：%s（可选 %s）" % [mode, ", ".join(public_modes)])
 	result["mode"] = mode
 	result["auto"] = true
 	return result

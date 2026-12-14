@@ -115,6 +115,10 @@ static func run(t) -> bool:
 
 	print("=== N带M 比较 ===")
 	compare(t, first(t, [[4, 4], [5, 1], [6, 1]], "attach:4:single"), first(t, [[3, 4], [5, 1], [6, 1]], "attach:4:single"), "四带二单 主牌4 压 3", true)
+	compare(t, first(t, [[3, 5], [5, 1], [6, 1]], "attach:5:single"), first(t, [[14, 4], [5, 1], [7, 1]], "attach:4:single"), "五带二单 压 四带二单（主牌张数优先，即使点数更小）", true)
+	compare(t, first(t, [[3, 5], [5, 2], [6, 2]], "attach:5:pair"), first(t, [[14, 4], [5, 2], [7, 2]], "attach:4:pair"), "五带二对 压 四带二对（主牌张数优先，即使点数更小）", true)
+	compare(t, first(t, [[14, 4], [5, 1], [7, 1]], "attach:4:single"), first(t, [[3, 5], [5, 1], [6, 1]], "attach:5:single"), "四带二单 不能压 五带二单", false)
+	compare(t, first(t, [[4, 5], [5, 1], [6, 1]], "attach:5:single"), first(t, [[3, 5], [5, 1], [6, 1]], "attach:5:single"), "五带二单同张数时按主牌点数比较", true)
 	compare(t, first(t, [[3, 4], [5, 2], [6, 2]], "attach:4:pair"), first(t, [[3, 4], [5, 1], [6, 1]], "attach:4:single"), "四带二对 压 四带二单", false)
 	compare(t, first(t, [[3, 4], [5, 1], [6, 1]], "attach:4:single"), first(t, [[3, 4], [5, 2], [6, 2]], "attach:4:pair"), "四带二单 压 四带二对", false)
 	compare(t, first(t, [[5, 3], [6, 1]], "attach:3:single"), first(t, [[4, 3], [5, 2]], "attach:3:pair"), "三带一 压 三带二", false)
