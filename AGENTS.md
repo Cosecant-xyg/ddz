@@ -3,7 +3,7 @@
 **仓库根目录**：`D:\software\Godot\doudizhu\ddz-main`
 **唯一主工程**：`godot/`
 **引擎版本**：Godot 4.5.1（Forward Plus / GL Compatibility）
-**最近更新**：2026-12-14（融合朋友的联机更新：二进制裁剪报文、`seq/base/patch/full` 增量状态同步与断档 `resync`、自动重连、双 ENet 通道、启动参数/专用服务器/同机多开身份，以及经网络传输的归档卡牌字典化。已修正历史游标重复消费与旧快照覆盖新广播的问题，核心/UI/联机测试全部通过）
+**最近更新**：2026-12-14（安全合入远端 Godot 更新：远端 GitHub Actions CI、一键开服/加入脚本、`seq/base/patch/full` 增量状态同步与断档 `resync`、自动重连、双 ENet 通道、启动参数/专用服务器/同机多开身份；同时保留本地模块化圆桌 UI，并接入规则说明、计分榜、对局导出、手牌一览、自动提示以及炸弹/发牌动画。已修正历史游标重复消费与旧快照覆盖新广播的问题，核心/UI/联机三套测试和编辑器导入全部通过）
 **维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
 
 ---
@@ -57,6 +57,7 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 - `scenes/table.tscn` 是牌桌：对局概览压缩到顶栏；左右侧栏开局默认折叠为 34px 宽的把手，中央为圆桌与公共出牌区，右侧展开后显示历史/聊天，底部为手牌与操作区。中央圆桌按当前模式人数把全部席位均匀排在圆周上，本家固定在下方；非本家座位按本家视角顺时针排列。每个席位卡片就地显示昵称、地主/农民、AI/离线、剩余牌数和积分，地主席位以橙色边框和徽标强调，普通当前行动席位以金色边框强调，地主当前行动时保持橙色边框并以亮色底和文字表示行动。圆桌半径优先使用 `TableArea` 的宽高上限并受席位卡片尺寸约束，圆心回到区域中心，避免过度扁平和偏上。中央 `FeltPanel` 宽高设有上限，公共长牌型通过缩小牌面并使用负间距紧凑重叠，不能无限撑宽遮挡席位。
 - 固定布局、尺寸、间距和视觉样式已经迁移到场景和 `ui_theme.gd`；脚本不再从空白节点开始拼整页。牌桌的动态区域进一步按职责拆分：`round_table_layout.gd` 负责纯几何计算，`seat_panel_factory.gd` 负责席位卡片，`table_actions_view.gd`、`table_counter_view.gd`、`table_status_view.gd`、`table_countdown_view.gd`、`table_center_view.gd`、`table_rail_view.gd`、`table_chat_view.gd`、`table_combo_choice_view.gd`、`table_test_config_view.gd`、`table_hand_info_view.gd` 和 `table_history_view.gd` 分别负责对应组合视图。
 - 游戏默认以最大化窗口启动并允许自由缩放；固定场景根节点使用全屏锚点，配合 `canvas_items + expand` 跟随实际可用窗口尺寸，而不是固定显示在 1280×800 的中央区域。
+- 牌桌已接入规则说明、计分榜、本局导出、手牌一览、自动提示、炸弹动画与发牌动画；这些功能沿用场景节点与模块化组合根，不回退为单体式重建。
 - 目前是桌面首版；圆桌席位数量、本家下方定位、席位积分和两种折叠逻辑均已由 UI 回归覆盖，但仍待真实画面与不同分辨率验收。大小王已接入 `art/king.png` 与 `art/small king.png` 并按普通牌相同尺寸显示；其他美术资源和 7~11 人模式尚未完成。
 
 ## 3. 快速开始
@@ -95,6 +96,9 @@ ddz-main/
 │  │  └─ ui/                        # 场景绑定、组合视图、主题、牌面与手牌
 │  ├─ data/                         # AI 权重和价值模型
 │  └─ tests/                        # 无头规则、UI、网络测试与固定种子 fixtures
+├─ scripts/start-godot.ps1          # Godot 一键开服/加入/专用服务器启动脚本
+├─ 启动Godot联机.cmd               # Windows 双击联机入口
+├─ .github/workflows/godot-tests.yml # Godot 导入与三套 headless 测试 CI
 ├─ MFL-html-main/                   # 旧网页版参考，不维护
 ├─ docs/                            # 旧版规则/AI/实验文档，仅参考
 └─ AGENTS.md                        # 本大纲与维护手册
@@ -173,7 +177,7 @@ ddz-main/
 - 第 12 步（已完成）：抽出 `table_history_view.gd`，历史增量合并可独立测试；`table.gd` 收敛为状态绑定、节点接线、动作转发与视图组合根。
 - 第 13 步（已完成）：新增 `scripts/room/state_abilities.gd`，把单玩家视角的权限判定从状态快照中拆成无副作用模块；新增 `scripts/ui/table_hint_controller.gd`，把提示候选游标与提示结果解释从 `table.gd` 拆出。两个模块均有独立单元测试并接入核心/UI 回归。
 - 收口结论：应用层、规则层与牌桌 UI 的模块化目标已完成。`GameServer` 不再承载动作/tick 业务编排；`Room` 作为牌局聚合根保留 `commit_play`、`commit_pass`、`finish_player`、`claim_landlord_group`、`make_round`、`reset_to_waiting` 等原子事务，因为这些步骤必须保证同一份牌局状态的一致性，故意不机械拆散；`hint_planner.gd`、`combo.gd`、`movegen.gd`、`policy.gd`、`ui_theme.gd` 分别保持纯提示规划、牌型规则、合法出牌生成、AI 策略与主题职责；`table.tscn` 保留固定结构，动态重复内容由小型视图模块负责。后续新增玩法优先扩展 game/application 模块，不在 `table.gd` 重新堆叠具体视图构建，也不为追求行数把内聚算法或原子事务切碎。
-- 联机融合验收（2026-12-14）：核心、UI、联机测试全部通过，日志无 `SCRIPT ERROR`、`Parse Error`、`Invalid call`、`Invalid access` 或失败断言。此次新增 `test_launch_args.gd`、`test_protocol.gd`，并补充网络历史广播、断档 `resync`、自动重连和归档字典传输回归。
+- 联机融合验收（2026-12-14）：核心、UI、联机测试全部通过，日志无 `SCRIPT ERROR`、`Parse Error`、`Invalid call`、`Invalid access` 或失败断言。此次新增 `test_launch_args.gd`、`test_protocol.gd`，并补充网络历史广播、断档 `resync`、自动重连和归档字典传输回归。 本次合并采用保守策略：保留模块化 `table.gd`、房间状态快照、ENet 动作回执语义与归档实现，只吸收远端新增的 CI、启动脚本、功能面板和动画尾部；未提交根目录实验副本。
 
 
 ## 5. 网络架构
@@ -214,10 +218,12 @@ $env:TMP=$env:TEMP
 
 本地测试缓存统一放在 `.godot-test-run*` 目录；这些目录与 Godot 导入缓存均已由 `.gitignore` 排除，不得提交。
 
+GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 push/PR 执行编辑器导入、核心测试、UI 测试和联机测试；仓库根目录的 `启动Godot联机.cmd` 与 `scripts/start-godot.ps1` 提供双击式本机开服、加入和专用服务器入口。
+
 测试入口：
 
 - `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则、启动参数与二进制协议，以及固定种子回放、圆桌几何、记牌器、历史记录和明牌机制单元测试（含 `test_launch_args.gd`、`test_protocol.gd`、`test_open_hand.gd`）。
-- `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、手牌和牌桌状态刷新，并覆盖明牌按钮、席位标记、悬停手牌浮层与地主橙色边框。
+- `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、手牌和牌桌状态刷新，并覆盖明牌按钮、席位标记、悬停手牌浮层、地主橙色边框、规则说明、计分榜、对局导出、手牌一览和自动提示。
 - `res://tests/run_net_tests.gd`：ENet 加入、广播、动作、错误、踢人、退房、历史广播、增量状态、断档 `resync`、自动重连与归档传输。
 
 当前已知限制：

@@ -121,6 +121,17 @@ static func run(t) -> bool:
 	t.eq(six.phase, "playing", "进入出牌阶段")
 	t.ok(six.turnSeat != null, "有明确的出牌座位")
 
+	# 开局事件在进入出牌阶段时写入，卡牌必须是纯字典才能跨 ENet 传输。
+	var setup_event = null
+	for entry in six.history:
+		if entry.get("event") != null and str(entry["event"].get("type", "")) == "setup":
+			setup_event = entry["event"]
+	t.ok(setup_event != null, "标记流程记录开局事件")
+	if setup_event != null:
+		var setup_groups: Array = setup_event["landlordGroups"]
+		t.ok(not setup_groups.is_empty() and not setup_groups[0]["cards"].is_empty(), "开局事件携带地主牌")
+		t.eq(typeof(setup_groups[0]["cards"][0]), TYPE_DICTIONARY, "开局事件卡牌是纯字典（可跨 ENet）")
+
 	var entitlements_ok := true
 	for seat in six.seats.size():
 		var expected := 26 + 3 * int(six.landlordEntitlements[seat])
