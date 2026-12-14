@@ -163,7 +163,7 @@ static func _run_simulator(t) -> void:
 	t.eq(result["modeId"], "six3", "simulator 模式稳定")
 	t.eq(result["winnerCamp"], "landlord", "simulator seed=1 胜方稳定")
 	t.eq(result["winnerSeat"], 1, "simulator seed=1 胜者座位稳定")
-	t.eq(result["turns"], 59, "simulator seed=1 回合数稳定")
+	t.eq(result["turns"], 44, "simulator seed=1 回合数稳定")
 	t.ok(decisions.size() == int(result["turns"]), "每一步都记录了决策")
 	t.ok(elapsed < 20000, "simulator 回归在合理时间内完成（%d ms）" % elapsed)
 	_assert_fixture(t, "simulator_six3_seed_1.json", _simulator_snapshot(result, decisions),

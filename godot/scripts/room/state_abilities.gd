@@ -1,0 +1,73 @@
+extends RefCounted
+## 单玩家视角下的房间能力判定：只读取 Room，不修改牌局状态。
+## 集中定义开始、重开、管理、换座、测试配置与托管权限，避免快照与动作模块各写一套规则。
+
+const Room = preload("res://scripts/room/room.gd")
+const Seats = preload("res://scripts/core/seats.gd")
+
+
+static func auto_play_phase_allowed(room: Room, player) -> bool:
+	return player != null \
+		and not bool(player.get("isBot", false)) \
+		and Room.AUTO_PLAY_PHASES.has(room.phase)
+
+
+static func can_start(room: Room, viewer_id) -> bool:
+	var required_players := _required_players(room)
+	return _waiting_or_ended(room) \
+		and room.player_count() == required_players \
+		and room.connected_count() == required_players \
+		and (not room.testMode or room.hostId == viewer_id)
+
+
+static func can_restart(room: Room, viewer_id) -> bool:
+	var required_players := _required_players(room)
+	return room.phase == "ended" \
+		and room.player_count() == required_players \
+		and room.connected_count() == required_players \
+		and (not room.testMode or room.hostId == viewer_id)
+
+
+static func can_manage_room(room: Room, viewer_id) -> bool:
+	return viewer_id != null \
+		and room.hostId == viewer_id \
+		and _waiting_or_ended(room)
+
+
+static func can_switch_seat(room: Room, viewer_player) -> bool:
+	return viewer_player != null \
+		and not bool(viewer_player.get("isBot", false)) \
+		and _waiting_or_ended(room) \
+		and Seats.find_empty_seat(room) >= 0
+
+
+static func can_edit_test_config(room: Room, viewer_id) -> bool:
+	return room.testMode \
+		and viewer_id != null \
+		and room.hostId == viewer_id \
+		and _waiting_or_ended(room)
+
+
+static func can_declare_open_hand(room: Room, player) -> bool:
+	if player == null or bool(player.get("isBot", false)):
+		return false
+	if room.phase != "playing" or not room.playedCards.is_empty():
+		return false
+	var seat := int(player.get("seat", -1))
+	if seat < 0 or seat >= room.seats.size() or room.seats[seat] != player.get("id"):
+		return false
+	return not room.hands[seat].is_empty() and not room.openHandSeats.has(seat)
+
+
+static func can_keep_auto_play(room: Room, player) -> bool:
+	return player != null \
+		and not bool(player.get("isBot", false)) \
+		and (auto_play_phase_allowed(room, player) or room.phase == "ended")
+
+
+static func _required_players(room: Room) -> int:
+	return int(room.mode_of().get("playerCount", 0))
+
+
+static func _waiting_or_ended(room: Room) -> bool:
+	return room.phase == "waiting" or room.phase == "ended"

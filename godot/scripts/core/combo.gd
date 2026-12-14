@@ -51,12 +51,12 @@ static func make_combo_label(combo: Dictionary) -> String:
 					return "四带二对"
 				if attach == "single":
 					return "四带二单"
-				return "四带零"
+				return "四张"
 			if attach == "pair":
 				return "%d带%d对" % [n, int(combo.get("m"))]
 			if attach == "single":
 				return "%d带%d单" % [n, int(combo.get("m"))]
-			return "%d带零" % n
+			return "%d张" % n
 	return str(combo.get("type"))
 
 
@@ -205,9 +205,10 @@ static func list_combos(cards: Array) -> Array:
 			"cardCount": total,
 		}))
 
-	# N 带 M：M=floor(N/2) 组；带单 M 张 / 带对 M 个对子 / 不带
+	# N 带 M：三张 m=1；四张及以上星炸带牌固定 m=2 组。
+	# 纯三张可以不带；四张及以上同点牌不带时只按星炸处理，不生成“带零”。
 	for n in range(3, total + 1):
-		var m := n / 2
+		var m := 1 if n == 3 else 2
 		for main_rank in ranks:
 			if int(main_rank) >= 16:
 				continue
@@ -223,7 +224,8 @@ static func list_combos(cards: Array) -> Array:
 				remaining.erase(main_rank)
 			var remaining_total := total - n
 
-			if remaining_total == 0:
+			# 纯三张可以不带；四张及以上同点牌不能降成“三张”或“不带”。
+			if n == 3 and remaining_total == 0 and main_count == 3:
 				add.call(create_combo({
 					"type": "attachment",
 					"n": n,
@@ -232,6 +234,16 @@ static func list_combos(cards: Array) -> Array:
 					"mainRank": main_rank,
 					"cardCount": total,
 				}))
+			# 纯同点牌不能把剩余同点牌当成带牌；例如 3333 只能是炸弹。
+			# 但 3333+3+6 仍合法，因为带牌里除了同点牌还有一张异点牌。
+			var has_other_attachment := false
+			var has_same_rank_attachment := remaining.has(main_rank) and int(remaining[main_rank]) > 0
+			for rank in remaining.keys():
+				if int(rank) != int(main_rank) and int(remaining[rank]) > 0:
+					has_other_attachment = true
+					break
+			if has_same_rank_attachment and not has_other_attachment:
+				continue
 			if remaining_total == m:
 				add.call(create_combo({
 					"type": "attachment",

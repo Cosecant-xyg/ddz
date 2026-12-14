@@ -3,9 +3,9 @@ extends Control
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const GameClient = preload("res://scripts/net/game_client.gd")
-const EnetServer = preload("res://scripts/net/enet_server.gd")
+const LocalServerHost = preload("res://scripts/net/local_server_host.gd")
+const ClientIdentityStore = preload("res://scripts/ui/client_identity_store.gd")
 
-const IDENTITY_PATH := "user://mfl_identity.cfg"
 const DEFAULT_PORT := 27960
 const DEFAULT_HOST := "127.0.0.1"
 
@@ -92,17 +92,9 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 
 
 func _ensure_local_server(port: int) -> Error:
-	if local_server != null:
-		local_server.stop()
-		local_server.queue_free()
-		local_server = null
-	local_server = EnetServer.new()
-	add_child(local_server)
-	var error: Error = local_server.start(port)
-	if error != OK:
-		local_server.queue_free()
-		local_server = null
-	return error
+	var result := LocalServerHost.replace(self, local_server, port)
+	local_server = result.get("server")
+	return int(result.get("error", FAILED))
 
 
 func _on_connected() -> void:
@@ -191,30 +183,19 @@ func _ping_if_connected() -> void:
 # ---------------------------------------------------------------------------
 
 func _load_identity() -> void:
-	_player_id = ""
-	_player_name = ""
-	var config := ConfigFile.new()
-	if config.load(IDENTITY_PATH) != OK:
-		return
-	_player_id = str(config.get_value("identity", "playerId", ""))
-	_player_name = str(config.get_value("identity", "name", ""))
-	if _player_id == "":
-		_player_id = _make_player_id()
+	var identity := ClientIdentityStore.load_identity()
+	_player_id = str(identity.get("playerId", ""))
+	_player_name = str(identity.get("name", ""))
 
 
 func _save_identity() -> void:
-	if _player_id == "":
-		_player_id = _make_player_id()
-	var config := ConfigFile.new()
-	config.set_value("identity", "playerId", _player_id)
-	config.set_value("identity", "name", _player_name)
-	config.set_value("identity", "host", _last_host)
-	config.set_value("identity", "port", _last_port)
-	config.save(IDENTITY_PATH)
+	_player_id = ClientIdentityStore.save_identity(
+		_player_id,
+		_player_name,
+		_last_host,
+		_last_port
+	)
 
 
 static func _make_player_id() -> String:
-	var value := ""
-	for _index in 12:
-		value += "0123456789abcdef"[randi() % 16]
-	return "p-" + value
+	return ClientIdentityStore.make_player_id()

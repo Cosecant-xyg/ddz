@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_main_scene()
 	await _test_bidding_flow()
 	await _test_marker_flow()
+	await _test_open_hand_flow()
 	if failures.is_empty():
 		print("ALL UI TESTS PASSED")
 		quit(0)
@@ -406,6 +407,120 @@ func _test_marker_flow() -> void:
 	_check_counter_remaining_explicit(table, 3, room)
 	table.queue_free()
 
+
+func _test_open_hand_flow() -> void:
+	var server = GameServer.new()
+	var first = server.join({ "roomCode": "", "name": "甲", "playerId": "o1", "mode": "classic3" })
+	if not bool(first.get("ok", false)):
+		_check(false, "明牌 UI 建房（%s）" % str(first.get("error", "")))
+		return
+	var code := str(first["roomCode"])
+	server.join({ "roomCode": code, "name": "乙", "playerId": "o2" })
+	server.join({ "roomCode": code, "name": "丙", "playerId": "o3" })
+	var start = server.handle_action({ "roomCode": code, "playerId": "o1", "action": "start" })
+	if not bool(start.get("ok", false)):
+		_check(false, "明牌 UI 开局（%s）" % str(start.get("error", "")))
+		return
+	var room = server.rooms[code]
+	var guard := 0
+	while str(room.phase) == "bidding" and guard < 10:
+		guard += 1
+		var bid_seat := int(room.bidTurnSeat)
+		var result: Dictionary = server.handle_action({
+			"roomCode": code,
+			"playerId": str(room.seats[bid_seat]),
+			"action": "bid",
+			"score": 3 if guard == 1 else 0,
+		})
+		if not bool(result.get("ok", false)):
+			_check(false, "明牌 UI 叫分（%s）" % str(result.get("error", "")))
+			return
+	var landlord_id := str(room.seats[int(room.landlordSeats[0])])
+	var table = TableScene.instantiate()
+	root.add_child(table)
+	table.update_state(State.build_state(room, landlord_id))
+	await process_frame
+
+	var open_button := _find_button(table.get("_actions"), "明牌 ×2")
+	_check(open_button != null, "首手前显示“明牌 ×2”按钮")
+	var emitted: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: emitted.append(body))
+	if open_button != null:
+		open_button.pressed.emit()
+		_check(emitted.size() == 1, "点击明牌会发送动作")
+		if emitted.size() == 1:
+			_check(emitted[0] == { "action": "declareOpenHand" }, "明牌动作体只包含 declareOpenHand")
+
+	var declare_result: Dictionary = server.handle_action({
+		"roomCode": code,
+		"playerId": landlord_id,
+		"action": "declareOpenHand",
+	})
+	_check(bool(declare_result.get("ok", false)), "服务器接受明牌请求")
+	_check(int(room.multiplier) == 2 and room.roundScore == 20, "明牌后倍率与总分各翻倍")
+	table.update_state(State.build_state(room, landlord_id))
+	await process_frame
+	_check(_find_button(table.get("_actions"), "明牌 ×2") == null, "已明牌后隐藏明牌按钮")
+
+	var observer_id := ""
+	for player_id in room.players:
+		if str(player_id) != landlord_id and not bool(room.players[player_id].get("isBot", false)):
+			observer_id = str(player_id)
+			break
+	table.update_state(State.build_state(room, observer_id))
+	await process_frame
+	var open_panel: Control = null
+	for panel in table.get("_seat_layer").get_children():
+		if int(panel.get_meta("seat", -1)) == int(room.seat_of(landlord_id)):
+			open_panel = panel
+			break
+	_check(open_panel != null, "观察者能看到明牌者席位")
+	if open_panel != null:
+		_check(_node_text_contains(open_panel, "明"), "明牌者席位显示明牌标记")
+		_check(_node_text_contains(open_panel, "积分"), "明牌者席位仍显示积分")
+		table.call("_show_open_hand", int(room.seat_of(landlord_id)), open_panel)
+		var popup: PanelContainer = table.get("_open_hand_popup")
+		var cards_box: HBoxContainer = table.get("_open_hand_cards")
+		_check(popup.visible, "悬停明牌席位时浮层可见")
+		_check(cards_box.get_child_count() == room.hands[int(room.seat_of(landlord_id))].size(),
+			"浮层渲染明牌者全部手牌")
+		_check(popup.mouse_filter == Control.MOUSE_FILTER_IGNORE, "浮层不截获鼠标事件")
+		_check(cards_box.mouse_filter == Control.MOUSE_FILTER_IGNORE, "浮层牌区不截获鼠标事件")
+		for card_view in cards_box.get_children():
+			_check(card_view.mouse_filter == Control.MOUSE_FILTER_IGNORE, "浮层卡牌不截获鼠标事件")
+		table.call("_hide_open_hand")
+		_check(not popup.visible, "离开席位后浮层隐藏")
+
+	# 地主底色/边框必须保持地主橙色，不被明牌状态覆盖。
+	var landlord_panel: Control = null
+	for panel in table.get("_seat_layer").get_children():
+		if int(panel.get_meta("seat", -1)) == int(room.seat_of(landlord_id)):
+			landlord_panel = panel
+			break
+	if landlord_panel != null:
+		var style = landlord_panel.get_theme_stylebox("panel")
+		_check(style is StyleBoxFlat and style.border_color == UiTheme.LANDLORD,
+			"地主明牌后仍使用橙色边框")
+	table.queue_free()
+
+	# 第一手打出后，按钮彻底消失。
+	var actor_id := str(room.seats[int(room.turnSeat)])
+	var hand: Array = room.hands[int(room.turnSeat)]
+	if not hand.is_empty():
+		var play_result: Dictionary = server.handle_action({
+			"roomCode": code,
+			"playerId": actor_id,
+			"action": "play",
+			"cardIds": [hand[hand.size() - 1].id],
+		})
+		if bool(play_result.get("ok", false)):
+			var second_table = TableScene.instantiate()
+			root.add_child(second_table)
+			second_table.update_state(State.build_state(room, actor_id))
+			await process_frame
+			_check(_find_button(second_table.get("_actions"), "明牌 ×2") == null,
+				"本局首手打出后不再显示明牌按钮")
+			second_table.queue_free()
 
 func _child_count(node) -> int:
 	if node == null:

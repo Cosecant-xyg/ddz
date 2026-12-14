@@ -161,7 +161,7 @@ static func _hints(t) -> void:
 		if hinted_cards.size() == 1:
 			t.eq(int(hinted_cards[0].get("rank", 0)), 4, "提示优先选择最小可压牌")
 
-	# 领出时不能拆分三张：333+7 应先把完整三张作为首选提示。
+	# 领出三张时优先带最小的异点牌：333+7 首选三带一。
 	room.turnSeat = 0
 	room.currentCombo = null
 	room.currentCards = []
@@ -176,9 +176,9 @@ static func _hints(t) -> void:
 		t.eq(lead_hint.get("hintIndex", -1), 0, "首次提示使用候选序号 0")
 		t.ok(int(lead_hint.get("hintCount", 0)) > 1, "领出时返回多个可轮换候选")
 		var lead_cards: Array = lead_hint.get("cards", [])
-		t.eq(lead_cards.size(), 3, "三张同点不会优先拆成单张")
-		if lead_cards.size() == 3:
-			t.eq(int(lead_cards[0].get("rank", 0)), 3, "首选提示保留完整三张 3")
+		t.eq(lead_cards.size(), 4, "三张同点领出时优先三带一")
+		if lead_cards.size() == 4:
+			t.eq(str(lead_hint.get("combo", {}).get("attachType", "")), "single", "首选牌型为三带一")
 	var next_result: Dictionary = server.handle_action({
 		"roomCode": "HINT1", "playerId": "hint", "action": "recommend", "hintIndex": 1,
 	})

@@ -5,55 +5,23 @@ extends RefCounted
 const Cards = preload("res://scripts/core/cards.gd")
 const Combo = preload("res://scripts/core/combo.gd")
 const Room = preload("res://scripts/room/room.gd")
-const Seats = preload("res://scripts/core/seats.gd")
-const Util = preload("res://scripts/core/util.gd")
+const StatePlayers = preload("res://scripts/room/state_players.gd")
+const StateHands = preload("res://scripts/room/state_hands.gd")
+const StateRoomMeta = preload("res://scripts/room/state_room_meta.gd")
+const StateAbilities = preload("res://scripts/room/state_abilities.gd")
 
 const INITIAL_SCORE := 100
 
 
 static func auto_play_phase_allowed(room: Room, player) -> bool:
-	return player != null and not player.get("isBot", false) and Room.AUTO_PLAY_PHASES.has(room.phase)
+	return StateAbilities.auto_play_phase_allowed(room, player)
 
 
 static func build_state(room: Room, viewer_id) -> Dictionary:
 	var viewer_seat := room.seat_of(viewer_id)
 	var mode: Dictionary = room.mode_of()
-	var required_players := int(mode["playerCount"])
 	var settlement = room.settlement
-	var players: Array = []
-	for seat in room.seats.size():
-		var player_id = room.seats[seat]
-		if player_id == null or player_id == "":
-			players.append({ "seat": seat, "empty": true })
-			continue
-		var player = room.players.get(player_id)
-		var settlement_seat := -1
-		if settlement != null and settlement.get("playerIds") != null:
-			settlement_seat = settlement["playerIds"].find(player_id)
-		var participated := settlement_seat >= 0
-		var score = player["score"] if (player != null and Util.is_number(player["score"])) else INITIAL_SCORE
-		players.append({
-			"seat": seat,
-			"id": player_id,
-			"name": str(player["name"]) if player != null else "未知玩家",
-			"connected": bool(player.get("connected", false)) if player != null else false,
-			"cardCount": room.hands[seat].size(),
-			"bid": room.bids[seat],
-			"isLandlord": room.is_landlord_seat(seat),
-			"landlordEntitlement": int(room.landlordEntitlements[seat]),
-			"pendingGroupPicks": room.pending_group_picks(seat),
-			"markerCount": int(room.markerCounts[seat]),
-			"finishedPosition": room.finishedOrder.find(seat) + 1 if room.finishedOrder.has(seat) else null,
-			"isYou": player_id == viewer_id,
-			"isBot": bool(player != null and player.get("isBot", false)),
-			"isDebug": bool(player != null and player.get("isDebug", false)),
-			"score": score,
-			"roundStartScore": settlement["startScores"][settlement_seat] if participated else score,
-			"roundDelta": settlement["deltas"][settlement_seat] if participated else null,
-			"cardsPlayed": settlement["cardsPlayed"][settlement_seat] if participated else int(room.cardsPlayed[seat]),
-			"bombsPlayed": int(room.bombsPlayed[seat]),
-			"finishBonus": settlement["finishBonus"][settlement_seat] if participated else 0,
-		})
+	var players: Array = StatePlayers.build(room, viewer_id)
 
 	room.prune_chat_messages()
 	var played_counts: Dictionary = {}
@@ -63,50 +31,9 @@ static func build_state(room: Room, viewer_id) -> Dictionary:
 	var viewer_player = room.players.get(viewer_id) if viewer_id != null else null
 	var is_debug_viewer := bool(viewer_player != null and viewer_player.get("isDebug", false))
 
-	var remaining_hands: Array = []
-	if room.phase == "ended":
-		for seat in room.seats.size():
-			var player_id = room.seats[seat]
-			if player_id == null or player_id == "" or room.hands[seat].is_empty():
-				continue
-			var player = room.players.get(player_id)
-			remaining_hands.append({
-				"seat": seat,
-				"name": str(player["name"]) if player != null else room.seat_player_name(seat),
-				"role": "地主" if room.is_landlord_seat(seat) else "农民",
-				"cards": Cards.cards_to_dicts(room.hands[seat]),
-			})
-
-	var debug_hands: Array = []
-	if is_debug_viewer:
-		for seat in room.seats.size():
-			var player_id = room.seats[seat]
-			if player_id == null or player_id == "" or seat == viewer_seat:
-				continue
-			var player = room.players.get(player_id)
-			if player == null or not player.get("isBot", false):
-				continue
-			debug_hands.append({
-				"seat": seat,
-				"name": player["name"],
-				"role": "地主" if room.is_landlord_seat(seat) else "农民",
-				"cards": Cards.cards_to_dicts(room.hands[seat]),
-			})
-
-	var preview = null
-	if room.autoPlayPreview != null and int(room.autoPlayPreview["seat"]) == viewer_seat:
-		preview = {
-			"seat": room.autoPlayPreview["seat"],
-			"action": room.autoPlayPreview.get("action"),
-			"groupId": room.autoPlayPreview.get("groupId"),
-			"groupIndex": room.autoPlayPreview.get("groupIndex"),
-			"firstSeat": room.autoPlayPreview.get("firstSeat"),
-			"label": room.autoPlayPreview.get("label"),
-			"cards": Cards.cards_to_dicts(room.autoPlayPreview.get("cards", [])),
-			"combo": Combo.public_combo(room.autoPlayPreview.get("combo")),
-			"deadline": room.autoPlayPreview.get("deadline"),
-			"remainingMs": maxi(0, int(room.autoPlayPreview.get("deadline", 0)) - room.now_ms()),
-		}
+	var remaining_hands: Array = StateHands.remaining(room)
+	var debug_hands: Array = StateHands.debug(room, viewer_seat, is_debug_viewer)
+	var preview = StateHands.preview(room, viewer_seat)
 
 	var history: Dictionary = room.history_delta(viewer_id)
 
@@ -114,47 +41,19 @@ static func build_state(room: Room, viewer_id) -> Dictionary:
 		"roomCode": room.code,
 		"hostId": room.hostId,
 		"isHost": viewer_id != null and room.hostId == viewer_id,
-		"mode": {
-			"id": mode["id"],
-			"name": mode["name"],
-			"playerCount": mode["playerCount"],
-			"deckCount": mode["deckCount"],
-			"landlordSlots": mode["landlordSlots"],
-			"farmerHandCount": mode["farmerHandCount"],
-			"landlordGroupSize": mode["landlordGroupSize"],
-			"landlordWinNeed": mode.get("landlordWinNeed") if mode.get("landlordWinNeed") else null,
-			"balance": bool(mode.get("balance", false)),
-			"testMode": bool(mode.get("testMode", false)),
-			"markerFlow": mode["markerFlow"],
-		},
+		"mode": StateRoomMeta.mode(mode),
 		"testMode": room.testMode,
 		"testConfig": room.testConfig.duplicate() if room.testMode and room.testConfig != null else null,
-		"canEditTestConfig": bool(room.testMode and viewer_id != null and room.hostId == viewer_id
-			and (room.phase == "waiting" or room.phase == "ended")),
-		"roundSettings": {
-			"farmerHandCount": mode["farmerHandCount"],
-			"landlordGroupSize": mode["landlordGroupSize"],
-			"landlordWinNeed": room.landlordWinNeed if room.landlordWinNeed else (mode.get("landlordWinNeed") if mode.get("landlordWinNeed") else null),
-			"farmerWinNeed": room.farmerWinNeed if room.farmerWinNeed else (mode.get("farmerWinNeed") if mode.get("farmerWinNeed") else null),
-			"landlordCardsVisible": mode.get("landlordCardsVisible") != false,
-		} if room.testMode else null,
+		"canEditTestConfig": StateAbilities.can_edit_test_config(room, viewer_id),
+		"roundSettings": StateRoomMeta.round_settings(room, mode),
 		"phase": room.phase,
 		"round": room.round,
 		"viewerId": viewer_id,
 		"viewerSeat": viewer_seat,
-		"canStart": (room.phase == "waiting" or room.phase == "ended")
-			and room.player_count() == required_players
-			and room.connected_count() == required_players
-			and (not room.testMode or room.hostId == viewer_id),
-		"canRestart": room.phase == "ended"
-			and room.player_count() == required_players
-			and room.connected_count() == required_players
-			and (not room.testMode or room.hostId == viewer_id),
-		"canManageRoom": viewer_id != null and room.hostId == viewer_id
-			and (room.phase == "waiting" or room.phase == "ended"),
-		"canSwitchSeat": viewer_player != null and not viewer_player.get("isBot", false)
-			and (room.phase == "waiting" or room.phase == "ended")
-			and Seats.find_empty_seat(room) >= 0,
+		"canStart": StateAbilities.can_start(room, viewer_id),
+		"canRestart": StateAbilities.can_restart(room, viewer_id),
+		"canManageRoom": StateAbilities.can_manage_room(room, viewer_id),
+		"canSwitchSeat": StateAbilities.can_switch_seat(room, viewer_player),
 		"turnSeat": room.turnSeat,
 		"turnDeadline": room.turnDeadline,
 		"turnRemainingMs": maxi(0, room.turnDeadline - room.now_ms()) if room.turnDeadline > 0 else 0,
@@ -179,9 +78,11 @@ static func build_state(room: Room, viewer_id) -> Dictionary:
 		"farmerFinishedCount": room.farmerFinishedCount,
 		"settlement": settlement,
 		"passCount": room.passCount,
-		"canAutoPlay": auto_play_phase_allowed(room, viewer_player),
-		"canKeepAutoPlay": viewer_player != null and not viewer_player.get("isBot", false)
-			and (auto_play_phase_allowed(room, viewer_player) or room.phase == "ended"),
+		"canDeclareOpenHand": StateAbilities.can_declare_open_hand(room, viewer_player),
+		"openHandSeats": _sorted_open_hand_seats(room),
+		"openHands": StateHands.open_hands(room, viewer_seat),
+		"canAutoPlay": StateAbilities.auto_play_phase_allowed(room, viewer_player),
+		"canKeepAutoPlay": StateAbilities.can_keep_auto_play(room, viewer_player),
 		"yourAutoPlay": viewer_seat >= 0 and room.autoPlaySeats.has(viewer_seat),
 		"yourKeepAutoPlay": viewer_seat >= 0 and room.keepAutoPlaySeats.has(viewer_seat),
 		"autoPlayPreview": preview,
@@ -203,6 +104,12 @@ static func build_state(room: Room, viewer_id) -> Dictionary:
 		"historySeq": room.historySeq,
 		"archiveCount": room.roundArchives.size(),
 	}
+
+
+static func _sorted_open_hand_seats(room: Room) -> Array:
+	var seats: Array = room.openHandSeats.keys()
+	seats.sort()
+	return seats
 
 
 static func _cards_to_public(cards: Array) -> Array:

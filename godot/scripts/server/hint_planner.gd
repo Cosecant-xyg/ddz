@@ -100,16 +100,32 @@ static func sorted_hint_moves(room: Room, hand: Array) -> Array:
 		var second_bomb: bool = second["combo"].get("type") == "bomb"
 		if first_bomb != second_bomb:
 			return 1 if first_bomb else -1
-		var first_break := _hint_break_penalty(first["cards"], hand_counts)
-		var second_break := _hint_break_penalty(second["cards"], hand_counts)
+		var first_break := _hint_break_penalty(first["cards"], hand_counts, leading)
+		var second_break := _hint_break_penalty(second["cards"], hand_counts, leading)
 		if first_break != second_break:
 			return first_break - second_break
 		if leading:
-			# 领出先给结构完整的牌型，避免“333+7”越过纯三张 333。
-			var first_attached: bool = str(first["combo"].get("attachType", "none")) != "none"
-			var second_attached: bool = str(second["combo"].get("attachType", "none")) != "none"
-			if first_attached != second_attached:
-				return 1 if first_attached else -1
+			var first_type := str(first["combo"].get("type", ""))
+			var second_type := str(second["combo"].get("type", ""))
+			var first_is_three := first_type == "attachment" and int(first["combo"].get("n", 0)) == 3
+			var second_is_three := second_type == "attachment" and int(second["combo"].get("n", 0)) == 3
+
+			# 三张领出时先提示带牌，而不是“三不带”；其他自然大组合仍按结构分优先。
+			if first_is_three and second_is_three:
+				var first_attached: bool = str(first["combo"].get("attachType", "none")) != "none"
+				var second_attached: bool = str(second["combo"].get("attachType", "none")) != "none"
+				if first_attached != second_attached:
+					return -1 if first_attached else 1
+				# 三带优先使用点数最小的带牌。最小点可成对时，对子先于单张。
+				var first_attach_rank := _hint_attachment_rank(first["cards"], first["combo"])
+				var second_attach_rank := _hint_attachment_rank(second["cards"], second["combo"])
+				if first_attach_rank != second_attach_rank:
+					return first_attach_rank - second_attach_rank
+				var first_pair_attachment: bool = str(first["combo"].get("attachType", "")) == "pair"
+				var second_pair_attachment: bool = str(second["combo"].get("attachType", "")) == "pair"
+				if first_pair_attachment != second_pair_attachment:
+					return -1 if first_pair_attachment else 1
+
 			# 同分时优先自然的大组合，例如完整顺子、连对和飞机，而不是拆开后的小牌。
 			var first_structure := _hint_structure_score(first["combo"])
 			var second_structure := _hint_structure_score(second["combo"])
@@ -136,14 +152,37 @@ static func _hint_structure_score(combo: Dictionary) -> int:
 		"bomb":
 			return 30
 		"attachment":
-			return 20 if str(combo.get("attachType", "none")) == "none" else 10
+			# 带牌三张比三不带更完整；没有可带牌时才回退为三不带。
+			return 10 if str(combo.get("attachType", "none")) == "none" else 30
 		"pair":
 			return 8
 		_:
 			return 0
 
 
-static func _hint_break_penalty(cards: Array, hand_counts: Dictionary) -> int:
+## 取 N 带/飞机候选里最小的实际带牌点数；没有带牌时返回一个很大的稳定值。
+static func _hint_attachment_rank(cards: Array, combo: Dictionary) -> int:
+	if str(combo.get("attachType", "none")) == "none":
+		return 999
+
+	var excluded: Dictionary = {}
+	if str(combo.get("type", "")) == "attachment":
+		excluded[int(combo.get("mainRank", 0))] = true
+	elif str(combo.get("type", "")) == "plane":
+		var end_rank := int(combo.get("b", 0))
+		var group_count := int(combo.get("a", 0))
+		for rank in range(end_rank - group_count + 1, end_rank + 1):
+			excluded[rank] = true
+
+	var result := 999
+	for card in cards:
+		if not excluded.has(int(card.rank)):
+			result = mini(result, int(card.rank))
+
+	return result
+
+
+static func _hint_break_penalty(cards: Array, hand_counts: Dictionary, ignore_attachment_break: bool = false) -> int:
 	var used: Dictionary = {}
 	for card in cards:
 		used[card.rank] = int(used.get(card.rank, 0)) + 1
@@ -154,6 +193,8 @@ static func _hint_break_penalty(cards: Array, hand_counts: Dictionary) -> int:
 		if count >= total:
 			continue
 		var remaining := total - count
+		if ignore_attachment_break:
+			continue
 		if total >= 4:
 			penalty += 120 + remaining * 12
 		elif total == 3:

@@ -33,13 +33,13 @@ static func run(t) -> bool:
 	t.eq(Scoring.combo_score_effect(king2)["factor"], 2, "2王炸倍率")
 	t.eq(Scoring.combo_score_effect(king3)["factor"], 3, "3王炸倍率")
 
-	# 单张/对子不加结构分；三带、四带、N带M（attachment）按实际牌数加分。
+	# 单张/对子不加结构分；三带、N带2单/对（attachment）按实际牌数加分。
 	t.eq(Scoring.combo_score_effect(make_combo({ "type": "single", "cardCount": 1 }))["added"], 0, "单张不加分")
 	t.eq(Scoring.combo_score_effect(make_combo({ "type": "pair", "cardCount": 2 }))["added"], 0, "对子不加分")
 	t.eq(Scoring.combo_score_effect(make_combo({ "type": "attachment", "cardCount": 4, "label": "三带一" }))["added"], 4, "三带一 +4")
 	t.eq(Scoring.combo_score_effect(make_combo({ "type": "attachment", "cardCount": 5, "label": "三带二" }))["added"], 5, "三带二 +5")
 	t.eq(Scoring.combo_score_effect(make_combo({ "type": "attachment", "cardCount": 8, "label": "四带二对" }))["added"], 8, "四带二对 +8")
-	t.eq(Scoring.combo_score_effect(make_combo({ "type": "attachment", "cardCount": 12, "label": "6带3对" }))["added"], 12, "6带3对 +12")
+	t.eq(Scoring.combo_score_effect(make_combo({ "type": "attachment", "cardCount": 10, "label": "6带2对" }))["added"], 10, "6带2对 +10")
 
 	var round := Scoring.create_round_score(10)
 	Scoring.apply_play_score(round, star4)
@@ -48,8 +48,8 @@ static func run(t) -> bool:
 	t.eq(round["total"], 25, "顺子立刻 +5")
 	Scoring.apply_play_score(round, star5)
 	t.eq(round["total"], 62.5, "5星炸把已加入的顺子分一起 ×2.5")
-	Scoring.apply_play_score(round, make_combo({ "type": "attachment", "cardCount": 6, "label": "6带3对" }))
-	t.eq(round["total"], 68.5, "N带M 立刻 +6")
+	Scoring.apply_play_score(round, make_combo({ "type": "attachment", "cardCount": 6, "label": "6带2对" }))
+	t.eq(round["total"], 68.5, "炸弹带牌加分 立刻 +6")
 	Scoring.apply_play_score(round, king3)
 	t.eq(round["total"], 205.5, "3王炸 ×3")
 	t.eq(round["multiplier"], 2 * 2.5 * 3, "倍率累计")

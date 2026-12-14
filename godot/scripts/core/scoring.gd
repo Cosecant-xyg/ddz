@@ -3,7 +3,7 @@ extends RefCounted
 ## - 星炸 n：当前总分 × (n / 2)
 ## - 王炸 n：当前总分 × n
 ## - 除单张/对子/炸弹外的牌型：当前总分 + 牌数
-##   包括顺子、连对、飞机、三带单/对、四带单/对、N带M（服务端类型为 attachment）。
+##   包括顺子、连对、飞机、三带单/对、N带2单/对（服务端类型为 attachment）。
 ## 加分会立刻进入总分，因此后面的炸弹会把它一起翻倍。
 
 const Util = preload("res://scripts/core/util.gd")
@@ -51,6 +51,21 @@ static func apply_play_score(state: Dictionary, combo) -> Dictionary:
 		"key": combo.get("key", "") if has_combo else "",
 		"added": effect["added"],
 		"factor": effect["factor"],
+		"before": before,
+		"after": state["total"],
+	}
+	state["events"].append(entry)
+	return entry
+
+
+static func apply_open_hand_multiplier(state: Dictionary) -> Dictionary:
+	var before = state["total"]
+	state["total"] = float(state["total"]) * 2.0
+	state["multiplier"] = float(state["multiplier"]) * 2.0
+	var entry := {
+		"kind": "openHand",
+		"label": "明牌",
+		"factor": 2,
 		"before": before,
 		"after": state["total"],
 	}

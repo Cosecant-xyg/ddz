@@ -17,6 +17,14 @@ const FirstPlayerPlanner = preload("res://scripts/game/first_player_planner.gd")
 const TurnFlowPlanner = preload("res://scripts/game/turn_flow_planner.gd")
 const RoundSettlement = preload("res://scripts/game/round_settlement.gd")
 const RoundArchive = preload("res://scripts/game/round_archive.gd")
+const RoomHistory = preload("res://scripts/room/room_history.gd")
+const RoomChatStore = preload("res://scripts/room/room_chat_store.gd")
+const LandlordPublicView = preload("res://scripts/room/landlord_public_view.gd")
+const RoomLowCardLog = preload("res://scripts/room/room_low_card_log.gd")
+const VictoryConditionPlanner = preload("res://scripts/room/victory_condition_planner.gd")
+const RoomPlayerQueries = preload("res://scripts/room/room_player_queries.gd")
+const RoomSetupLog = preload("res://scripts/room/room_setup_log.gd")
+const RoomLandlordFlow = preload("res://scripts/room/room_landlord_flow.gd")
 
 const INITIAL_SCORE := 100
 const CHAT_VISIBLE_MS := 10000
@@ -83,6 +91,7 @@ var chatMessages: Array = []
 var history: Array = []
 var historySeq := 0
 var historyCursors: Dictionary = {}
+var openHandSeats: Dictionary = {}
 var roundArchives: Array = []
 var roundArchived := 0
 var hostId = null
@@ -160,47 +169,29 @@ func resolve_round_mode() -> Dictionary:
 	return merged
 
 
+## 成员查询代理到只读模块，Room 继续作为座位表的唯一持有者。
 func seat_of(player_id) -> int:
-	var player = players.get(player_id)
-	return int(player["seat"]) if player != null else -1
+	return RoomPlayerQueries.seat_of(players, player_id)
 
 
 func player_count() -> int:
-	var total := 0
-	for player_id in seats:
-		if player_id != null and player_id != "":
-			total += 1
-	return total
+	return RoomPlayerQueries.player_count(seats)
 
 
 func connected_count() -> int:
-	var total := 0
-	for player in players.values():
-		if player.get("connected", false):
-			total += 1
-	return total
+	return RoomPlayerQueries.connected_count(players)
 
 
 func seat_player_name(seat) -> String:
-	if seat == null or typeof(seat) != TYPE_INT or seat < 0 or seat >= seats.size():
-		return "空位"
-	var player_id = seats[seat]
-	if player_id == null or player_id == "":
-		return "空位"
-	var player = players.get(player_id)
-	return str(player["name"]) if player != null else "空位"
+	return RoomPlayerQueries.seat_player_name(seats, players, seat)
 
 
 func is_landlord_seat(seat: int) -> bool:
-	return landlordSeats.has(seat)
+	return RoomPlayerQueries.is_landlord_seat(landlordSeats, seat)
 
 
 func farmer_seats() -> Array:
-	var result: Array = []
-	for seat in seats.size():
-		if not is_landlord_seat(seat):
-			result.append(seat)
-	return result
+	return RoomPlayerQueries.farmer_seats(seats, landlordSeats)
 
 
 ## 以下两个查询代理到纯轮转模块，保留 Room 既有调用接口。
@@ -223,18 +214,9 @@ func set_landlord_seats(new_seats: Array) -> void:
 
 
 func push_history(text: String, event = null) -> void:
-	historySeq += 1
-	var entry := {
-		"seq": historySeq,
-		"ts": now_ms(),
-		"round": round,
-		"text": text,
-	}
-	if event != null:
-		entry["event"] = event
-	history.append(entry)
-	if history.size() > HISTORY_LIMIT:
-		history = history.slice(history.size() - HISTORY_LIMIT)
+	var result := RoomHistory.append(history, historySeq, now_ms(), round, text, event, HISTORY_LIMIT)
+	history = result["entries"]
+	historySeq = int(result["seq"])
 
 
 func add_simulated_users() -> int:
@@ -263,32 +245,19 @@ func add_simulated_users() -> int:
 
 
 func prune_chat_messages() -> void:
-	var now := now_ms()
-	var kept: Array = []
-	for message in chatMessages:
-		if int(message["expiresAt"]) > now:
-			kept.append(message)
-	chatMessages = kept
+	chatMessages = RoomChatStore.prune(chatMessages, now_ms())
 
 
 func push_chat_message(player: Dictionary, text: String) -> void:
-	var now := now_ms()
-	prune_chat_messages()
-	_chatSeq += 1
-	chatMessages.append({
-		"id": "chat-%d-%d" % [now, _chatSeq],
-		"ts": now,
-		"expiresAt": now + CHAT_VISIBLE_MS,
-		"seat": player["seat"],
-		"playerId": player["id"],
-		"name": player["name"],
-		"text": text,
-	})
-	if chatMessages.size() > MAX_CHAT_MESSAGES:
-		chatMessages = chatMessages.slice(chatMessages.size() - MAX_CHAT_MESSAGES)
+	var result := RoomChatStore.append(
+		chatMessages, _chatSeq, player, text, now_ms(), CHAT_VISIBLE_MS, MAX_CHAT_MESSAGES
+	)
+	chatMessages = result["entries"]
+	_chatSeq = int(result["seq"])
 
 
 func reset_round_scoring() -> void:
+	openHandSeats = {}
 	baseScore = Scoring.BASE_SCORE
 	scoreState = Scoring.create_round_score(Scoring.BASE_SCORE)
 	roundScore = Scoring.BASE_SCORE
@@ -411,110 +380,51 @@ func log_round_setup() -> void:
 	if setupLoggedRound == round:
 		return
 	setupLoggedRound = round
-	var setup_players: Array = []
-	var player_parts: PackedStringArray = []
-	for seat in seats.size():
-		var player_id = seats[seat]
-		if player_id == null or player_id == "":
-			continue
-		var player = players.get(player_id)
-		var entitlement := int(landlordEntitlements[seat])
-		setup_players.append({
-			"seat": seat,
-			"name": str(player["name"]) if player != null else seat_player_name(seat),
-			"role": "地主" if is_landlord_seat(seat) else "农民",
-			"entitlement": entitlement,
-		})
-		player_parts.append("%s（%s%s）" % [
-			str(player["name"]) if player != null else seat_player_name(seat),
-			"地主" if is_landlord_seat(seat) else "农民",
-			("×%d" % entitlement) if entitlement > 1 else "",
-		])
-	var visible := cards_visible()
-	var group_items: Array = []
-	var group_parts: PackedStringArray = []
-	for index in landlordGroups.size():
-		var group: Dictionary = landlordGroups[index]
-		var seat = group["claimedBy"]
-		var name = null if seat == null else seat_player_name(seat)
-		group_items.append({
-			"groupId": group["id"],
-			"index": index + 1,
-			"seat": seat,
-			"name": name,
-			"role": null if seat == null else ("地主" if is_landlord_seat(seat) else "农民"),
-			"cards": Cards.clone_cards(group["cards"]) if visible else [],
-		})
-		group_parts.append("%s 第%d组：%s" % [
-			name if name != null else "未选择",
-			index + 1,
-			Cards.format_cards(group["cards"]) if visible else "已隐藏",
-		])
-	push_history("开局身份：%s；地主牌：%s" % ["、".join(player_parts), "；".join(group_parts)], {
-		"type": "setup",
-		"players": setup_players,
-		"landlordGroups": group_items,
+	var result := RoomSetupLog.build({
+		"seats": seats,
+		"players": players,
+		"landlordSeats": landlordSeats,
+		"landlordEntitlements": landlordEntitlements,
+		"landlordGroups": landlordGroups,
+		"cardsVisible": cards_visible(),
+		"nameFor": Callable(self, "seat_player_name"),
 	})
-
+	push_history(result["text"], result["event"])
 
 ## 玩家剩余牌首次进入/变化到 1~2 张时记录一次，避免每次过牌重复刷屏。
 func record_low_card_changes() -> void:
-	if lowCardCounts.size() != seats.size():
-		lowCardCounts = Util.filled(seats.size(), null)
+	var names: Array = []
+	var roles: Array = []
 	for seat in seats.size():
-		var player_id = seats[seat]
-		if player_id == null or player_id == "":
-			continue
-		var count: int = hands[seat].size()
-		if count > 0 and count <= 2:
-			if lowCardCounts[seat] != count:
-				lowCardCounts[seat] = count
-				var player = players.get(player_id)
-				var name := str(player["name"]) if player != null else seat_player_name(seat)
-				var role := "地主" if is_landlord_seat(seat) else "农民"
-				push_history("%s（%s）剩余 %d 张牌" % [name, role, count], {
-					"type": "lowCards",
-					"seat": seat,
-					"name": name,
-					"role": role,
-					"count": count,
-				})
-		elif count > 2:
-			lowCardCounts[seat] = null
+		var player = players.get(seats[seat]) if seats[seat] != null and seats[seat] != "" else null
+		names.append(str(player["name"]) if player != null else seat_player_name(seat))
+		roles.append("地主" if is_landlord_seat(seat) else "农民")
+	var result := RoomLowCardLog.collect_changes(seats, hands, lowCardCounts, names, roles)
+	lowCardCounts = result["counts"]
+	for event in result["events"]:
+		push_history("%s（%s）剩余 %d 张牌" % [
+			event["name"], event["role"], int(event["count"]),
+		], {
+			"type": "lowCards",
+			"seat": event["seat"],
+			"name": event["name"],
+			"role": event["role"],
+			"count": event["count"],
+		})
 
 
+## 地主 AI 查询代理到只读流程模块。
 func _landlord_bots() -> Array:
-	var result: Array = []
-	for seat in landlordSeats:
-		var player = Seats.player_at(self, seat)
-		result.append(player)
-	return result
+	return RoomLandlordFlow.landlord_bots(self)
 
 
 func _all_landlords_are_bots() -> bool:
-	for player in _landlord_bots():
-		if player == null or not player.get("isBot", false):
-			return false
-	return true
+	return RoomLandlordFlow.all_landlords_are_bots(self)
 
 
-## 4 地主 / 4 组（以及未来不等组）的通用 AI 选组。
-## 具体计算已移到 scripts/game/landlord_group_planner.gd；这里只负责提供快照和写入历史。
+## 具体计算在 game/landlord_group_planner.gd；这里保留聚合根上下文接口。
 func _landlord_planner_context() -> Dictionary:
-	var names: Array = []
-	for seat in seats.size():
-		names.append(seat_player_name(seat))
-	return {
-		"landlordSeats": landlordSeats,
-		"landlordGroups": landlordGroups,
-		"landlordEntitlements": landlordEntitlements,
-		"hands": hands,
-		"cardsVisible": cards_visible(),
-		"allLandlordsAreBots": _all_landlords_are_bots(),
-		"handFeatures": handFeatures,
-		"seatNames": names,
-		"gapInfo": landlord_gap_info(),
-	}
+	return RoomLandlordFlow.planner_context(self)
 
 
 func _apply_landlord_plan(result: Dictionary):
@@ -553,6 +463,7 @@ func record_ai_landlord_preferences(preferences: Array, assignment: Array, reaso
 
 
 func start_playing(first_seat: int) -> void:
+	openHandSeats = {}
 	phase = "playing"
 	turnSeat = first_seat
 	turnDeadline = 0
@@ -610,6 +521,7 @@ func prepare_first_player() -> void:
 	push_history("地主到下一地主之间的农民数相同，请地主决定由 %s 中的哪一位先出" % "、".join(names))
 
 func make_round() -> void:
+	openHandSeats = {}
 	if phase == "ended":
 		archive_round()
 	var base_mode := Modes.get_mode_config(modeId)
@@ -681,6 +593,7 @@ func make_round() -> void:
 		begin_landlord_card_selection()
 
 func reset_to_waiting() -> void:
+	openHandSeats = {}
 	roundMode = null
 	var seat_count := int(mode_of()["playerCount"])
 	phase = "waiting"
@@ -752,13 +665,9 @@ func resolve_bidding() -> void:
 
 
 func setup_victory_conditions() -> void:
-	var total_markers := 0
-	for seat in landlordSeats:
-		total_markers += int(landlordEntitlements[seat])
-	var farmer_count := seats.size() - landlordSeats.size()
 	var mode := mode_of()
-	var needs := Modes.victory_needs(mode, total_markers, farmer_count)
-	landlordMarkerTotal = total_markers
+	var needs := VictoryConditionPlanner.calculate(mode, landlordSeats, landlordEntitlements, seats.size())
+	landlordMarkerTotal = int(needs["landlordMarkerTotal"])
 	landlordWinNeed = int(needs["landlordWinNeed"])
 	farmerWinNeed = int(needs["farmerWinNeed"])
 	landlordFinishedMarkers = 0
@@ -834,6 +743,27 @@ func finish_player(seat: int) -> void:
 		name,
 		seat_player_name(next_seat),
 	])
+
+
+func declare_open_hand(player: Dictionary) -> void:
+	var seat := int(player["seat"])
+	openHandSeats[seat] = true
+	var score_effect := Scoring.apply_open_hand_multiplier(scoreState)
+	roundScore = scoreState["total"]
+	multiplier = scoreState["multiplier"]
+	push_history("%s 选择明牌，倍率 ×2，当前倍率 x%s，本局总分 %s" % [
+		str(player["name"]),
+		format_score(multiplier),
+		format_score(roundScore),
+	], {
+		"type": "openHand",
+		"seat": seat,
+		"name": player["name"],
+		"role": "地主" if is_landlord_seat(seat) else "农民",
+		"factor": score_effect["factor"],
+		"multiplier": multiplier,
+		"roundScore": roundScore,
+	})
 
 
 func commit_play(player: Dictionary, cards: Array, combo: Dictionary) -> void:
@@ -925,46 +855,15 @@ func can_beat_current(combo) -> bool:
 
 
 func public_landlord_groups(viewer_seat: int = -1) -> Array:
-	if phase == "waiting" or landlordGroups.is_empty():
-		return []
-	var visible := cards_visible()
-	var selection_phase := phase == "landlordCardSelection" or phase == "firstPlayerSelection"
-	var after_claim := phase == "playing" or phase == "ended"
-	var result: Array = []
-	for group in landlordGroups:
-		# 可见模式下，选组前就公开各组牌；隐藏模式下，只有认领者在本局开始后能看到自己那组。
-		var revealed := (selection_phase or after_claim) if visible \
-			else (after_claim and group["claimedBy"] != null and int(group["claimedBy"]) == viewer_seat)
-		var cards: Array = []
-		if revealed:
-			cards = Cards.clone_cards(group["cards"])
-		else:
-			for index in group["cards"].size():
-				cards.append({ "id": "hidden-%s-%d" % [str(group["id"]), index], "hidden": true })
-		result.append({
-			"id": group["id"],
-			"claimedBy": group["claimedBy"],
-			"cards": cards,
-		})
-	return result
+	return LandlordPublicView.public_groups(phase, landlordGroups, cards_visible(), viewer_seat)
 
 
 func public_bottom_cards(viewer_seat: int = -1) -> Array:
-	var result: Array = []
-	for group in public_landlord_groups(viewer_seat):
-		result.append_array(group["cards"])
-	return result
+	return LandlordPublicView.public_bottom_cards(public_landlord_groups(viewer_seat))
 
 
 func history_delta(viewer_id) -> Dictionary:
-	var cursor = historyCursors.get(viewer_id)
-	var oldest := int(history[0]["seq"]) if history.size() > 0 else historySeq + 1
-	var reset: bool = cursor == null or int(cursor) < oldest - 1
+	var result := RoomHistory.delta(history, historySeq, historyCursors, viewer_id, round)
+	historyCursors = result["cursors"]
 	historyCursors[viewer_id] = historySeq
-	var entries: Array = []
-	for entry in history:
-		if int(entry["round"]) != round:
-			continue
-		if reset or int(entry["seq"]) > int(cursor):
-			entries.append(entry)
-	return { "entries": entries, "reset": reset }
+	return { "entries": result["entries"], "reset": result["reset"] }

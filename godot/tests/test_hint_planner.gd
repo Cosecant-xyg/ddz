@@ -50,9 +50,41 @@ static func _lead_structure(t) -> void:
 	var hint = HintPlanner.hint_for(room, 0, 0)
 	t.ok(hint != null and hint.get("action") == "play", "领出返回提示")
 	if hint is Dictionary:
-		t.eq(hint.get("cards", []).size(), 3, "领出不会优先拆完整三张")
-		if hint.get("cards", []).size() == 3:
-			t.eq(int(hint["cards"][0]["rank"]), 3, "完整三张优先于散牌")
+		t.eq(hint.get("cards", []).size(), 4, "领出三张时优先带一张异点牌")
+		t.eq(str(hint.get("combo", {}).get("attachType", "")), "single", "只有单张附件时提示三带一")
+		if hint.get("cards", []).size() == 4:
+			t.ok(_card_ranks(hint).has(3) and _card_ranks(hint).has(7), "首选为 333+7")
+
+	# 最小附件点数是 4 的对子时，三带对优先于更大的单张 7。
+	room.hands[0] = t.cards([[3, 3], [4, 2], [7, 1]])
+	hint = HintPlanner.hint_for(room, 0, 0)
+	t.ok(hint is Dictionary, "三带对场景返回提示")
+	if hint is Dictionary:
+		t.eq(hint.get("cards", []).size(), 5, "最小附件为对子时优先三带对")
+		t.eq(str(hint.get("combo", {}).get("attachType", "")), "pair", "对子附件类型正确")
+
+	# 单张附件 4 小于对子附件 6 时，应先提示三带一。
+	room.hands[0] = t.cards([[3, 3], [4, 1], [6, 2]])
+	hint = HintPlanner.hint_for(room, 0, 0)
+	t.ok(hint is Dictionary, "单张/对子混合场景返回提示")
+	if hint is Dictionary:
+		t.eq(hint.get("cards", []).size(), 4, "最小附件为单张时优先三带一")
+		t.eq(_card_ranks(hint).count(3), 3, "三带一保留三张主牌")
+		t.ok(_card_ranks(hint).has(4), "三带一使用最小单张附件 4")
+
+	# 同一最小点数既有单张又有对子时，对子优先。
+	room.hands[0] = t.cards([[3, 3], [4, 2], [9, 1]])
+	hint = HintPlanner.hint_for(room, 0, 0)
+	if hint is Dictionary:
+		t.eq(str(hint.get("combo", {}).get("attachType", "")), "pair", "同最小附件点数时对子优先")
+
+	# 不能因为“拆对子有惩罚”而跳过点数为 4 的单张，改去带更大的 7。
+	room.hands[0] = t.cards([[3, 3], [4, 1], [6, 2], [7, 1]])
+	hint = HintPlanner.hint_for(room, 0, 0)
+	if hint is Dictionary:
+		t.eq(str(hint.get("combo", {}).get("attachType", "")), "single", "三带一优先使用最小单张")
+		t.ok(_card_ranks(hint).has(4), "最小附件 4 不会被拆牌惩罚跳过")
+		t.ok(not _card_ranks(hint).has(7), "不会越过 4 去带更大的 7")
 
 
 static func _rotation(t) -> void:
@@ -89,6 +121,13 @@ static func _pass_hint(t) -> void:
 static func _group_index(t) -> void:
 	t.eq(HintPlanner.group_index("group-3"), 3, "地主牌组序号解析稳定")
 	t.eq(HintPlanner.group_index("invalid"), 0, "非法地主牌组序号回退为 0")
+
+
+static func _card_ranks(hint: Dictionary) -> Array:
+	var ranks: Array = []
+	for card in hint.get("cards", []):
+		ranks.append(int(card.get("rank", 0)))
+	return ranks
 
 
 static func _signature(hint: Dictionary) -> String:

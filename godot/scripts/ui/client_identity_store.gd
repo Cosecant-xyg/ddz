@@ -1,0 +1,43 @@
+extends RefCounted
+## 本地客户端身份存储：统一管理玩家 ID、昵称和最近连接地址。
+##
+## 保持原有 user://mfl_identity.cfg 文件格式，迁移时不改变用户已有身份。
+
+const IDENTITY_PATH := "user://mfl_identity.cfg"
+
+
+static func load_identity() -> Dictionary:
+	var player_id := ""
+	var player_name := ""
+	var config := ConfigFile.new()
+	if config.load(IDENTITY_PATH) == OK:
+		player_id = str(config.get_value("identity", "playerId", ""))
+		player_name = str(config.get_value("identity", "name", ""))
+		if player_id == "":
+			player_id = make_player_id()
+	return { "playerId": player_id, "name": player_name }
+
+
+static func save_identity(
+	player_id: String,
+	player_name: String,
+	host: String,
+	port: int
+) -> String:
+	var saved_id := player_id
+	if saved_id == "":
+		saved_id = make_player_id()
+	var config := ConfigFile.new()
+	config.set_value("identity", "playerId", saved_id)
+	config.set_value("identity", "name", player_name)
+	config.set_value("identity", "host", host)
+	config.set_value("identity", "port", port)
+	config.save(IDENTITY_PATH)
+	return saved_id
+
+
+static func make_player_id() -> String:
+	var value := ""
+	for _index in 12:
+		value += "0123456789abcdef"[randi() % 16]
+	return "p-" + value

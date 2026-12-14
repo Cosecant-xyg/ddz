@@ -70,6 +70,40 @@ static func pick_pairs(available: Array, count: int):
 	return result
 
 
+static func _cards_excluding_rank(cards: Array, rank: int) -> Array:
+	var result: Array = []
+	for card in cards:
+		if int(card.rank) != rank:
+			result.append(card)
+	return result
+
+
+static func _single_rank_attachments(available: Array, main_rank: int) -> Array:
+	var groups := group_by_rank(available)
+	var ranks: Array = groups.keys()
+	ranks.sort()
+	var result: Array = []
+	for rank in ranks:
+		if int(rank) == main_rank:
+			continue
+		result.append([groups[rank][0]])
+	return result
+
+
+static func _pair_rank_attachments(available: Array, main_rank: int) -> Array:
+	var groups := group_by_rank(available)
+	var ranks: Array = groups.keys()
+	ranks.sort()
+	var result: Array = []
+	for rank in ranks:
+		if int(rank) == main_rank or int(rank) >= 16:
+			continue
+		var cards: Array = groups[rank]
+		if cards.size() >= 2:
+			result.append(cards.slice(0, 2))
+	return result
+
+
 static func generate_moves(hand: Array) -> Array:
 	var moves: Array = []
 	var seen: Dictionary = {}
@@ -173,7 +207,8 @@ static func generate_moves(hand: Array) -> Array:
 				"groupCount": length,
 			})
 
-	# N 带 M：N>=3，M=floor(N/2) 组
+	# N 带 M：三张 m=1；四张及以上星炸带牌固定 m=2 组。
+	# 纯四张及以上同点牌不生成 attachment，只由上方星炸逻辑处理。
 	for main_rank in ranks:
 		if int(main_rank) >= 16:
 			continue
@@ -187,18 +222,54 @@ static func generate_moves(hand: Array) -> Array:
 			for card in hand:
 				if not main_ids.has(card.id):
 					available.append(card)
-			var m := n / 2
 
-			add.call(main, {
-				"type": "attachment",
-				"n": n,
-				"m": m,
-				"attachType": "none",
-				"mainRank": main_rank,
-				"cardCount": n,
-			})
+			if n == 3:
+				# 四张及以上同点牌不能拆成“三张”，否则会绕过炸弹规则。
+				if main_cards.size() == 3:
+					add.call(main, {
+						"type": "attachment",
+						"n": n,
+						"m": 1,
+						"attachType": "none",
+						"mainRank": main_rank,
+						"cardCount": n,
+					})
+				# 三带牌必须至少有一张异点牌；按带牌点数逐一生成，
+				# 便于提示按带牌点数从小到大轮换。
+				for attachment in _single_rank_attachments(available, int(main_rank)):
+					var single_cards: Array = main.duplicate()
+					single_cards.append_array(attachment)
+					add.call(single_cards, {
+						"type": "attachment",
+						"n": n,
+						"m": 1,
+						"attachType": "single",
+						"mainRank": main_rank,
+						"cardCount": n + 1,
+					})
+				for attachment in _pair_rank_attachments(available, int(main_rank)):
+					var pair_cards: Array = main.duplicate()
+					pair_cards.append_array(attachment)
+					add.call(pair_cards, {
+						"type": "attachment",
+						"n": n,
+						"m": 1,
+						"attachType": "pair",
+						"mainRank": main_rank,
+						"cardCount": n + 2,
+					})
+				continue
 
-			var single_attachments = pick_singles(available, m)
+			var m := 2
+			var other_available := _cards_excluding_rank(available, int(main_rank))
+			var same_rank_available: Array = []
+			for card in available:
+				if int(card.rank) == int(main_rank):
+					same_rank_available.append(card)
+
+			# 四张及以上星炸带二单：可从纯异点牌中选择；
+			# 若有同点余牌，也允许“同点余牌 + 最小异点牌”的合法混合带牌。
+			var single_attachments = pick_singles(other_available, m)
 			if single_attachments != null:
 				var cards: Array = main.duplicate()
 				cards.append_array(single_attachments)
@@ -210,8 +281,23 @@ static func generate_moves(hand: Array) -> Array:
 					"mainRank": main_rank,
 					"cardCount": n + m,
 				})
+			if not same_rank_available.is_empty():
+				var other_single = pick_singles(other_available, 1)
+				if other_single != null:
+					var mixed_single: Array = main.duplicate()
+					mixed_single.append(same_rank_available[0])
+					mixed_single.append_array(other_single)
+					add.call(mixed_single, {
+						"type": "attachment",
+						"n": n,
+						"m": m,
+						"attachType": "single",
+						"mainRank": main_rank,
+						"cardCount": n + m,
+					})
 
-			var pair_attachments = pick_pairs(available, m)
+			# 四张及以上星炸带二对：带牌至少包含一个异点对子。
+			var pair_attachments = pick_pairs(other_available, m)
 			if pair_attachments != null:
 				var cards: Array = main.duplicate()
 				cards.append_array(pair_attachments)
@@ -223,6 +309,20 @@ static func generate_moves(hand: Array) -> Array:
 					"mainRank": main_rank,
 					"cardCount": n + m * 2,
 				})
+			if same_rank_available.size() >= 2:
+				var other_pair = pick_pairs(other_available, 1)
+				if other_pair != null:
+					var mixed_pair: Array = main.duplicate()
+					mixed_pair.append_array(same_rank_available.slice(0, 2))
+					mixed_pair.append_array(other_pair)
+					add.call(mixed_pair, {
+						"type": "attachment",
+						"n": n,
+						"m": m,
+						"attachType": "pair",
+						"mainRank": main_rank,
+						"cardCount": n + m * 2,
+					})
 
 	# 飞机：a 组连续三张；带牌必须全带单/全带对/全不带
 	for start in range(3, 15):

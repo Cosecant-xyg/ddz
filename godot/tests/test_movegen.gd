@@ -39,8 +39,20 @@ static func run(t) -> bool:
 	var labels: Dictionary = {}
 	for move in moves:
 		labels[str(move["combo"]["label"])] = true
-	for required in ["单张", "对子", "顺子", "连对", "三带一", "三带二", "飞机", "飞机带单", "飞机带对", "4星炸", "2王炸"]:
+	for required in ["单张", "对子", "顺子", "连对", "三带一", "三带二", "四带二单", "四带二对", "飞机", "飞机带单", "飞机带对", "4星炸", "2王炸"]:
 		t.ok(labels.has(required), "覆盖牌型 %s" % required)
+	var no_attachment_zero := true
+	var no_four_with_one := true
+	for move in moves:
+		var combo: Dictionary = move["combo"]
+		if combo.get("type") == "attachment" and int(combo.get("n")) >= 4 \
+			and str(combo.get("attachType")) == "none":
+			no_attachment_zero = false
+		if combo.get("type") == "attachment" and int(combo.get("n")) == 4 \
+			and int(combo.get("cardCount")) == 5:
+			no_four_with_one = false
+	t.ok(no_attachment_zero, "不生成四张及以上的带零牌型")
+	t.ok(no_four_with_one, "不生成四带一牌型")
 
 	var hand_ids: Dictionary = {}
 	for card in sample:
@@ -67,6 +79,36 @@ static func run(t) -> bool:
 	t.ok(all_unique, "出牌不重复")
 	t.ok(all_from_hand, "出牌必须来自手牌")
 	t.ok(all_valid, "生成的牌型必须能被牌型引擎识别")
+
+	print("=== 同点牌与混合带牌 ===")
+	var four_same := Movegen.generate_moves(pick(deck, 3, 4))
+	t.eq(four_same.size(), 3, "4张同点只生成单张、对子和星炸，不能拆成三张或带牌")
+	for move in four_same:
+		t.ok(str(move["combo"].get("type", "")) != "attachment" or str(move["combo"].get("attachType", "")) == "none",
+			"4张同点不生成同点带牌")
+
+	var mixed_hand: Array = pick(deck, 3, 5)
+	mixed_hand.append_array(pick(deck, 6, 1))
+	var mixed_moves := Movegen.generate_moves(mixed_hand)
+	var found_mixed_four_single := false
+	for move in mixed_moves:
+		var combo: Dictionary = move["combo"]
+		if combo.get("type") == "attachment" and int(combo.get("n")) == 4 \
+			and str(combo.get("attachType")) == "single":
+			found_mixed_four_single = true
+			break
+	t.ok(found_mixed_four_single, "33333+6 能生成四带二单")
+
+	var mixed_pair_hand: Array = pick(deck, 3, 6)
+	mixed_pair_hand.append_array(pick(deck, 6, 2))
+	var found_mixed_four_pair := false
+	for move in Movegen.generate_moves(mixed_pair_hand):
+		var combo: Dictionary = move["combo"]
+		if combo.get("type") == "attachment" and int(combo.get("n")) == 4 \
+			and str(combo.get("attachType")) == "pair":
+			found_mixed_four_pair = true
+			break
+	t.ok(found_mixed_four_pair, "333333+66 能生成四带二对")
 
 	print("=== 手牌特征 ===")
 	var features := Evaluate.hand_features(sample)
