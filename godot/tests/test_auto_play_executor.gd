@@ -73,7 +73,7 @@ static func _landlord_phases(t) -> void:
 	room.firstPlayerCandidates = [0]
 	result = AutoPlayExecutor.execute(room, { "action": "firstPlayer", "seat": 0, "firstSeat": 0 }, {0: true})
 	t.eq(result, { "handled": true }, "先手阶段执行合法选择")
-	t.eq(room.phase, "playing", "选择先手后进入出牌阶段")
+	t.eq(room.phase, "openHand", "选择先手后进入明牌阶段")
 	t.eq(room.turnSeat, 0, "选择先手后设置行动座位")
 
 

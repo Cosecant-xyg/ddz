@@ -59,8 +59,17 @@ static func run(rooms: Dictionary, scheduler, base_now: int, broadcast: Callable
 	return stats
 
 
-## 处理真人出牌超时。返回是否真正执行了超时动作。
+## 处理真人出牌超时（或明牌阶段到期）。返回是否真正执行了超时动作。
 static func _handle_turn_timeout(room: Room, now: int, scheduler, broadcast: Callable) -> bool:
+	if room.phase == "openHand":
+		if scheduler.is_turn_timeout_due(room, now):
+			var first_seat := int(room.turnSeat) if room.turnSeat != null else -1
+			scheduler.clear_turn_timer(room)
+			room.end_open_hand_phase()
+			broadcast.call(room, now)
+			return true
+		scheduler.sync_turn_timer(room, now)
+		return false
 	if room.phase != "playing" or room.turnSeat == null:
 		scheduler.sync_turn_timer(room, now)
 		return false

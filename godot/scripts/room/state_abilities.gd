@@ -51,7 +51,9 @@ static func can_edit_test_config(room: Room, viewer_id) -> bool:
 static func can_declare_open_hand(room: Room, player) -> bool:
 	if player == null or bool(player.get("isBot", false)):
 		return false
-	if room.phase != "playing" or not room.playedCards.is_empty():
+	if room.phase != "playing" and room.phase != "openHand":
+		return false
+	if room.phase == "playing" and not room.playedCards.is_empty():
 		return false
 	var seat := int(player.get("seat", -1))
 	if seat < 0 or seat >= room.seats.size() or room.seats[seat] != player.get("id"):

@@ -35,6 +35,7 @@ const AUTO_PLAY_PHASES: Array = [
 	"landlordAssignment",
 	"landlordCardSelection",
 	"firstPlayerSelection",
+	"openHand",
 	"playing",
 ]
 
@@ -464,7 +465,7 @@ func record_ai_landlord_preferences(preferences: Array, assignment: Array, reaso
 
 func start_playing(first_seat: int) -> void:
 	openHandSeats = {}
-	phase = "playing"
+	phase = "openHand"
 	turnSeat = first_seat
 	turnDeadline = 0
 	firstPlayerCandidates = []
@@ -474,7 +475,17 @@ func start_playing(first_seat: int) -> void:
 	lastPlaySeat = null
 	passCount = 0
 	log_round_setup()
-	push_history("由 %s 首次出牌" % seat_player_name(first_seat))
+	push_history("明牌时间：各玩家可选择明牌（×2 倍率），由 %s 首次出牌" % [
+		seat_player_name(first_seat),
+	])
+
+
+## 从明牌阶段正式过渡到出牌阶段。
+func end_open_hand_phase() -> void:
+	phase = "playing"
+	turnDeadline = 0
+	firstPlayerCandidates = []
+	push_history("明牌阶段结束，%s 请出牌" % seat_player_name(turnSeat))
 
 
 func landlord_first_player_advantage(seat: int) -> Dictionary:
@@ -653,14 +664,14 @@ func resolve_bidding() -> void:
 	hands[landlord_seat].append_array(bottomCards)
 	Cards.sort_cards(hands[landlord_seat])
 	setup_victory_conditions()
-	phase = "playing"
+	phase = "openHand"
 	turnSeat = landlord_seat
 	turnDeadline = 0
 	currentCombo = null
 	currentCards = []
 	lastPlaySeat = null
 	passCount = 0
-	push_history("%s 叫到 %d 分，成为地主，拿到底牌" % [seat_player_name(landlord_seat), max_bid])
+	push_history("%s 叫到 %d 分，成为地主，拿到底牌——明牌阶段（10 秒）" % [seat_player_name(landlord_seat), max_bid])
 	log_round_setup()
 
 

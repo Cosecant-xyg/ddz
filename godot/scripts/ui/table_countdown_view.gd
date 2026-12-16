@@ -15,9 +15,9 @@ static func sync_turn(
 	client_deadline: int,
 	last_server_deadline: int
 ) -> Dictionary:
+	var phase := str(state.get("phase", ""))
 	var server_deadline := int(state.get("turnDeadline", 0))
-	if str(state.get("phase", "")) != "playing" \
-			or state.get("turnSeat") == null \
+	if (phase != "playing" and phase != "openHand") \
 			or server_deadline <= 0:
 		panel.visible = false
 		return { "clientDeadline": 0, "serverDeadline": 0 }
@@ -45,12 +45,19 @@ static func update_turn(
 		return
 	var remaining := maxi(0, client_deadline - Time.get_ticks_msec())
 	var seconds := int(ceil(float(remaining) / 1000.0))
+	var phase := str(state.get("phase", ""))
+	var total_ms := maxi(1, timeout_ms)
+	if phase == "openHand":
+		total_ms = 10000
 	var my_turn: bool = state.get("turnSeat") != null \
 		and int(state.get("turnSeat", -1)) == int(state.get("viewerSeat", -1))
-	bar.value = clampf(float(remaining) / float(maxi(1, timeout_ms)), 0.0, 1.0) * 100.0
+	bar.value = clampf(float(remaining) / float(total_ms), 0.0, 1.0) * 100.0
 	if remaining <= 0:
-		prompt.text = "超时处理中"
+		prompt.text = "超时处理中" if phase != "openHand" else "明牌阶段结束"
 		seconds_label.text = "剩余 0 秒"
+	elif phase == "openHand":
+		prompt.text = "明牌阶段（×2 倍率）"
+		seconds_label.text = "剩余 %d 秒" % seconds
 	elif my_turn:
 		prompt.text = "轮到你了"
 		seconds_label.text = "剩余 %d 秒" % seconds

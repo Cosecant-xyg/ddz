@@ -80,8 +80,9 @@ static func run(t) -> bool:
 	Actions.handle(room, room.seats[(first + 1) % 3], { "action": "bid", "score": 0 })
 	res = Actions.handle(room, room.seats[(first + 2) % 3], { "action": "bid", "score": 0 })
 	t.eq(res["ok"], true, "最后一家不叫")
-	t.eq(room.phase, "playing", "叫分结束进入出牌")
+	t.eq(room.phase, "openHand", "叫分结束进入明牌阶段")
 	t.eq(room.landlordSeats, [first], "叫分最高者成为地主")
+	room.end_open_hand_phase()
 
 	print("=== 出牌校验 ===")
 	room.hands[0] = t.cards([[3, 2], [9, 1]])

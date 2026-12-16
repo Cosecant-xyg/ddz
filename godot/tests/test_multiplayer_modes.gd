@@ -51,7 +51,7 @@ static func _run_mode(t, mode_id: String) -> void:
 	else:
 		_finish_marker_setup(t, room, mode_id)
 
-	t.eq(room.phase, "playing", "%s 可进入出牌阶段" % mode_id)
+	t.eq(room.phase, "openHand", "%s 可进入明牌阶段" % mode_id)
 	t.ok(room.turnSeat != null, "%s 有首位出牌座位" % mode_id)
 	t.eq(_sum(room.landlordEntitlements), int(mode["landlordSlots"]), "%s 地主名额总数" % mode_id)
 	if mode_id != "classic3":

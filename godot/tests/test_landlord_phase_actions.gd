@@ -109,7 +109,7 @@ static func _first_player(t) -> void:
 	room.hands = [[], [], []]
 	var selected := LandlordPhaseActions.select_first_player(room, room.players["p0"], 1.0, false)
 	t.eq(selected["ok"], true, "地主可选择并列候选先手")
-	t.eq(room.phase, "playing", "先手选择后进入出牌")
+	t.eq(room.phase, "openHand", "先手选择后进入明牌阶段")
 	t.eq(room.turnSeat, 1, "首位出牌座位正确")
 
 	room = _room()

@@ -7,6 +7,7 @@ const PHASE_TEXT: Dictionary = {
 	"landlordCardSelection": "地主标记 · 挑选地主牌",
 	"firstPlayerSelection": "地主标记 · 决定先手",
 	"bidding": "叫分",
+	"openHand": "明牌阶段",
 	"playing": "出牌中",
 	"ended": "本局结束",
 }

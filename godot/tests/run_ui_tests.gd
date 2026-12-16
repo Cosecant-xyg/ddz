@@ -195,7 +195,11 @@ func _test_bidding_flow() -> void:
 			_check(false, "叫分（%s）" % str(bid_result.get("error", "")))
 			return
 		table.update_state(bid_result["state"])
-	_check(str(room.phase) == "playing", "叫分结束进入出牌")
+	_check(str(room.phase) == "openHand" or str(room.phase) == "playing", "叫分结束进入明牌阶段（或出牌）")
+	# 进入出牌阶段以便继续 UI 测试
+	if str(room.phase) == "openHand":
+		room.end_open_hand_phase()
+		table.update_state(State.build_state(room, bid_player))
 	table.update_state(State.build_state(room, bid_player))
 	_check(_card_count(table) == 20, "地主手牌 20 张")
 	_check(str(table.get("_hand_hint").text).contains("手牌"), "出牌阶段手牌信息正常")
@@ -401,7 +405,10 @@ func _test_marker_flow() -> void:
 			_check(false, "决定先手（%s）" % str(pick.get("error", "")))
 			return
 	table.update_state(State.build_state(room, landlord_id))
-	_check(str(room.phase) == "playing", "标记流程进入出牌阶段（实际 %s）" % str(room.phase))
+	_check(str(room.phase) == "openHand" or str(room.phase) == "playing", "标记流程进入明牌阶段（实际 %s）" % str(room.phase))
+	if str(room.phase) == "openHand":
+		room.end_open_hand_phase()
+		table.update_state(State.build_state(room, landlord_id))
 	var viewer_seat: int = room.seat_of(landlord_id)
 	_check(_card_count(table) == room.hands[viewer_seat].size(),
 		"地主手牌全部渲染（%d 张）" % room.hands[viewer_seat].size())
@@ -556,9 +563,11 @@ func _test_feature_panel() -> void:
 		if not bool(bid_result.get("ok", false)):
 			_check(false, "功能测试叫分（%s）" % str(bid_result.get("error", "")))
 			return
-	_check(str(room.phase) == "playing", "功能测试进入出牌阶段")
-	if str(room.phase) != "playing":
+	_check(str(room.phase) == "openHand" or str(room.phase) == "playing", "功能测试进入明牌阶段")
+	if str(room.phase) != "openHand" and str(room.phase) != "playing":
 		return
+	if str(room.phase) == "openHand":
+		room.end_open_hand_phase()
 
 	var turn_id := str(room.seats[int(room.turnSeat)])
 	var table = TableScene.instantiate()

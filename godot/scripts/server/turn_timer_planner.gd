@@ -10,11 +10,16 @@ const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")
 const BOT_PHASES: Array = [
 	"bidding",
 	"playing",
+	"openHand",
 	"landlordAssignment",
 	"landlordCardSelection",
 	"firstPlayerSelection",
 ]
 const MAX_BOT_STEPS_PER_TICK := 500
+
+
+## 明牌阶段持续时间（毫秒）。
+const OPEN_HAND_DURATION_MS := 10000
 
 
 ## 判断机器人当前是否应安排下一次行动；不写截止时间。
@@ -36,6 +41,12 @@ static func bot_deadline(now: int, delay_ms: int) -> int:
 ## 当阶段不是出牌、没有行动者或行动者为机器人时，三个值全部清零。
 static func sync_turn_timer(room: Room, runtime: Dictionary, player_is_bot: bool,
 		now: int, timeout_ms: int) -> Dictionary:
+	if room.phase == "openHand":
+		# 明牌阶段固定 10 秒倒计时
+		var turn_at := int(runtime.get("turnAt", 0))
+		if turn_at <= 0:
+			turn_at = now + OPEN_HAND_DURATION_MS
+		return { "turnAt": turn_at, "turnSeat": -1, "turnDeadline": turn_at }
 	if room.phase != "playing" or room.turnSeat == null:
 		return { "turnAt": 0, "turnSeat": -1, "turnDeadline": 0 }
 	var seat := int(room.turnSeat)
@@ -47,8 +58,10 @@ static func sync_turn_timer(room: Room, runtime: Dictionary, player_is_bot: bool
 	return { "turnAt": turn_at, "turnSeat": seat, "turnDeadline": turn_at }
 
 
-## 判断当前是否应处理真人出牌超时。
+## 判断当前是否应处理真人出牌超时（或明牌阶段结束）。
 static func should_handle_turn_timeout(room: Room, runtime: Dictionary, now: int) -> bool:
+	if room.phase == "openHand":
+		return int(runtime.get("turnAt", 0)) > 0 and int(runtime.get("turnAt", 0)) <= now
 	return AutomationPlanner.should_handle_timeout(
 		room.phase,
 		room.turnSeat,

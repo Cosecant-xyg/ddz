@@ -417,7 +417,8 @@ func _refresh_actions() -> void:
 		_send_play,
 		_send_move_seat,
 		func() -> void: _hand_view.clear_selection(),
-		_toggle_button
+		_toggle_button,
+		_send_gift,
 	)
 
 func _show_combo_choices(combos: Array) -> void:
@@ -438,10 +439,21 @@ func _send_play_with_key(key: String) -> void:
 
 
 func _send_move_seat() -> void:
+	var empty_seats: Array = []
 	for player in state.get("players", []):
 		if bool(player.get("empty", false)):
-			_send({ "action": "moveSeat", "targetSeat": int(player.get("seat", 0)) })
-			return
+			empty_seats.append(int(player.get("seat", 0)))
+	if empty_seats.is_empty():
+		set_status_line("没有空余座位")
+		return
+	var body := _open_modal("选择目标座位", "move_seat")
+	for target in empty_seats:
+		var btn := UiTheme.make_button("座位 %d" % (target + 1))
+		btn.pressed.connect(func() -> void:
+			_send({ "action": "moveSeat", "targetSeat": target })
+			_close_modal())
+		body.add_child(btn)
+	body.add_child(UiTheme.make_label("点击空座位移入", 13, UiTheme.MUTED))
 
 
 func _combo_box_clear() -> void:
@@ -536,6 +548,28 @@ func _toggle_button(title: String, is_on: bool, action: String) -> Button:
 	var button := UiTheme.make_button("%s：%s" % [title, "开" if is_on else "关"], is_on)
 	button.pressed.connect(func() -> void: _send({ "action": action, "enabled": not is_on }))
 	return button
+
+
+## 打开送礼弹窗供玩家选择礼物和对象。
+func _send_gift(target_seat: int) -> void:
+	var items: Array = state.get("socialGiftItems", [])
+	if items.is_empty():
+		set_status_line("暂无可用礼物")
+		return
+	var target_name := _seat_name(target_seat)
+	var body := _open_modal("送给 %s" % target_name, "gift")
+	for item in items:
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var item_id := str(item.get("id", ""))
+		var price := str(item.get("price", 0))
+		var btn := UiTheme.make_button("🏷 %s（%s 分）" % [str(item.get("name", "?")), price])
+		var button_seat := target_seat
+		btn.pressed.connect(func() -> void:
+			_send({ "action": "gift", "targetSeat": button_seat, "itemId": item_id })
+			_close_modal())
+		body.add_child(btn)
+	body.add_child(UiTheme.make_label("点击赠送礼物", 13, UiTheme.MUTED))
 
 
 func _append_history(entries: Array) -> void:
