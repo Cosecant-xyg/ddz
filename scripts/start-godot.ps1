@@ -38,20 +38,52 @@ function Get-GodotVersion([string]$path) {
   return [version]'0.0'
 }
 
+function Resolve-GodotExePath([string]$path) {
+  if ([string]::IsNullOrWhiteSpace($path)) { return '' }
+  $clean = $path.Trim().Trim([char[]]@('"', "'"))
+  if (-not $clean -or -not (Test-Path -LiteralPath $clean)) { return '' }
+  $item = Get-Item -LiteralPath $clean -ErrorAction SilentlyContinue
+  if (-not $item) { return '' }
+  if (-not $item.PSIsContainer) {
+    if ($item.Extension -ieq '.exe' -and $item.Name -notmatch 'console') { return $item.FullName }
+    return ''
+  }
+  $exes = @(Get-ChildItem -LiteralPath $item.FullName -Filter '*odot*.exe' -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -notmatch 'console' })
+  if ($exes.Count -eq 0) {
+    foreach ($dir in @(Get-ChildItem -LiteralPath $item.FullName -Directory -ErrorAction SilentlyContinue)) {
+      $exes += @(Get-ChildItem -LiteralPath $dir.FullName -Filter '*odot*.exe' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notmatch 'console' })
+    }
+  }
+  if ($exes.Count -eq 0) { return '' }
+  $best = @($exes | Sort-Object -Property @{ Expression = { Get-GodotVersion $_.FullName } } -Descending)[0]
+  return $best.FullName
+}
+
 function Find-GodotExe {
   if ($Exe) {
-    if (Test-Path -LiteralPath $Exe) { return (Resolve-Path -LiteralPath $Exe).Path }
-    Say "指定的 Godot 不存在：$Exe" 'Red'
+    $resolved = Resolve-GodotExePath $Exe
+    if ($resolved) { return $resolved }
+    Say "指定的 Godot 路径无效（需要 .exe 文件或包含 Godot .exe 的文件夹）：$Exe" 'Red'
     exit 1
   }
-  if ($env:GODOT_EXE -and (Test-Path -LiteralPath $env:GODOT_EXE)) { return (Resolve-Path -LiteralPath $env:GODOT_EXE).Path }
+  if ($env:GODOT_EXE) {
+    $resolved = Resolve-GodotExePath $env:GODOT_EXE
+    if ($resolved) { return $resolved }
+    Say "环境变量 GODOT_EXE 未指向有效的 Godot .exe：$env:GODOT_EXE" 'Yellow'
+  }
   $cached = ''
   if (Test-Path -LiteralPath $exeCache) {
     $cacheLine = (Get-Content -LiteralPath $exeCache -TotalCount 1).Trim()
-    if ($cacheLine -and (Test-Path -LiteralPath $cacheLine)) { $cached = $cacheLine }
+    $cached = Resolve-GodotExePath $cacheLine
   }
   $candidates = @()
+  $repoParent = Split-Path -Parent $repoRoot
+  $repoGrandParent = Split-Path -Parent $repoParent
   $roots = @(
+    $repoGrandParent,
+    $repoParent,
     (Join-Path $env:USERPROFILE 'godot'),
     (Join-Path $env:USERPROFILE 'Desktop'),
     (Join-Path $env:USERPROFILE 'Downloads'),
@@ -60,16 +92,21 @@ function Find-GodotExe {
     'C:\Program Files (x86)\Godot'
   )
   foreach ($root in $roots) {
-    if (-not (Test-Path -LiteralPath $root)) { continue }
+    if (-not $root -or -not (Test-Path -LiteralPath $root -PathType Container)) { continue }
     $items = @(Get-ChildItem -LiteralPath $root -Filter '*odot*.exe' -File -ErrorAction SilentlyContinue |
       Where-Object { $_.Name -notmatch 'console' })
     foreach ($item in $items) { $candidates += $item.FullName }
+    foreach ($dir in @(Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue)) {
+      $nested = @(Get-ChildItem -LiteralPath $dir.FullName -Filter '*odot*.exe' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notmatch 'console' })
+      foreach ($item in $nested) { $candidates += $item.FullName }
+    }
   }
   foreach ($cmd in @('godot', 'godot4', 'Godot')) {
     $found = Get-Command $cmd -ErrorAction SilentlyContinue
     if ($found) { $candidates += $found.Source }
   }
-  $candidates = @($candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -Unique)
+  $candidates = @($candidates | ForEach-Object { Resolve-GodotExePath $_ } | Where-Object { $_ } | Select-Object -Unique)
   if ($cached) { $candidates = @($candidates | Where-Object { $_ -ne $cached }) }
   if ($candidates.Count -gt 0) {
     $best = @($candidates | Sort-Object -Property @{ Expression = { Get-GodotVersion $_ } } -Descending)[0]
@@ -77,12 +114,13 @@ function Find-GodotExe {
   }
   if ($cached) { return $cached }
   Say '没有自动找到 Godot 4 可执行文件。' 'Yellow'
-  $manual = Ask '粘贴 Godot 4.x 的 Godot_v4.x-stable_win64.exe 完整路径'
-  if (-not $manual -or -not (Test-Path -LiteralPath $manual)) {
+  $manual = Ask '粘贴 Godot 4.x 的 Godot_v4.x-stable_win64.exe 完整路径（也可粘贴所在文件夹）'
+  $resolvedManual = Resolve-GodotExePath $manual
+  if (-not $resolvedManual) {
     Say '路径无效。可以从 https://godotengine.org/download 下载 4.5 正式版后重新运行。' 'Red'
     exit 1
   }
-  return (Resolve-Path -LiteralPath $manual).Path
+  return $resolvedManual
 }
 
 function Get-HeadlessExe([string]$exe) {
@@ -109,18 +147,55 @@ function Ensure-Import([string]$exe) {
 
 function Get-LanAddresses {
   $seen = @{}
-  $list = New-Object System.Collections.ArrayList
-  Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object {
-    $addr = $_.IPAddress
-    if ($addr -eq '127.0.0.1') { return }
-    if ($addr -like '169.254.*' -or $addr -like '198.1[89].*') { return }
-    if ($seen.ContainsKey($addr)) { return }
-    $seen[$addr] = $true
-    [void]$list.Add($addr)
+  $items = New-Object System.Collections.ArrayList
+  $nics = @([System.Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces())
+  foreach ($nic in $nics) {
+    if ($nic.OperationalStatus -ne [System.Net.NetworkInformation.OperationalStatus]::Up) { continue }
+    if ($nic.NetworkInterfaceType -eq [System.Net.NetworkInformation.NetworkInterfaceType]::Loopback) { continue }
+    $props = $nic.GetIPProperties()
+    $hasGateway = $false
+    foreach ($gw in @($props.GatewayAddresses)) {
+      if ($null -ne $gw.Address -and $gw.Address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork -and $gw.Address.IPAddressToString -ne '0.0.0.0') {
+        $hasGateway = $true
+        break
+      }
+    }
+    $desc = ("$($nic.Name) $($nic.Description)").Trim()
+    $isVpn = $desc -match 'Radmin|ZeroTier|Tailscale|WireGuard|OpenVPN|Hamachi|VPN'
+    $isVirtual = $desc -match 'VMware|VirtualBox|Hyper-V|vEthernet|WSL|Oray|Sangfor|TAP-Windows|TUN|Npcap|Loopback'
+    $isWifi = $desc -match 'Wi-?Fi|WLAN|Wireless|无线'
+    if ($isVpn -and $hasGateway) {
+      $priority = 1
+      if ($desc -match 'Radmin') { $label = 'Radmin VPN / 虚拟局域网工具' }
+      elseif ($desc -match 'ZeroTier') { $label = 'ZeroTier / 虚拟局域网工具' }
+      elseif ($desc -match 'Tailscale') { $label = 'Tailscale / 虚拟局域网工具' }
+      else { $label = 'VPN / 虚拟局域网工具' }
+    } elseif ($isVirtual -and -not $isVpn) {
+      $priority = 4
+      $label = '虚拟网卡（朋友通常无法用它直连）'
+    } elseif ($isVpn) {
+      $priority = 3
+      $label = 'VPN / 虚拟局域网工具'
+    } elseif ($hasGateway -and $isWifi) {
+      $priority = 0
+      $label = 'WLAN / 同一 Wi-Fi 通常用这个'
+    } elseif ($hasGateway) {
+      $priority = 0
+      $label = '以太网 / 同一局域网通常用这个'
+    } else {
+      $priority = 2
+      $label = '本机网卡'
+    }
+    foreach ($ua in @($props.UnicastAddresses)) {
+      if ($ua.Address.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) { continue }
+      $addr = $ua.Address.IPAddressToString
+      if ($addr -eq '127.0.0.1' -or $addr -like '169.254.*' -or $addr -like '198.18.*' -or $addr -like '198.19.*') { continue }
+      if ($seen.ContainsKey($addr)) { continue }
+      $seen[$addr] = $true
+      [void]$items.Add([pscustomobject]@{ Address = $addr; Label = $label; Priority = $priority })
+    }
   }
-  return @($list | Sort-Object @{ Expression = {
-    if ($_ -like '192.168.*') { 0 } elseif ($_ -like '10.*') { 1 } elseif ($_ -like '172.*') { 2 } else { 3 }
-  } })
+  return @($items | Sort-Object -Property Priority, Address)
 }
 
 function Ensure-FirewallRule([int]$port) {
@@ -156,9 +231,19 @@ if (-not (Test-Path -LiteralPath (Join-Path $godotDir 'project.godot'))) {
 }
 
 $godotExe = Find-GodotExe
-if (-not (Test-Path -LiteralPath $profileDir)) { New-Item -ItemType Directory -Path $profileDir -Force | Out-Null }
-if (-not (Test-Path -LiteralPath $exeCache) -or (Get-Content -LiteralPath $exeCache -TotalCount 1).Trim() -ne $godotExe) {
-  Set-Content -LiteralPath $exeCache -Value $godotExe -Encoding UTF8
+$resolvedExe = Resolve-GodotExePath $godotExe
+if (-not $resolvedExe -or -not (Test-Path -LiteralPath $resolvedExe -PathType Leaf)) {
+  Say "Godot 启动路径无效：$godotExe" 'Red'
+  exit 1
+}
+$godotExe = $resolvedExe
+try {
+  if (-not (Test-Path -LiteralPath $profileDir)) { New-Item -ItemType Directory -Path $profileDir -Force | Out-Null }
+  if (-not (Test-Path -LiteralPath $exeCache) -or (Get-Content -LiteralPath $exeCache -TotalCount 1).Trim() -ne $godotExe) {
+    Set-Content -LiteralPath $exeCache -Value $godotExe -Encoding UTF8
+  }
+} catch {
+  Say "无法保存 Godot 路径缓存（不影响启动）：$($_.Exception.Message)" 'DarkGray'
 }
 Say "使用 Godot：$godotExe" 'DarkGray'
 Ensure-Import $godotExe
@@ -196,8 +281,10 @@ if ($Action -eq 'server') {
   if ($fw -eq 'created') { Say "已添加防火墙入站规则（UDP $intPort）。" 'Green' }
   else {
     $ips = @(Get-LanAddresses)
-    if ($ips.Count -gt 0) { Say "局域网地址：$($ips[0]):$intPort" 'Green' }
-    if ($fw -eq 'failed') { Say '未能自动添加防火墙规则（需要管理员权限），局域网外可能连不进来。' 'Yellow' }
+    if ($ips.Count -gt 0) { Say "优先局域网地址：$($ips[0].Address):$intPort  [$($ips[0].Label)]" 'Green' }
+    if ($fw -eq 'failed') {
+      Say '未能自动添加防火墙规则（需要管理员权限）。同一局域网通常仍可连接；朋友连不上时请用管理员身份运行本脚本。' 'Yellow'
+    }
   }
   Say '专用服务器模式：所有玩家各自在游戏里建房/加入，房间码由建房玩家决定。' 'Gray'
   Say '按 Ctrl+C 或关闭窗口停止服务器。' 'Gray'
@@ -222,16 +309,18 @@ if ($Action -eq 'host') {
   $fw = Ensure-FirewallRule $intPort
   if ($fw -eq 'created') { Say "已添加防火墙入站规则（UDP $intPort）。" 'Green' }
   elseif ($fw -eq 'failed') {
-    Say '未能自动添加防火墙规则（需要管理员权限），局域网外可能连不进来。' 'Yellow'
-    Say "  以管理员运行 PowerShell 执行：New-NetFirewallRule -DisplayName 'DDZ 斗地主 Godot 端口 $intPort (UDP-In)' -Direction Inbound -Action Allow -Protocol UDP -LocalPort $intPort" 'Yellow'
+    Say '未能自动添加防火墙规则（需要管理员权限）。同一局域网通常仍可直连；若朋友连不上，右键本脚本“以管理员身份运行”再试。' 'Yellow'
+    Say "  手动放行：New-NetFirewallRule -DisplayName 'DDZ 斗地主 Godot 端口 $intPort (UDP-In)' -Direction Inbound -Action Allow -Protocol UDP -LocalPort $intPort" 'Yellow'
   }
   $ips = @(Get-LanAddresses)
   Say ''
   Say '================ 把这段发给朋友 ================' 'Green'
   Say "  房间码：$Room" 'Green'
   if ($ips.Count -gt 0) {
-    Say "  地址（局域网）：$($ips[0]):$intPort" 'Green'
-    foreach ($ip in $ips) { Say "    - $ip" 'DarkGray' }
+    $primary = $ips[0]
+    Say "  地址（优先尝试）：$($primary.Address):$intPort  [$($primary.Label)]" 'Green'
+    Say '  本机检测到的网络地址：' 'Gray'
+    foreach ($ip in $ips) { Say "    - $($ip.Address)  [$($ip.Label)]" 'DarkGray' }
   } else {
     Say '  没有检测到局域网 IPv4 地址，朋友暂时连不进来（本机自娱自乐可以选 127.0.0.1）。' 'Yellow'
   }
@@ -274,6 +363,18 @@ if ($Account) {
 $engineArgs = @('--path', "`"$godotDir`"")
 
 $allArgs = @($engineArgs + @('--') + $userArgs)
-Say "启动命令：`"$godotExe`" $($allArgs -join ' ')" 'DarkGray'
-Start-Process -FilePath $godotExe -ArgumentList $allArgs -WorkingDirectory $godotDir
-Say '游戏窗口已打开，祝你玩得开心。' 'Green'
+$launchArgs = @()
+foreach ($arg in $allArgs) {
+  if ($arg -match '\s' -and $arg -notmatch '^".*"$') { $launchArgs += "`"$arg`"" }
+  else { $launchArgs += $arg }
+}
+$displayArgs = ($allArgs | ForEach-Object { if ($_ -match '\s' -and $_ -notmatch '^".*"$') { "`"$_`"" } else { $_ } }) -join ' '
+Say "启动命令：`"$godotExe`" $displayArgs" 'DarkGray'
+$process = Start-Process -FilePath $godotExe -ArgumentList $launchArgs -WorkingDirectory $godotDir -PassThru
+Start-Sleep -Milliseconds 800
+if ($process.HasExited) {
+  Say "Godot 启动后立即退出（退出码 $($process.ExitCode)）。" 'Red'
+  Say "请手动尝试：`"$godotExe`" $displayArgs" 'Yellow'
+  exit 1
+}
+Say "游戏窗口已打开（PID $($process.Id)），祝你玩得开心。" 'Green'
