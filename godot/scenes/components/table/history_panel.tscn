@@ -1,0 +1,29 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/history_panel.gd" id="1_history"]
+
+[node name="HistoryPanel" type="MarginContainer"]
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+script = ExtResource("1_history")
+
+[node name="HistoryBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HistoryHint" type="Label" parent="HistoryBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_font_sizes/font_size = 11
+text = "按时间顺序记录出牌与阶段变化。"
+autowrap_mode = 2
+
+[node name="HistoryLog" type="RichTextLabel" parent="HistoryBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = true
+scroll_following = true
+text = "等待开局……"

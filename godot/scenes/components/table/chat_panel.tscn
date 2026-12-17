@@ -1,0 +1,39 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/chat_panel.gd" id="1_chat"]
+
+[node name="ChatPanel" type="MarginContainer"]
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+script = ExtResource("1_chat")
+
+[node name="ChatBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="ChatBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_font_sizes/font_size = 15
+text = "桌子上的话"
+
+[node name="ChatLog" type="VBoxContainer" parent="ChatBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 5
+
+[node name="ChatInput" type="LineEdit" parent="ChatBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+placeholder_text = "说句话……"
+max_length = 80
+
+[node name="ChatSendButton" type="Button" parent="ChatBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "发送"

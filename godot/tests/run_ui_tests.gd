@@ -100,9 +100,7 @@ func _test_bidding_flow() -> void:
 	var left_rail_wrapper = table.get("_left_rail_wrapper")
 	var left_rail_body = table.get("_left_rail_body")
 	var left_rail_title = table.get("_left_rail_title")
-	var counter_toggle: Button = table.get("_counter_toggle")
-	var counter_grid = table.get("_counter_grid")
-	var counter_sub: Label = table.get("_counter_sub")
+	var counter_panel = table.get("_counter_panel")
 	var rail_toggle: Button = table.get("_rail_collapse")
 	var right_rail = table.get("_right_rail")
 	var right_rail_wrapper = table.get("_right_rail_wrapper")
@@ -110,7 +108,7 @@ func _test_bidding_flow() -> void:
 	var rail_title = table.get("_rail_title")
 	_check(left_toggle != null and left_rail != null and left_rail_wrapper != null \
 			and left_rail_body != null and left_rail_title != null, "左侧栏折叠控件已绑定")
-	_check(counter_toggle != null and counter_grid != null and counter_sub != null, "记牌器折叠控件已绑定")
+	_check(counter_panel != null, "记牌器子场景已绑定")
 	_check(rail_toggle != null and right_rail != null and right_rail_wrapper != null, "历史侧栏折叠控件已绑定")
 	_check(info_tabs != null and rail_title != null, "历史侧栏标题和内容区已绑定")
 	if left_toggle != null and left_rail != null and left_rail_wrapper != null \
@@ -126,7 +124,10 @@ func _test_bidding_flow() -> void:
 		left_toggle.pressed.emit()
 		_check(not left_rail_body.visible and not left_rail_title.visible, "左侧工具栏可重新收起")
 		_check(left_toggle.text == ">", "左侧栏重新收起后箭头再次指向右侧")
-	if counter_toggle != null and counter_grid != null and counter_sub != null:
+	if counter_panel != null:
+		var counter_toggle: Button = counter_panel.get_node("%CounterToggleButton")
+		var counter_grid: GridContainer = counter_panel.get_node("%CounterGrid")
+		var counter_sub: Label = counter_panel.get_node("%CounterSub")
 		_check(counter_grid.visible and counter_sub.visible, "记牌器默认展开")
 		counter_toggle.pressed.emit()
 		_check(not counter_grid.visible and not counter_sub.visible, "记牌器内容可折叠")
@@ -134,6 +135,28 @@ func _test_bidding_flow() -> void:
 		counter_toggle.pressed.emit()
 		_check(counter_grid.visible and counter_sub.visible, "记牌器可重新展开")
 		_check(counter_toggle.text == "▾", "记牌器展开后显示向下箭头")
+
+	# 聊天子场景：输入框回车/发送只提交干净文本，空输入不产生动作。
+	var chat_panel = table.get("_chat_panel")
+	_check(chat_panel != null, "聊天子场景已绑定")
+	if chat_panel != null:
+		var chat_input: LineEdit = chat_panel.get_node("%ChatInput")
+		var chat_send: Button = chat_panel.get_node("%ChatSendButton")
+		var chat_requests: Array = []
+		table.action_requested.connect(func(body: Dictionary) -> void: chat_requests.append(body))
+		chat_input.text = "  你好  "
+		chat_send.pressed.emit()
+		_check(chat_requests.size() == 1 and str(chat_requests[0].get("action", "")) == "chat"
+				and str(chat_requests[0].get("text", "")) == "你好",
+			"聊天子场景发送去首尾空格的聊天动作")
+		_check(chat_input.text == "", "发送聊天后输入框清空")
+		chat_input.text = "   "
+		chat_send.pressed.emit()
+		_check(chat_requests.size() == 1, "空白聊天不会发送动作")
+		chat_input.text = "回车消息"
+		chat_input.text_submitted.emit(chat_input.text)
+		_check(chat_requests.size() == 2 and str(chat_requests[1].get("text", "")) == "回车消息",
+			"聊天子场景支持回车提交")
 	if rail_toggle != null and right_rail != null and right_rail_wrapper != null \
 			and info_tabs != null and rail_title != null:
 		_check(not info_tabs.visible and not rail_title.visible, "右侧信息栏默认收起")
@@ -222,7 +245,8 @@ func _test_bidding_flow() -> void:
 	_check(turn_prompt != null and turn_prompt.visible
 			and (str(turn_prompt.text).contains("轮到你了") or str(turn_prompt.text).contains("等待")),
 		"回合计时区分本家与其他玩家")
-	_check(not str(table.get("_history_log").text).is_empty(), "历史记录已渲染")
+	var history_log: RichTextLabel = table.get("_history_panel").get_node("%HistoryLog")
+	_check(not str(history_log.text).is_empty(), "历史记录已渲染")
 
 	# 回归：选牌后“出牌”按钮必须立即从禁用变为可用，并能发送当前选牌。
 	var play_actions: Array = []
@@ -747,6 +771,8 @@ func _test_feature_panel() -> void:
 	var info_tabs = table.get("_info_tabs")
 	_check(info_tabs != null and int(info_tabs.get_tab_count()) == 3, "信息栏包含三个页签")
 	if info_tabs != null and int(info_tabs.get_tab_count()) == 3:
+		_check(str(info_tabs.get_tab_title(0)) == "历史记录", "第一个页签名为历史记录")
+		_check(str(info_tabs.get_tab_title(1)) == "聊天", "第二个页签名为聊天")
 		_check(str(info_tabs.get_tab_title(2)) == "手牌一览", "第三个页签名为手牌一览")
 	if export_button != null:
 		_check(export_button.disabled, "对局进行中导出按钮禁用")
@@ -979,7 +1005,11 @@ func _find_button(node, prefix: String) -> Button:
 
 
 func _check_counter_remaining_explicit(table, deck_count: int, room) -> void:
-	var counter_grid = table.get("_counter_grid")
+	var counter_panel = table.get("_counter_panel")
+	if counter_panel == null:
+		_check(false, "记牌器子场景已绑定")
+		return
+	var counter_grid: GridContainer = counter_panel.get_node("%CounterGrid")
 	if counter_grid == null or counter_grid.get_child_count() != 15:
 		_check(false, "记牌器包含 15 个点数")
 		return
@@ -994,7 +1024,11 @@ func _check_counter_remaining_explicit(table, deck_count: int, room) -> void:
 
 
 func _check_counter_json_keys(table) -> void:
-	var counter_grid = table.get("_counter_grid")
+	var counter_panel = table.get("_counter_panel")
+	if counter_panel == null:
+		_check(false, "JSON 记牌器回归：记牌器子场景已绑定")
+		return
+	var counter_grid: GridContainer = counter_panel.get_node("%CounterGrid")
 	if counter_grid == null or counter_grid.get_child_count() != 15:
 		_check(false, "JSON 记牌器回归：记牌器包含 15 个点数")
 		return

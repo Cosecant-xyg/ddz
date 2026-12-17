@@ -8,15 +8,15 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const HandView = preload("res://scripts/ui/hand_view.gd")
 const RoundTableLayout = preload("res://scripts/ui/round_table_layout.gd")
 const TableActionsView = preload("res://scripts/ui/table_actions_view.gd")
-const TableChatView = preload("res://scripts/ui/table_chat_view.gd")
+const TableChatPanel = preload("res://scripts/ui/components/chat_panel.gd")
 const TableComboChoiceView = preload("res://scripts/ui/table_combo_choice_view.gd")
 const TableTestConfigView = preload("res://scripts/ui/table_test_config_view.gd")
-const TableCounterView = preload("res://scripts/ui/table_counter_view.gd")
+const TableCounterPanel = preload("res://scripts/ui/components/counter_panel.gd")
 const TableStatusView = preload("res://scripts/ui/table_status_view.gd")
 const TableCountdownView = preload("res://scripts/ui/table_countdown_view.gd")
 const TableCenterView = preload("res://scripts/ui/table_center_view.gd")
 const TableHandInfoView = preload("res://scripts/ui/table_hand_info_view.gd")
-const TableHistoryView = preload("res://scripts/ui/table_history_view.gd")
+const TableHistoryPanel = preload("res://scripts/ui/components/history_panel.gd")
 const TableRailView = preload("res://scripts/ui/table_rail_view.gd")
 const TableRoundView = preload("res://scripts/ui/table_round_view.gd")
 const TableOpenHandView = preload("res://scripts/ui/table_open_hand_view.gd")
@@ -26,7 +26,6 @@ const Util = preload("res://scripts/core/util.gd")
 const TURN_TIMEOUT_MS := 30000
 
 var state: Dictionary = {}
-var _last_seq := 0
 var _selected_ids: Array = []
 var _pending_play_ids: Array = []
 var _play_button: Button = null
@@ -48,9 +47,7 @@ var _hint_controller := TableHintController.new()
 @onready var _open_hand_popup: PanelContainer = %OpenHandPopup
 @onready var _open_hand_title: Label = %OpenHandTitle
 @onready var _open_hand_cards: HBoxContainer = %OpenHandCards
-@onready var _counter_grid: GridContainer = %CounterGrid
-@onready var _counter_sub: Label = %CounterSub
-@onready var _counter_toggle: Button = %CounterToggleButton
+@onready var _counter_panel: TableCounterPanel = %CounterPanel
 @onready var _left_rail_wrapper: HBoxContainer = %LeftRailWrapper
 @onready var _left_rail: VBoxContainer = %LeftRail
 @onready var _left_rail_body: VBoxContainer = %LeftBody
@@ -75,10 +72,8 @@ var _hint_controller := TableHintController.new()
 @onready var _group_box: VBoxContainer = %GroupBox
 @onready var _settlement_box: VBoxContainer = %SettlementBox
 @onready var _combo_box: VBoxContainer = %ComboBox
-@onready var _history_log: RichTextLabel = %HistoryLog
-@onready var _chat_log: VBoxContainer = %ChatLog
-@onready var _chat_input: LineEdit = %ChatInput
-@onready var _chat_send_button: Button = %ChatSendButton
+@onready var _history_panel: TableHistoryPanel = %HistoryPanel
+@onready var _chat_panel: TableChatPanel = %ChatPanel
 @onready var _hand_view: HandView = %HandView
 @onready var _hand_hint: Label = %HandHint
 @onready var _preview_bar: HBoxContainer = %PreviewBar
@@ -97,8 +92,6 @@ var _hint_controller := TableHintController.new()
 
 var _test_built := false
 var _test_controls: Dictionary = {}
-var _history_text := ""
-var _history_entries: Array = []
 var _bottom_expanded := false
 var _modal_layer: Control = null
 var _modal_panel: PanelContainer = null
@@ -117,6 +110,10 @@ var _auto_hint_sent_key := ""
 
 
 func _ready() -> void:
+	# 子场景实例名用于代码接线；TabContainer 的页签标题保持玩家可读的中文。
+	if _info_tabs.get_tab_count() >= 2:
+		_info_tabs.set_tab_title(0, "历史记录")
+		_info_tabs.set_tab_title(1, "聊天")
 	_leave_button.pressed.connect(func() -> void: leave_requested.emit())
 	_rules_button.pressed.connect(_open_rules)
 	_scoreboard_button.pressed.connect(_open_scoreboard)
@@ -125,9 +122,7 @@ func _ready() -> void:
 	_left_rail_collapse.pressed.connect(_toggle_left_rail)
 	_rail_collapse.pressed.connect(_toggle_info_rail)
 	_bottom_toggle.pressed.connect(_toggle_bottom_cards)
-	_counter_toggle.pressed.connect(_toggle_counter)
-	_chat_send_button.pressed.connect(_send_chat)
-	_chat_input.text_submitted.connect(func(_text: String) -> void: _send_chat())
+	_chat_panel.message_submitted.connect(_on_chat_message_submitted)
 	_cancel_preview_btn.pressed.connect(func() -> void: _send({ "action": "toggleAutoPlay", "enabled": false }))
 	_hand_view.selection_changed.connect(_on_selection_changed)
 	_table_area.resized.connect(_layout_round_seats)
@@ -150,12 +145,8 @@ func update_state(new_state: Dictionary) -> void:
 	state = new_state
 	_hide_open_hand()
 	if bool(state.get("historyReset", false)):
-		_last_seq = 0
-		_history_text = ""
-		_history_entries = []
-		if _history_log != null:
-			_history_log.text = ""
-	_append_history(state.get("history", []))
+		_history_panel.reset()
+	_history_panel.append_entries(state.get("history", []))
 	_refresh_topbar()
 	_refresh_counter()
 	_refresh_opponents()
@@ -284,10 +275,10 @@ func _refresh_topbar() -> void:
 
 
 func _refresh_counter() -> void:
-	if _counter_grid == null:
+	if _counter_panel == null:
 		return
 	var decks := int((state.get("mode", {}) as Dictionary).get("deckCount", 1))
-	TableCounterView.render(_counter_grid, state.get("playedCounts", {}), decks)
+	_counter_panel.render_counts(state.get("playedCounts", {}), decks)
 
 
 func _refresh_status() -> void:
@@ -365,7 +356,8 @@ func _refresh_hand_hint() -> void:
 	TableHandInfoView.render(_hand_hint, state, _selected_ids.size(), _format_score)
 
 func _refresh_chat() -> void:
-	TableChatView.render(_chat_log, state.get("chatMessages", []))
+	if _chat_panel != null:
+		_chat_panel.render_messages(state.get("chatMessages", []))
 
 func _refresh_test_panel() -> void:
 	var editable := bool(state.get("canEditTestConfig", false))
@@ -441,13 +433,7 @@ func _combo_box_clear() -> void:
 	TableComboChoiceView.clear(_combo_box)
 
 
-func _send_chat() -> void:
-	if _chat_input == null:
-		return
-	var text := _chat_input.text.strip_edges()
-	if text == "":
-		return
-	_chat_input.text = ""
+func _on_chat_message_submitted(text: String) -> void:
 	_send({ "action": "chat", "text": text })
 
 
@@ -516,32 +502,12 @@ func _set_bottom_cards_expanded(expanded: bool) -> void:
 	_layout_round_seats.call_deferred()
 
 
-func _toggle_counter() -> void:
-	TableRailView.set_counter_expanded(
-		_counter_grid,
-		_counter_sub,
-		_counter_toggle,
-		not _counter_grid.visible
-	)
-
 
 func _toggle_button(title: String, is_on: bool, action: String) -> Button:
 	var button := UiTheme.make_button("%s：%s" % [title, "开" if is_on else "关"], is_on)
 	button.pressed.connect(func() -> void: _send({ "action": action, "enabled": not is_on }))
 	return button
 
-
-func _append_history(entries: Array) -> void:
-	var old_last_seq := _last_seq
-	var result := TableHistoryView.append(_history_log, entries, _last_seq, _history_text)
-	_last_seq = int(result["lastSeq"])
-	_history_text = str(result["text"])
-	for entry in entries:
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		var data: Dictionary = entry
-		if int(data.get("seq", 0)) > old_last_seq:
-			_history_entries.append(data)
 
 
 func _seat_name(seat: int) -> String:
@@ -1114,7 +1080,9 @@ static func export_round_events(room_state: Dictionary) -> Array:
 
 ## state.history 只是增量游标，导出必须使用界面自己累积的完整事件流。
 func _current_export_events() -> Array:
-	var entries: Array = _history_entries if not _history_entries.is_empty() else state.get("history", [])
+	var entries: Array = _history_panel.get_entries()
+	if entries.is_empty():
+		entries = state.get("history", [])
 	var result: Array = []
 	for entry in entries:
 		if typeof(entry) != TYPE_DICTIONARY:
