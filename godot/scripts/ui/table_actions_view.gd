@@ -116,6 +116,7 @@ static func build(
 		var pass_btn := UiTheme.make_button("不要")
 		pass_btn.disabled = state.get("currentCombo") == null
 		pass_btn.pressed.connect(func() -> void:
+			clear_selection.call()
 			send_action.call({ "action": "pass" }))
 		actions.add_child(pass_btn)
 		var hint_btn := UiTheme.make_button("提示")

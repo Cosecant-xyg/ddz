@@ -233,6 +233,7 @@ func _force_back_to_lobby() -> void:
 
 func _back_to_lobby(message: String, is_error: bool) -> void:
 	table_screen.visible = false
+	table_screen.get_play_voice().reset_session()
 	lobby.visible = true
 	lobby.set_status(message, is_error)
 	if local_server != null:

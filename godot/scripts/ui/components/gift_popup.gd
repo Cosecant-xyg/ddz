@@ -19,14 +19,14 @@ const GAP := 8.0
 var _target_seat := -1
 var _target_name := ""
 var _items: Array = []
+var _opened_frame := -1
 
 
 func _ready() -> void:
 	visible = false
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_close_button.pressed.connect(hide_popup)
 	_panel.gui_input.connect(_on_panel_input)
-	gui_input.connect(_on_root_input)
 	var close_style := StyleBoxFlat.new()
 	close_style.bg_color = Color(0, 0, 0, 0)
 	close_style.border_color = Color(0, 0, 0, 0)
@@ -44,15 +44,15 @@ func _ready() -> void:
 func show_for(target_seat: int, target_name: String, items: Array, anchor_global: Vector2) -> void:
 	_target_seat = target_seat
 	_target_name = target_name
-	_items = items
-	_render_items(items)
+	_items = items.duplicate(true)
+	_render_items(_items)
 	_title.text = "送给 %s" % target_name
+	_opened_frame = Engine.get_process_frames()
 	visible = true
 	_panel.reset_size()
 	_panel.size = Vector2(PANEL_WIDTH, 0.0)
 	_position_near(anchor_global)
 	call_deferred("_position_near", anchor_global)
-	_close_button.grab_focus.call_deferred()
 
 
 func hide_popup() -> void:
@@ -125,14 +125,6 @@ func _on_panel_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-func _on_root_input(event: InputEvent) -> void:
-	if not visible:
-		return
-	if event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
-			accept_event()
-			hide_popup()
-
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
@@ -144,7 +136,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed \
 			and (event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT):
 		# 全屏透明捕获层会优先消费面板外点击；这里兜底未命中 Control 的输入。
-		if not _panel.get_global_rect().has_point(event.position):
+		if Engine.get_process_frames() > _opened_frame \
+				and not _panel.get_global_rect().has_point(event.position):
 			hide_popup()
 
 

@@ -110,6 +110,13 @@ layout_mode = 2
 tooltip_text = "导出本局对局记录（Text）"
 theme_type_variation = &"GhostButton"
 text = "导出记录"
+[node name="SettingsButton" type="Button" parent="TopBarContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 34)
+layout_mode = 2
+tooltip_text = "设置与音量"
+theme_type_variation = &"GhostButton"
+text = "⚙"
 [node name="LeaveButton" type="Button" parent="TopBarContent"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(94, 36)

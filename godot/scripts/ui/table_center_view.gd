@@ -151,24 +151,32 @@ static func render_settlement(
 	var data: Dictionary = settlement
 	var landlord_won := bool(data.get("landlordWon", false))
 	box.add_child(UiTheme.make_label(
-		"本局结束：%s阵营获胜 ｜ 总分 %s ｜ 倍率 x%s" % [
-			"地主" if landlord_won else "农民",
+		"%s阵营获胜" % ("地主" if landlord_won else "农民"),
+		16,
+		UiTheme.ACCENT
+	))
+	box.add_child(UiTheme.make_label(
+		"本局总分 %s ｜ 倍率 x%s" % [
 			str(format_score.call(data.get("poolScore", 0))),
 			str(format_score.call(data.get("multiplier", 1))),
 		],
-		15,
-		UiTheme.ACCENT
+		13,
+		UiTheme.MUTED
 	))
 	var player_ids: Array = data.get("playerIds", [])
 	var deltas: Array = data.get("deltas", [])
 	var scores: Array = data.get("endScores", [])
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	var grid_center := CenterContainer.new()
+	grid_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var grid := GridContainer.new()
+	grid.columns = player_ids.size() if player_ids.size() <= 4 else 3
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 6)
 	for index in player_ids.size():
 		var name := str(player_name_by_id.call(str(player_ids[index])))
 		var delta := float(deltas[index]) if index < deltas.size() else 0.0
 		var score := float(scores[index]) if index < scores.size() else 0.0
-		row.add_child(UiTheme.make_label(
+		var entry := UiTheme.make_label(
 			"%s %s%s（%s）" % [
 				name,
 				"+" if delta >= 0 else "",
@@ -177,5 +185,9 @@ static func render_settlement(
 			],
 			13,
 			UiTheme.ACCENT_2 if delta >= 0 else UiTheme.DANGER
-		))
-	box.add_child(row)
+		)
+		entry.custom_minimum_size = Vector2(116, 0)
+		entry.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		grid.add_child(entry)
+	grid_center.add_child(grid)
+	box.add_child(grid_center)

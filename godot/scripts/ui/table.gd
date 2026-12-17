@@ -27,6 +27,9 @@ var _archives: Array = []
 var _archives_loaded := false
 var _archives_count := -1
 var _auto_hint_sent_key := ""
+var _gift_target_seat := -1
+var _gift_target_player_id := ""
+var _gift_viewer_id := ""
 
 @onready var _top_bar = %TopBar
 @onready var _table_board = %TableBoard
@@ -36,12 +39,14 @@ var _auto_hint_sent_key := ""
 @onready var _modal_component = %ModalLayer
 @onready var _export_dialog = %ExportDialog
 @onready var _gift_popup = %GiftPopup
+@onready var _play_voice = %PlayVoice
 
 
 func _ready() -> void:
 	_top_bar.rules_requested.connect(_open_rules)
 	_top_bar.scoreboard_requested.connect(_open_scoreboard)
 	_top_bar.export_requested.connect(_open_export_dialog)
+	_top_bar.settings_requested.connect(_open_settings)
 	_top_bar.leave_requested.connect(func() -> void: leave_requested.emit())
 
 	_left_rail.test_config_submitted.connect(func(config: Dictionary) -> void:
@@ -77,8 +82,7 @@ func _ready() -> void:
 func update_state(new_state: Dictionary) -> void:
 	state = new_state
 	_table_board.hide_open_hand()
-	if _gift_popup != null:
-		_gift_popup.hide_popup()
+	_close_gift_if_invalid()
 	if bool(state.get("historyReset", false)):
 		_right_rail.reset_history()
 	_right_rail.append_history(state.get("history", []))
@@ -93,6 +97,7 @@ func update_state(new_state: Dictionary) -> void:
 	_refresh_preview()
 	_refresh_actions()
 	_refresh_export_button()
+	_play_voice.sync_state(state)
 	_maybe_auto_hint()
 
 
@@ -124,7 +129,10 @@ func handle_result(action: String, data: Dictionary) -> void:
 func handle_error(action: String, message: String, details: Dictionary) -> void:
 	set_status_line(message, true)
 	if action == "play" and details.has("combos"):
-		_pending_play_ids = _selected_ids.duplicate()
+		if _selected_ids.is_empty() and not _pending_play_ids.is_empty():
+			_hand_panel.set_selection(_pending_play_ids)
+		if not _selected_ids.is_empty():
+			_pending_play_ids = _selected_ids.duplicate()
 		_show_combo_choices(details["combos"])
 
 
@@ -228,16 +236,20 @@ func _show_combo_choices(combos: Array) -> void:
 
 
 func _send_play() -> void:
-	_pending_play_ids = _selected_ids.duplicate()
-	_send({ "action": "play", "cardIds": _selected_ids })
+	var play_ids := _selected_ids.duplicate()
+	_pending_play_ids = play_ids.duplicate()
+	_send({ "action": "play", "cardIds": play_ids })
 	_combo_box_clear()
+	_hand_panel.clear_selection()
 
 
 func _send_play_with_key(key: String) -> void:
 	if _pending_play_ids.is_empty():
 		return
-	_send({ "action": "play", "cardIds": _pending_play_ids, "declaredKey": key })
+	var play_ids := _pending_play_ids.duplicate()
+	_send({ "action": "play", "cardIds": play_ids, "declaredKey": key })
 	_combo_box_clear()
+	_hand_panel.clear_selection()
 
 
 func _combo_box_clear() -> void:
@@ -285,14 +297,63 @@ func _on_seat_right_clicked(target_seat: int, anchor: Vector2) -> void:
 	if target_player.is_empty() or bool(target_player.get("empty", false)):
 		return
 	var viewer_id := str(state.get("viewerId", ""))
-	if viewer_id != "" and str(target_player.get("id", "")) == viewer_id:
+	var target_player_id := str(target_player.get("id", ""))
+	if target_player_id == "" or target_player_id == viewer_id:
 		return
+	_gift_target_seat = target_seat
+	_gift_target_player_id = target_player_id
+	_gift_viewer_id = viewer_id
 	_gift_popup.show_for(
 		target_seat,
 		str(target_player.get("name", "座位 %d" % (target_seat + 1))),
 		items,
 		anchor
 	)
+
+
+func _close_gift_if_invalid() -> void:
+	if _gift_popup == null or not _gift_popup.is_open():
+		return
+	var viewer_id := str(state.get("viewerId", ""))
+	if state.is_empty() or viewer_id != _gift_viewer_id \
+			or _gift_popup.get_target_seat() != _gift_target_seat:
+		_gift_popup.hide_popup()
+		return
+	for player in state.get("players", []):
+		if int(player.get("seat", -1)) != _gift_target_seat:
+			continue
+		var player_id := str(player.get("id", ""))
+		if bool(player.get("empty", false)) or player_id == "" \
+				or player_id != _gift_target_player_id or player_id == viewer_id:
+			_gift_popup.hide_popup()
+		return
+	_gift_popup.hide_popup()
+
+
+func _input(event: InputEvent) -> void:
+	# 席位卡片内可能有“换位/踢出”等按钮，右键不依赖子控件冒泡，统一由牌桌命中。
+	if not (event is InputEventMouseButton) or not event.pressed \
+			or event.button_index != MOUSE_BUTTON_RIGHT:
+		return
+	if not is_visible_in_tree() or _table_board == null or _gift_popup == null:
+		return
+	if _modal_layer != null and _modal_layer.visible:
+		return
+	var point: Vector2 = (event as InputEventMouseButton).position
+	if _gift_popup.is_open() \
+			and _gift_popup.get_panel().get_global_rect().has_point(point):
+		return
+	var seat: int = int(_table_board.seat_at_global_point(point))
+	if seat < 0:
+		if _gift_popup.is_open():
+			_gift_popup.hide_popup()
+		return
+	var anchor: Vector2 = point
+	var seat_panel: Control = _table_board.get_seat_panel(seat)
+	if seat_panel != null:
+		anchor = seat_panel.global_position + Vector2(seat_panel.size.x, seat_panel.size.y * 0.5)
+	_on_seat_right_clicked(seat, anchor)
+	get_viewport().set_input_as_handled()
 
 
 func _on_gift_selected(target_seat: int, item_id: String) -> void:
@@ -348,6 +409,10 @@ func get_hand_panel():
 
 func get_gift_popup():
 	return _gift_popup
+
+
+func get_play_voice():
+	return _play_voice
 
 
 static func bomb_signature_of(room_state: Dictionary) -> String:
@@ -407,6 +472,12 @@ static func archive_delta_for(archive: Dictionary, player: Dictionary) -> Varian
 # ---------------------------------------------------------------------------
 # 对局记录导出（对齐网页版 saveHistory）
 # ---------------------------------------------------------------------------
+
+func _open_settings() -> void:
+	_modal_mode = "settings"
+	var settings = _modal_component.show_settings(_play_voice.get_volume_percent())
+	if settings != null and settings.has_signal("volume_changed"):
+		settings.connect("volume_changed", Callable(_play_voice, "set_volume_percent"))
 
 func _open_export_dialog() -> void:
 	if str(state.get("phase", "")) != "ended" or typeof(state.get("settlement")) != TYPE_DICTIONARY:

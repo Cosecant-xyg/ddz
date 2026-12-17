@@ -63,6 +63,8 @@ static func _decision_permissions_and_multipliers(t) -> void:
 	t.eq(room.multiplier, 2, "加倍卡倍率 ×2")
 	t.eq(room.roundScore, 20, "加倍卡总分 ×2")
 	t.ok(room.doubleCardSeats.has(0), "加倍卡记录到座位状态")
+	t.eq(str(room.lastAction.get("type", "")), "doubleCard", "加倍同步记录为可播报动作")
+	t.eq(int(room.lastAction.get("seat", -1)), 0, "加倍动作携带座位")
 	t.eq(bool(State.build_state(room, "p0").get("yourDoubleCard", false)), true, "快照反映本人已加倍")
 
 	var duplicate: Dictionary = Actions.handle(room, "p0", { "action": "useDoubleCard" })
@@ -76,6 +78,8 @@ static func _decision_permissions_and_multipliers(t) -> void:
 	t.eq(bool(open_result.get("ok", false)), true, "加倍后可继续明牌")
 	t.eq(room.multiplier, 4, "加倍卡与明牌叠加为 x4")
 	t.eq(room.roundScore, 40, "叠加后总分为 40")
+	t.eq(str(room.lastAction.get("type", "")), "openHand", "明牌同步记录为可播报动作")
+	t.eq(int(room.lastAction.get("seat", -1)), 0, "明牌动作携带座位")
 	t.eq(room.phase, "postLandlordDecision", "选择期间不会提前进入出牌")
 	var duplicate_open: Dictionary = Actions.handle(room, "p0", { "action": "declareOpenHand" })
 	t.eq(str(duplicate_open.get("error", "")), "本局已经明牌", "重复明牌错误文案")

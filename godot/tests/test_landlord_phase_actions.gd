@@ -43,6 +43,8 @@ static func _bid(t) -> void:
 	var result := LandlordPhaseActions.bid(room, room.players["p0"], 2.0)
 	t.eq(result["ok"], true, "JSON 风格整数叫分成功")
 	t.eq(room.bids[0], 2, "叫分写入座位")
+	t.eq(str(room.lastAction.get("type", "")), "bid", "叫分同步记录为可播报动作")
+	t.eq(int(room.lastAction.get("score", -1)), 2, "叫分动作携带分数")
 	t.eq(room.bidTurnSeat, 1, "叫分后轮到下一家")
 	var again := LandlordPhaseActions.bid(room, room.players["p0"], 0)
 	t.eq(again["statusCode"], 409, "同一家不能重复叫分")

@@ -3,7 +3,7 @@
 **仓库根目录**：`D:\software\Godot\doudizhu\ddz-main`
 **唯一主工程**：`godot/`
 **引擎版本**：Godot 4.5.1（Forward Plus / GL Compatibility）
-**最近更新**：2026-12-17（送礼入口改为右键其他玩家席位打开紧凑浮层，底部操作区不再占用送礼按钮；保留手牌悬停平滑上浮/回落动画。核心、UI、联机三套无头测试全部通过）
+**最近更新**：2026-12-18（新增叫分/加倍/明牌语音：不叫、1分、2分、3分、加倍、明牌共 6 段 Kangkang 男声 WAV，语音资源累计 99 段；Room 统一通过 `record_last_action()` 记录叫分、加倍、明牌、出牌、不要，真人、机器人和 AI 托管共用同一事件源，重复快照不重播；右上角齿轮设置与可实时调节、自动保存的提示音音量滑块保留。完成代码与 `.tscn` 模块化审计：共 18 个 `.tscn`、15 个牌桌组件子场景，`table.tscn` 为组合根；主要剩余技术债为 `room.gd`、`table.gd`、`table_board.gd` 偏大及少量动态节点。核心、UI、联机三套无头测试全部通过）
 **维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
 
 ---
@@ -49,12 +49,15 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 - 地主选牌限时：标记模式的 `landlordCardSelection` 阶段限时 20 秒；超时后系统按 `pending_group_picks()` 与地主名额，把未领取地主牌组随机补齐并继续进入加倍/明牌询问，不丢牌、不重复分配。
 - 创建/加入房间、本机开服、房间码、换座、移出玩家、添加 AI。等待或结束后，普通真人可移动到空位，也可与任意已入座玩家（含 AI）交换座位；机器人不能自主换位。房主可踢出其他真人或 AI，不能踢自己；被踢真人加入该房间禁入名单，不能重新加入。换座和踢人操作位于圆桌席位卡片上，普通玩家看到“去此座 / 换位”，房主额外看到“踢出”，自己的席位不显示操作按钮。
 - 测试模式配置：农民手牌数、地主胜场名额、农民胜场条件和地主牌可见性。
+- 聊天记录保留至退出房间：不再按 10 秒时间过期，跨牌局保留（清空聊天仅由用户主动操作），单房间最多保留最近 500 条；聊天面板使用 `ScrollContainer` 全量渲染并自动滚动到最新一条。
 - 牌局历史、聊天、记牌器、结算展示和当前回合提示；左侧“牌局工具”栏和右侧历史/聊天栏默认收起，只保留窄折叠把手，中央牌桌优先占用横向空间。动态重复内容由独立 UI 视图模块构建，`table.gd` 保留状态接线与动作转发；历史记录、聊天和记牌器已拆为独立 `.tscn` 子场景实例，由各自组件脚本封装输入、事件流和折叠状态。展开后左侧按钮显示 `<`、右侧按钮显示 `>`，收起时分别显示 `>`、`<`；记牌器在展开的左侧栏内使用 `▾` / `▸` 独立折叠。地主底牌默认只显示顶部的“地主牌 ▸”紧凑入口，点击后才展开小尺寸底牌，再次点击即可收起。记牌器不再显示多余标题文字，每个点数紧凑显示“已出 / 剩余”（例如 `0 /` 换行 `6`），并兼容网络状态同步后 `playedCounts` 的字符串点数键。出牌阶段在公共牌区顶部显示独立倒计时面板：主提示为“轮到你了”或“等待某某”，右侧大字写明“剩余 N 秒”，下方进度条同步缩短，最后 10 秒整体变红，到点显示“超时处理中”和“剩余 0 秒”。
 - 修复 `toggleAutoPlay` / `toggleKeepAutoPlay` 缺少 `enabled` 字段时服务端始终按关闭处理的问题；预览条“取消托管”也会显式发送关闭状态。
 - 重写炸弹计分倍率：`n` 星炸 ×`n`，`n` 王炸 ×`2n`（例如 4 星炸 ×4、2 王炸 ×4、3 王炸 ×6），倍率与总分同步累计。
 - 修复带二牌型跨主牌张数无法比较的问题：同形态（同为带单或同为带对）且附件组数相同时，先比较主牌张数，五带二可压四带二，主牌张数相同再比较点数；带单与带对仍不能互压。`Combo.can_beat()` 是房间校验、AI 与提示共用的唯一比较入口。
 - 修复 ENet 叫分无响应：服务端兼容 `3.0` 这类整值浮点数并继续拒绝 `2.5`；同时在客户端连接信号回调内主动断线时避免继续访问已销毁的 connection。
 - 修复出牌按钮未随选牌状态刷新：现在每次选牌/清空选择都会同步更新按钮可用状态。
+- 出牌语音提示：牌桌监听权威快照中的最新动作，按动作与牌型自动播报本地男声语音。单张只读点数本身（例如单张 2 播报“2”、单张 K 播报“K”、小王播报“小王”、大王播报“大王”），普通对子动态播报具体点数（如“对三”“对K”）；顺子、连对、三带一/三带二、四带二单/二对使用对应固定语音；所有飞机（不带、带单、带对）统一播报“飞机”；“不要”播报“不要”；n 星炸依次播报“n 个主牌点数 + 炸弹！”，例如四张 3 播报“四个三，炸弹！”；n 王炸直接播报“n王炸”，例如两大王一小王播报“三王炸”。语音片段由纯模型 `scripts/ui/play_voice_model.gd` 映射，`scripts/ui/components/play_voice.gd` 只负责缓存、顺序播放与去重；Room 通过 `record_last_action()` 统一写入 `lastActionSeq` 与 `lastAction`，`commit_play()` / `commit_pass()` / `use_double_card()` / `declare_open_hand()` 以及 `landlord_phase_actions.gd` 的叫分入口共同复用，State 随快照下发，区分真实动作与新局/结算清空；首次收到快照不补播，同一动作签名不重播，离开房间重置会话。叫分（不叫/1分/2分/3分）、加倍、明牌分别播报“不叫”“1分”“2分”“3分”“加倍”“明牌”。当前 99 段 WAV 使用本机离线中文 TTS（Microsoft Kangkang 男声）生成，包含 `single_rank_3`～`single_rank_17`、`pair_rank_3`～`pair_rank_15`、`pass`、`plane` 与 `bid_pass`、`bid_1`～`bid_3`、`double_card`、`open_hand` 等片段；不直接使用商业游戏版权音频，后续可替换为自录、授权配音或其他合法 TTS 资源。
+- 提示音设置：牌桌顶栏右侧齿轮按钮（`SettingsButton` / `⚙`）打开设置弹窗，`SettingsModal` 提供 0～100 的提示音音量滑块和实时百分比显示。滑块通过 `volume_changed` 信号立即设置 `PlayVoice` 的播放音量，并持久化到 `user://mfl_audio_settings.cfg`；0% 映射为 -80 dB 静音。设置弹窗复用 `ModalLayer` 遮罩/标题/关闭流程，`audio_settings_store.gd` 封装读取、保存与 dB 换算。
 - ENet 客户端/服务器联机，默认端口 `27960`；服务器按会话缓存状态序号和上次快照，只广播变化的顶层字段，客户端发现序号断档会自动请求全量 `resync`。连接中断后按 1.2/2.5/4 秒重试，每次 6 秒超时，并以同一身份回到原房间和座位。`ping/pong` 走不可靠通道，状态与动作走可靠通道。
 
 ### 当前 UI 状态
@@ -63,9 +66,9 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 
 - `scenes/main.tscn` 是入口场景，直接实例化大厅与牌桌。
 - `scenes/lobby.tscn` 是大厅：左侧品牌与说明，右侧昵称、房间、模式、测试/调试和网络配置。
-- `scenes/table.tscn` 是牌桌：对局概览压缩到顶栏；左右侧栏开局默认折叠为 34px 宽的把手，中央为圆桌与公共出牌区，右侧展开后显示历史/聊天，底部为手牌与操作区。中央圆桌按当前模式人数把全部席位均匀排在圆周上，本家固定在下方；非本家座位按本家视角顺时针排列。每个席位卡片就地显示昵称、地主/农民、AI/离线、剩余牌数和积分，地主席位以橙色边框和徽标强调，普通当前行动席位以金色边框强调，地主当前行动时保持橙色边框并以亮色底和文字表示行动。圆桌半径优先使用 `TableArea` 的宽高上限并受席位卡片尺寸约束，圆心回到区域中心，避免过度扁平和偏上。中央 `FeltPanel` 宽高设有上限，公共长牌型通过缩小牌面并使用负间距紧凑重叠，不能无限撑宽遮挡席位。
-- `scenes/components/table/history_panel.tscn`、`chat_panel.tscn`、`counter_panel.tscn`，第二阶段的 `top_bar_panel.tscn`、`table_board.tscn`、`left_rail_panel.tscn`、`right_rail_panel.tscn`、`hand_panel.tscn`，以及第三阶段的 `modal_layer.tscn`、`rules_modal.tscn`、`scoreboard_modal.tscn`、`export_dialog.tscn`、`gift_popup.tscn` 都是牌桌的独立组件子场景，已在 `table.tscn` 中以实例组合。`table.gd` 只持有组合根节点 `%TopBar`、`%TableBoard`、`%LeftRail`、`%RightRail`、`%HandPanel`、`%ModalLayer`、`%GiftPopup`、`%ExportDialog`（以及组件 getter），不穿透访问其内部子节点；顶栏、侧栏、牌桌和手牌区分别通过事件信号向父场景提交意图，历史/聊天/记牌器状态封装在各自组件内。
-- 固定布局、尺寸、间距和视觉样式已经迁移到场景和 `ui_theme.gd`；脚本不再从空白节点开始拼整页。牌桌的动态区域进一步按职责拆分：`round_table_layout.gd` 负责纯几何计算，`seat_panel_factory.gd` 负责席位卡片，`table_actions_view.gd`、`table_counter_view.gd`、`table_status_view.gd`、`table_countdown_view.gd`、`table_center_view.gd`、`table_rail_view.gd`、`table_chat_view.gd`、`table_combo_choice_view.gd`、`table_test_config_view.gd`、`table_hand_info_view.gd` 和 `table_history_view.gd` 分别负责对应组合视图；`scripts/ui/components/history_panel.gd`、`chat_panel.gd`、`counter_panel.gd` 是独立子场景根脚本，分别封装历史游标与导出事件、聊天输入信号和记牌器折叠。 第三阶段进一步加入 `rules_modal_model.gd`、`scoreboard_model.gd`、`table_export_model.gd` 和 `table_number_format.gd`，规则分组、计分汇总、导出文本与分数格式化均不再留在 `table.gd`；`modal_layer.gd` 统一管理遮罩、标题、滚动正文、ESC/遮罩关闭，规则和计分榜内容分别由 `rules_modal.gd`、`scoreboard_modal.gd` 渲染，`export_dialog.gd` 封装原生文件保存窗口。
+- `scenes/table.tscn` 是牌桌：对局概览压缩到顶栏；左右侧栏开局默认折叠为 34px 宽的把手，中央为圆桌与公共出牌区，右侧展开后显示历史/聊天，底部为手牌与操作区。中央圆桌按当前模式人数把全部席位均匀排在圆周上，本家固定在下方；非本家座位按本家视角顺时针排列。每个席位卡片就地显示昵称、地主/农民、AI/离线、剩余牌数和积分，地主席位以橙色边框和徽标强调，普通当前行动席位以金色边框强调，地主当前行动时保持橙色边框并以亮色底和文字表示行动。圆桌半径优先使用 `TableArea` 的宽高上限并受席位卡片尺寸约束，圆心回到区域中心，避免过度扁平和偏上。中央 `FeltPanel` 宽高设有上限，公共长牌型通过缩小牌面并使用负间距紧凑重叠，不能无限撑宽遮挡席位。本局结算独立为 `TableArea/SettlementOverlay`，通过 `CenterContainer + ElevatedPanel` 在牌桌内紧凑居中显示，标题栏带关闭按钮，多人数分数按网格换行，不使用全屏遮罩。
+- `scenes/components/table/history_panel.tscn`、`chat_panel.tscn`、`counter_panel.tscn`，第二阶段的 `top_bar_panel.tscn`、`table_board.tscn`、`left_rail_panel.tscn`、`right_rail_panel.tscn`、`hand_panel.tscn`，以及第三阶段的 `modal_layer.tscn`、`rules_modal.tscn`、`scoreboard_modal.tscn`、`export_dialog.tscn`、`gift_popup.tscn`、`play_voice.tscn`、`settings_modal.tscn` 都是牌桌的独立组件子场景，已在 `table.tscn` 中以实例组合。`table.gd` 只持有组合根节点 `%TopBar`、`%TableBoard`、`%LeftRail`、`%RightRail`、`%HandPanel`、`%ModalLayer`、`%GiftPopup`、`%ExportDialog`、`%PlayVoice`（以及组件 getter），不穿透访问其内部子节点；顶栏、侧栏、牌桌和手牌区分别通过事件信号向父场景提交意图，历史/聊天/记牌器状态封装在各自组件内。
+- 固定布局、尺寸、间距和视觉样式已经迁移到场景和 `ui_theme.gd`；脚本不再从空白节点开始拼整页。牌桌的动态区域进一步按职责拆分：`round_table_layout.gd` 负责纯几何计算，`seat_panel_factory.gd` 负责席位卡片，`table_actions_view.gd`、`table_counter_view.gd`、`table_status_view.gd`、`table_countdown_view.gd`、`table_center_view.gd`、`table_rail_view.gd`、`table_chat_view.gd`、`table_combo_choice_view.gd`、`table_test_config_view.gd`、`table_hand_info_view.gd` 和 `table_history_view.gd` 分别负责对应组合视图；`scripts/ui/components/history_panel.gd`、`chat_panel.gd`、`counter_panel.gd` 是独立子场景根脚本，分别封装历史游标与导出事件、聊天输入信号和记牌器折叠。 第三阶段进一步加入 `rules_modal_model.gd`、`scoreboard_model.gd`、`table_export_model.gd` 和 `table_number_format.gd`，规则分组、计分汇总、导出文本与分数格式化均不再留在 `table.gd`；`modal_layer.gd` 统一管理遮罩、标题、滚动正文、ESC/遮罩关闭，规则和计分榜内容分别由 `rules_modal.gd`、`scoreboard_modal.gd` 渲染，`export_dialog.gd` 封装原生文件保存窗口；`play_voice_model.gd` 把出牌状态映射为有序语音片段与去重签名，`components/play_voice.gd` 只负责缓存本地 WAV、顺序播放与状态同步；`components/settings_modal.gd` 负责设置内容与音量滑块事件，`audio_settings_store.gd` 负责设置持久化与分贝换算。
 - 游戏默认以最大化窗口启动并允许自由缩放；固定场景根节点使用全屏锚点，配合 `canvas_items + expand` 跟随实际可用窗口尺寸，而不是固定显示在 1280×800 的中央区域。
 - 牌桌已接入规则说明、计分榜、本局导出、手牌一览、自动提示、炸弹动画与发牌动画；其中规则说明、计分榜与导出已由第三阶段子场景及纯模型承载，沿用场景节点与模块化组合根，不回退为单体式重建。
 - 目前是桌面首版；圆桌席位数量、本家下方定位、席位积分和两种折叠逻辑均已由 UI 回归覆盖，但仍待真实画面与不同分辨率验收。大小王已接入 `art/king.png` 与 `art/small king.png` 并按普通牌相同尺寸显示；其他美术资源尚未完成。3～12 人牌局逻辑与无头测试已覆盖，实际画面仍待按分辨率验收。
@@ -102,7 +105,7 @@ ddz-main/
 │  │  ├─ main.tscn                  # 大厅 ↔ 牌桌入口
 │  │  ├─ lobby.tscn                 # 场景化大厅布局
 │  │  ├─ table.tscn                 # 场景化牌桌布局（组合式组件实例）
-│  │  └─ components/table/           # 顶栏/圆桌牌区/左右侧栏/手牌区/历史/聊天/记牌器/弹窗独立子场景
+│  │  └─ components/table/           # 顶栏/圆桌牌区/左右侧栏/手牌区/历史/聊天/记牌器/弹窗/出牌语音独立子场景
 │  ├─ scripts/
 │  │  ├─ core/                      # 纯规则与基础数据
 │  │  ├─ game/                      # 局内纯编排模块（发牌、地主选组、先手决策等）
@@ -112,6 +115,7 @@ ddz-main/
 │  │  ├─ ai/                        # 启发式、PIMC、价值模型
 │  │  └─ ui/                        # 场景绑定、组合视图、主题、牌面与手牌
 │  ├─ data/                         # AI 权重和价值模型
+│  ├─ audio/voice/                  # 叫分/加倍/明牌/出牌提示音 99 段男声 WAV 与 Godot .import 资源
 │  └─ tests/                        # 无头规则、UI、网络测试与固定种子 fixtures
 ├─ scripts/start-godot.ps1          # Godot 一键开服/加入/专用服务器启动脚本
 ├─ 启动Godot联机.cmd               # Windows 双击联机入口
@@ -164,14 +168,15 @@ ddz-main/
 - `scripts/ui/components/right_rail_panel.gd`：右侧信息栏子场景根脚本；聚合历史、聊天、手牌一览页签，并通过 `chat_message_submitted` 向父场景转发聊天意图。
 - `scripts/ui/components/hand_panel.gd`：手牌区子场景根脚本；封装手牌选牌、操作按钮、提示文案、自动提示与托管预览倒计时。
 - `scripts/ui/components/modal_layer.gd`：弹窗壳子场景根脚本；管理遮罩、居中面板、标题、关闭按钮、滚动正文和 ESC/遮罩关闭，并向牌桌暴露 `open()`、`close()`、`is_open()`、`get_body()` 等稳定接口。
-- `scripts/ui/components/gift_popup.gd` + `scenes/components/table/gift_popup.tscn`：席位右键送礼浮层组件；固定布局为 236px 紧凑双列面板，只把礼物 `id/name/price` 目录渲染为按钮，通过 `gift_selected(target_seat, item_id)` 回传选择。`table_round_view.gd` 发出其他席位右键及锚点，`table.gd` 负责校验目标、打开浮层并发送 `gift` 动作；不在底部操作区占位，也不走 `ModalLayer`。
+- `scripts/ui/components/gift_popup.gd` + `scenes/components/table/gift_popup.tscn`：席位右键送礼浮层组件；固定布局为 236px 紧凑双列面板，只把礼物 `id/name/price` 目录渲染为按钮，通过 `gift_selected(target_seat, item_id)` 回传选择。`gift_popup` 根节点 `MOUSE_FILTER_IGNORE`，仅内部 `Panel` 接收输入；礼物列表必须 `duplicate(true)`，`hide_popup()` 不得清空状态共享数组。席位卡片设置 `seat` 元数据，`table_board.gd` 提供 `seat_at_global_point()` / `get_seat_panel()`，统一由 `table.gd` 的 `_input()` 命中席位右键、切换目标并打开浮层；不在底部操作区占位，也不走 `ModalLayer`。
+- `scripts/ui/play_voice_model.gd` + `scripts/ui/components/play_voice.gd` + `scenes/components/table/play_voice.tscn`：动作语音纯模型、播放组件与子场景。模型根据权威快照的 `lastAction`（叫分/加倍/明牌/出牌/不要）和 `currentCombo` 生成去重签名和有序语音片段（叫分 0～3 分、加倍、明牌、三带二、n 星炸“四个三，炸弹！”、n 王炸“三王炸”等），不依赖场景节点；组件缓存并顺序播放 `res://audio/voice/*.wav`，处理首次快照基线、重复广播去重与 `reset_session()`。
 - `scripts/ui/components/rules_modal.gd` + `scripts/ui/rules_modal_model.gd`：规则说明内容组件与纯模型；模型把模式与状态映射为分组规则文本，组件只负责把文本渲染到 `rules_modal.tscn` 中。
 - `scripts/ui/components/scoreboard_modal.gd` + `scripts/ui/scoreboard_model.gd`：计分榜内容组件与纯模型；模型汇总归档玩家、胜率、累计分与单局变化，组件渲染汇总卡片和逐局分数矩阵。
 - `scripts/ui/components/export_dialog.gd` + `scripts/ui/table_export_model.gd`：原生导出对话框组件与纯模型；组件处理保存窗口和文件写入，模型生成导出文件名、时间戳、模式描述、完整事件流与结算文本。
 - `scripts/ui/table_number_format.gd`：牌桌数值格式模块；统一整数和一位小数展示，供规则说明、计分榜与导出模型复用。
 - `scripts/ui/table_hint_controller.gd`：提示交互状态机；只维护候选游标、局面变化重置和提示结果规范化，不访问节点、不发网络请求；`table.gd` 仅应用选牌与文案。
 - `scripts/ui/round_table_layout.gd`：纯圆桌几何计算；输出席位尺寸/位置、视角旋转、椭圆采样和中央公共区尺寸，不依赖节点。
-- `scripts/ui/seat_panel_factory.gd`：构建真人、AI、空位和地主席位卡片，显示积分、身份、行动、叫分、离线和管理状态；按状态快照显示席位操作，其他已入座席位显示“换位”及房主“踢出”，空位卡片显示“去此座”及房主“添加 AI”；非本家席位提示“右键送礼”，卡片被动子控件忽略鼠标以便右键事件落到席位面板。`scripts/ui/table_round_view.gd`：把席位工厂的动作 Callable 接到 `moveSeat` / `adminKick` / `addBots`，并把其他席位的右键事件及面板锚点转发给父场景。
+- `scripts/ui/seat_panel_factory.gd`：构建真人、AI、空位和地主席位卡片，显示积分、身份、行动、叫分、离线和管理状态；按状态快照显示席位操作，其他已入座席位显示“换位”及房主“踢出”，空位卡片显示“去此座”及房主“添加 AI”；非本家席位提示“右键送礼”，卡片被动子控件忽略鼠标，使牌桌根节点可直接按坐标命中席位。`scripts/ui/table_round_view.gd`：只负责席位工厂节点的生成与圆桌布局，把席位动作 Callable 接到 `moveSeat` / `adminKick` / `addBots`，不再重复连接席位右键事件。
 - `scripts/ui/table_actions_view.gd`：按阶段构建叫分、明牌、出牌、不要、提示、托管、地主指定、先手和房间操作按钮；送礼不再占用底部操作区。
 - `scripts/ui/table_counter_view.gd`：构建 15 点记牌器，兼容 JSON 字符串键并显示“已出 / 剩余”。
 - `scripts/ui/table_status_view.gd`：渲染顶栏、阶段提示与三条对局概览。
@@ -210,6 +215,7 @@ ddz-main/
 - 第 14 步（已完成）：完成牌桌 tscn 第一阶段组件化：新增 `history_panel.tscn`、`chat_panel.tscn`、`counter_panel.tscn` 及对应组件根脚本，将三棵内部节点树从 `table.tscn` 拆出为实例；`table.gd` 只连接组件根节点，聊天通过 `message_submitted` 信号提交，历史事件流与记牌器折叠状态分别封装在组件内。
 - 第 15 步（已完成）：完成牌桌 tscn 第二阶段组件化：新增 `top_bar_panel.tscn`、`table_board.tscn`、`left_rail_panel.tscn`、`right_rail_panel.tscn`、`hand_panel.tscn` 及对应组件根脚本，从 `table.tscn` 拆出顶栏、圆桌牌区、左右侧栏和手牌区；`table.gd` 进一步收敛为组合根，仅保留状态刷新、弹窗/导出/计分榜、动作转发、旧接口兼容与组件 getter。
 - 第 16 步（已完成）：完成牌桌 UI 模块化第三阶段，新增 `modal_layer.tscn`、`rules_modal.tscn`、`scoreboard_modal.tscn`、`export_dialog.tscn` 及对应组件脚本，新增 `rules_modal_model.gd`、`scoreboard_model.gd`、`table_export_model.gd`、`table_number_format.gd`；`table.gd` 删除弹窗节点构建与规则/计分/导出文本逻辑，只保留组合根接线与兼容接口。
+- 2026-12-18 模块化审计：当前 `godot/` 下共 18 个 `.tscn`、175 个 `.gd`（120 个 `scripts/`、55 个 `tests/`）；`scenes/components/table/` 下有 15 个牌桌组件子场景，`table.tscn` 为组合根，`main.tscn` 实例化 `lobby.tscn` 与 `table.tscn`。固定 UI 结构已完整场景化，UI 层除入口组合根 `main.gd` 外基本不直接依赖 `GameClient` / `LocalServerHost`。剩余偏大脚本：`room.gd`（950 行）、`table.gd`（612 行）、`table_board.gd`（523 行）、`ai/policy.gd`（409 行）、`core/combo.gd`（402 行）、`ai/movegen.gd`（385 行）；后三者是内聚算法/规则，建议保留职责边界，后续只在明确需要时拆分 `room.gd` 的动作/结算/回合事务、`table.gd` 的兼容接口/弹窗协调和 `table_board.gd` 的动态特效节点。
 - 收口结论：应用层、规则层与牌桌 UI 的模块化目标已完成，牌桌固定结构、弹窗壳和导出窗口均已场景化。`GameServer` 不再承载动作/tick 业务编排；`Room` 作为牌局聚合根保留 `commit_play`、`commit_pass`、`finish_player`、`claim_landlord_group`、`make_round`、`reset_to_waiting` 等原子事务，因为这些步骤必须保证同一份牌局状态的一致性，故意不机械拆散；`hint_planner.gd`、`combo.gd`、`movegen.gd`、`policy.gd`、`ui_theme.gd` 分别保持纯提示规划、牌型规则、合法出牌生成、AI 策略与主题职责；`table.tscn` 以固定布局和独立组件实例组合，动态重复内容由小型视图模块负责。后续新增玩法优先扩展 game/application 模块，不在 `table.gd` 重新堆叠具体视图构建，也不为追求行数把内聚算法或原子事务切碎。
 - 联机融合验收（2026-12-14）：核心、UI、联机测试全部通过，日志无 `SCRIPT ERROR`、`Parse Error`、`Invalid call`、`Invalid access` 或失败断言。此次新增 `test_launch_args.gd`、`test_protocol.gd`，并补充网络历史广播、断档 `resync`、自动重连和归档字典传输回归。 本次合并采用保守策略：保留模块化 `table.gd`、房间状态快照、ENet 动作回执语义与归档实现，只吸收远端新增的 CI、启动脚本、功能面板和动画尾部；未提交根目录实验副本。
 
@@ -235,10 +241,14 @@ ddz-main/
 - 动态生成内容只用于少量重复项，例如玩家席位、卡牌、动作按钮和历史行。
 - 颜色、字体、按钮变体、面板样式和输入框样式集中放在 `ui_theme.gd`，不要在场景里散落大量临时颜色。
 - 后续大改 UI 时保留“大厅 → 牌桌”的场景边界；不要在 `main.gd` 里重新用代码创建整个页面。
-- 弹窗和系统对话框同样按场景拆分：`modal_layer.tscn` 固定遮罩/面板/标题/滚动区，规则与计分榜使用独立内容 `.tscn`（`rules_modal.tscn` / `scoreboard_modal.tscn`），导出使用 `export_dialog.tscn`；送礼使用独立的 `gift_popup.tscn` 紧凑浮层，由右键其他玩家席位触发，禁止放回底部操作区或改为全屏大弹窗，面板位置需按席位锚点避让并 clamp 到视口内。新增弹窗不得在 `table.gd` 中重新拼节点，纯展示数据放对应模型脚本。
+- 弹窗和系统对话框同样按场景拆分：`modal_layer.tscn` 固定遮罩/面板/标题/滚动区，规则与计分榜使用独立内容 `.tscn`（`rules_modal.tscn` / `scoreboard_modal.tscn`），导出使用 `export_dialog.tscn`；送礼使用独立的 `gift_popup.tscn` 紧凑浮层，由右键其他玩家席位触发，禁止放回底部操作区或改为全屏大弹窗，面板位置需按席位锚点避让并 clamp 到视口内。`gift_popup` 根节点必须 `MOUSE_FILTER_IGNORE`，仅内部 `Panel` 接收鼠标，关闭/送出后再次右键必须能重新打开，浮层打开时右键另一席位必须直接切换目标。席位右键统一由 `table.gd` 的 `_input()` 命中，不能依赖席位子按钮事件冒泡或席位本地 `gui_input`；浮层打开时右键空白处收起，右键另一席位直接切换目标；状态刷新仅在目标离开/换人时关闭浮层，正常刷新不得误关。新增弹窗不得在 `table.gd` 中重新拼节点，纯展示数据放对应模型脚本。
 - 游戏默认以最大化窗口启动，缩放模式为 `canvas_items` + `expand`，所有页面根节点必须保持全屏锚点。修改左右栏宽度和手牌区高度后，至少检查 1280×800、1366×768、1600×900 和最大化窗口。
+- 聊天面板的 `ChatScroll` 必须保留为 `ScrollContainer`，`ChatLog` 全量渲染房间消息（`limit <= 0`），状态未变化时不重建节点；消息更新后等待布局并自动滚到底部。
 - 明牌席位使用“明”徽标和“已明牌”状态文案；悬停浮层只读、不接收鼠标事件，避免鼠标移入浮层后触发席位 `mouse_exited` 造成闪烁。地主边框优先于明牌样式，不得用明牌颜色覆盖橙色地主标记。
-- 手牌悬停/选中上浮使用 `hand_view.gd` 的目标高度 + 逐帧指数插值，不要用 `Tween` 重建整排牌；任何阶段悬停均可上浮（点击选牌仍受 `selectable` 限制），悬停牌的 `z_index` 临时置顶，鼠标离开时用原位与上浮位的命中矩形并集避免底边抖动。
+- 手牌悬停/选中上浮使用 `hand_view.gd` 的目标高度 + 逐帧指数插值，不要用 `Tween` 重建整排牌；任何阶段悬停均可上浮（点击选牌仍受 `selectable` 限制），悬停牌的 `z_index` 临时置顶，鼠标离开时用原位与上浮位的命中矩形并集避免底边抖动。出牌或“不要”后必须立即调用 `clear_selection()`，不可让选中牌保持上浮；不可选牌阶段刷新手牌必须清掉旧选牌；多牌型错误返回时若选牌已清空，用 `_pending_play_ids` 恢复选择后再展示牌型按钮。
+- 出牌语音素材统一放在 `res://audio/voice/`，文件名必须与 `play_voice_model.gd` 输出的片段 key 一一对应；不要从欢乐斗地主等商业游戏直接提取原版音频。牌型到语音只由纯模型 `scripts/ui/play_voice_model.gd` 决定，`scripts/ui/components/play_voice.gd` 只缓存、顺序播放和去重；单张使用 `single_rank_<rank>.wav`（3～17，内容只读点数本身，例如 `single_rank_13.wav` = “K”、`single_rank_15.wav` = “2”），对子使用 `pair_rank_<rank>.wav`（3～15，例如 `pair_rank_3.wav` = “对三”），不要使用 `pass.wav`（“不要”），所有飞机使用 `plane.wav`（“飞机”）；叫分/加倍/明牌使用 `bid_pass.wav`、`bid_1.wav`～`bid_3.wav`、`double_card.wav`、`open_hand.wav`。
+- 出牌语音同步约定：`table.gd` 在每次权威快照刷新末尾调用 `_play_voice.sync_state(state)`；首次快照只建立基线不补播，同一动作签名不重播。Room 的 `lastAction`（`type=play/pass/bid/doubleCard/openHand` + `seq` + `seat` + `round`，叫分额外携带 `score`）是统一语音事件源：出牌按牌型映射，不要固定映射 `pass.wav`；叫分按 `score` 映射 0/1/2/3，`doubleCard`/`openHand` 各自使用独立签名；新局/结算只清空 `lastAction` 不触发“不要”。离开或切换房间调用 `reset_session()`。新增牌型先扩展纯模型和 `test_play_voice_model.gd`，再接入对应语音资源。
+- 提示音设置约定：设置入口固定在顶栏右侧（`top_bar_panel.tscn` 的 `SettingsButton`），通过 `settings_requested` 信号由 `table.gd` 调用 `ModalLayer.show_settings()`；不得把设置内容重新写进 `table.gd` 或顶栏脚本。设置内容固定为 `settings_modal.tscn`，`volume_changed` 连接 `PlayVoice.set_volume_percent()`；音量设置在 `user://mfl_audio_settings.cfg` 自动保存，默认 80%，0% 必须输出 -80 dB 静音。
 
 ## 7. 测试与验收
 
@@ -258,17 +268,19 @@ GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 pus
 
 测试入口：
 
-- `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则、启动参数与二进制协议，以及固定种子回放、圆桌几何、记牌器、历史记录和明牌/加倍机制单元测试（含 `test_launch_args.gd`、`test_multiplayer_modes.gd`、`test_protocol.gd`、`test_open_hand.gd`、`test_post_landlord_decision.gd`）；其中 `test_multiplayer_modes.gd` 会逐一走过 3～12 人全部公开模式的发牌、地主组、标记、选组、先手、进入出牌阶段和状态快照。
-- `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、历史/聊天/记牌器子场景实例化与聊天提交回归、手牌悬停平滑上浮/回落及选中保持回归、手牌和牌桌状态刷新，并覆盖询问阶段倒计时提示、加倍卡/明牌按钮叠加与已选禁用态、席位标记、悬停手牌浮层、地主橙色边框、右键席位送礼（底部无送礼按钮、紧凑浮层、动作载荷与关闭）、规则说明、计分榜、对局导出、手牌一览、自动提示，以及房间管理 UI：普通玩家/房主视角下的“去此座 / 换位 / 踢出”入口与动作载荷。
+- `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则、启动参数与二进制协议，以及固定种子回放、圆桌几何、记牌器、历史记录和明牌/加倍机制单元测试（含 `test_launch_args.gd`、`test_multiplayer_modes.gd`、`test_protocol.gd`、`test_play_voice_model.gd`、`test_open_hand.gd`、`test_post_landlord_decision.gd`）；其中 `test_multiplayer_modes.gd` 会逐一走过 3～12 人全部公开模式的发牌、地主组、标记、选组、先手、进入出牌阶段和状态快照。
+- `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、历史/聊天/记牌器子场景实例化与聊天提交/滚动全量渲染回归、聊天保留至退出房间回归、手牌悬停平滑上浮/回落及选中保持回归、手牌和牌桌状态刷新，并覆盖询问阶段倒计时提示、加倍卡/明牌按钮叠加与已选禁用态、席位标记、悬停手牌浮层、地主橙色边框、右键席位送礼（底部无送礼按钮、紧凑浮层、根节点鼠标穿透、连续重开、切换目标、状态礼物列表不被清空、动作载荷与关闭）、出牌/不要后清空手牌选中、规则说明、计分榜、对局导出、手牌一览、自动提示、居中可关闭的本局结算面板（含关闭后同局不重弹、下一局重显与紧凑宽度断言），以及房间管理 UI：普通玩家/房主视角下的“去此座 / 换位 / 踢出”入口与动作载荷，以及动作语音组件回归（男声与单张 K“K”、单张 2“2”、对三“对三”、四星炸与三王炸片段顺序、所有飞机统一“飞机”、不要动作播“不要”、不叫/三分/加倍/明牌播报，首次快照不补播、重复动作不重播、明牌重复不重播、不要后可再次出牌），并覆盖顶栏齿轮打开设置、音量滑块即时应用/0% 静音/持久化读写回归。
 - `res://tests/run_net_tests.gd`：ENet 加入、广播、动作、错误、主机踢人（含被踢者收到通知与禁止重入）、退房、历史广播、增量状态、断档 `resync`、自动重连与归档传输。
 
-本轮本地无头测试结果（2026-12-17）：核心测试 `ALL TESTS PASSED`；UI 测试 `ALL UI TESTS PASSED`（含右键席位打开紧凑送礼浮层、底部操作区无送礼按钮、礼物选择载荷与关闭回归）；联机测试 `ALL NET TESTS PASSED`（含第三阶段规则弹窗、计分榜、导出文本与文件写入回归）。
+本轮本地无头测试结果（2026-12-18）：核心测试 `ALL TESTS PASSED`（`test_play_voice_model.gd` 覆盖单张 K“K”、单张 2“2”、不要签名与 `pass` 片段、不叫/三分/加倍/明牌签名与片段、所有飞机统一 `plane`、99 段音频资源存在性、音量 dB/持久化，以及 `lastAction` 的 type/score/seat 字段）；UI 回归 `ALL UI TESTS PASSED`（覆盖不要播报与去重、单张 K、所有飞机统一、连续不要、出牌后恢复，及既有设置/结算/送礼/选牌回归）；联机测试 `ALL NET TESTS PASSED`。
 
 当前已知限制：
 
 - Headless 模式无法可靠读取 viewport 截图，视觉检查仍需在 Godot 编辑器中运行或由用户实际测试。
 - UI 暂未加入正式响应式断点和美术资源。
 - 3～12 人模式模板及无头端到端测试已覆盖；多人数桌位的最终布局仍需针对实际屏幕尺寸调整。
+- 动作语音资源（含叫分/加倍/明牌 6 段）已通过路径加载与片段计划测试，但无头模式不能验证扬声器实际听感；男声语速、音量滑块听感和与音效的协调需在 Godot 中运行后试听微调。
+- `room.gd`、`table.gd`、`table_board.gd` 仍偏大；固定 UI 已场景化，但后续若继续扩展玩法，建议优先拆分这三处的非核心事务与动态节点构建，避免回归风险。
 
 
 ## 8. 维护规则（强制）
@@ -286,7 +298,7 @@ GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 pus
 
 ## 9. 后续优先级
 
-1. 在 Godot 中实机检查第三阶段新增的弹窗、计分榜、导出窗口，以及牌桌五块子场景组合后的视觉表现。
+1. 在 Godot 中实机试听叫分/加倍/明牌与出牌提示音，检查语速、音量和是否与牌局节奏协调；同时检查第三阶段弹窗、计分榜、导出窗口及牌桌子场景组合后的视觉表现。
 2. 用实际运行反馈微调圆桌铺满比例、席位卡片尺寸、公共牌重叠密度和手牌大小。
 3. 重点验收 3～12 人圆桌席位是否均匀、积分是否清晰，以及左右侧栏默认收起后中央区域是否真正铺满。
 4. 在布局稳定后确定美术方向，替换临时颜色和绘制式牌面。

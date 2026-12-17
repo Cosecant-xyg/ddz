@@ -27,8 +27,7 @@ const RoomSetupLog = preload("res://scripts/room/room_setup_log.gd")
 const RoomLandlordFlow = preload("res://scripts/room/room_landlord_flow.gd")
 
 const INITIAL_SCORE := 100
-const CHAT_VISIBLE_MS := 10000
-const MAX_CHAT_MESSAGES := 24
+const MAX_CHAT_MESSAGES := 500
 const MAX_CHAT_LENGTH := 80
 const HISTORY_LIMIT := 300
 const LANDLORD_CARD_SELECTION_TIMEOUT_MS := 20000
@@ -71,6 +70,8 @@ var currentCombo = null
 var currentCards: Array = []
 var playedCards: Array = []
 var lastPlaySeat = null
+var lastActionSeq := 0
+var lastAction: Dictionary = {}
 var passCount := 0
 var winnerSeat = null
 var baseScore := Scoring.BASE_SCORE
@@ -257,12 +258,13 @@ func add_simulated_users() -> int:
 
 
 func prune_chat_messages() -> void:
-	chatMessages = RoomChatStore.prune(chatMessages, now_ms())
+	# 兼容旧调用：聊天保留至退出房间，不再按时间清理。
+	chatMessages = RoomChatStore.prune(chatMessages)
 
 
 func push_chat_message(player: Dictionary, text: String) -> void:
 	var result := RoomChatStore.append(
-		chatMessages, _chatSeq, player, text, now_ms(), CHAT_VISIBLE_MS, MAX_CHAT_MESSAGES
+		chatMessages, _chatSeq, player, text, now_ms(), 0, MAX_CHAT_MESSAGES
 	)
 	chatMessages = result["entries"]
 	_chatSeq = int(result["seq"])
@@ -487,6 +489,7 @@ func start_playing(first_seat: int) -> void:
 	currentCards = []
 	playedCards = []
 	lastPlaySeat = null
+	lastAction = {}
 	passCount = 0
 	log_round_setup()
 	push_history("由 %s 首次出牌" % seat_player_name(first_seat))
@@ -591,6 +594,7 @@ func make_round() -> void:
 	currentCards = []
 	playedCards = []
 	lastPlaySeat = null
+	lastAction = {}
 	passCount = 0
 	bids = Util.filled(seat_count, null)
 	bottomCards = []
@@ -673,6 +677,7 @@ func reset_to_waiting() -> void:
 		var player = players.get(player_id) if (player_id != null and player_id != "") else null
 		roundStartScores.append(player["score"] if (player != null and Util.is_number(player["score"])) else INITIAL_SCORE)
 	lastPlaySeat = null
+	lastAction = {}
 	passCount = 0
 	winnerSeat = null
 
@@ -784,6 +789,7 @@ func finish_player(seat: int) -> void:
 func use_double_card(player: Dictionary) -> void:
 	var seat := int(player["seat"])
 	doubleCardSeats[seat] = true
+	record_last_action("doubleCard", seat)
 	var score_effect := Scoring.apply_double_card_multiplier(scoreState)
 	roundScore = scoreState["total"]
 	multiplier = scoreState["multiplier"]
@@ -805,6 +811,7 @@ func use_double_card(player: Dictionary) -> void:
 func declare_open_hand(player: Dictionary) -> void:
 	var seat := int(player["seat"])
 	openHandSeats[seat] = true
+	record_last_action("openHand", seat)
 	var score_effect := Scoring.apply_open_hand_multiplier(scoreState)
 	roundScore = scoreState["total"]
 	multiplier = scoreState["multiplier"]
@@ -823,6 +830,18 @@ func declare_open_hand(player: Dictionary) -> void:
 	})
 
 
+func record_last_action(action_type: String, seat: int, extra: Dictionary = {}) -> void:
+	lastActionSeq += 1
+	lastAction = {
+		"seq": lastActionSeq,
+		"type": action_type,
+		"seat": seat,
+		"round": round,
+	}
+	for key in extra.keys():
+		lastAction[key] = extra[key]
+
+
 func commit_play(player: Dictionary, cards: Array, combo: Dictionary) -> void:
 	turnDeadline = 0
 	var seat := int(player["seat"])
@@ -833,6 +852,7 @@ func commit_play(player: Dictionary, cards: Array, combo: Dictionary) -> void:
 	playedCards.append_array(Cards.clone_cards(cards))
 	cardsPlayed[seat] = int(cardsPlayed[seat]) + cards.size()
 	lastPlaySeat = seat
+	record_last_action("play", seat)
 	passCount = 0
 	var score_effect := Scoring.apply_play_score(scoreState, combo)
 	roundScore = scoreState["total"]
@@ -870,7 +890,9 @@ func commit_play(player: Dictionary, cards: Array, combo: Dictionary) -> void:
 
 func commit_pass(player: Dictionary, reason: String = "") -> void:
 	turnDeadline = 0
-	var pass_plan := TurnFlowPlanner.plan_pass(hands, int(player["seat"]), passCount, lastPlaySeat)
+	var seat := int(player["seat"])
+	record_last_action("pass", seat)
+	var pass_plan := TurnFlowPlanner.plan_pass(hands, seat, passCount, lastPlaySeat)
 	passCount = pass_plan["nextPassCount"]
 	push_history("%s %s" % [
 		str(player["name"]),

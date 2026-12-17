@@ -30,6 +30,9 @@ const TURN_TIMEOUT_MS := 30000
 @onready var _turn_seconds: Label = %TurnSeconds
 @onready var _turn_timer_bar: ProgressBar = %TurnTimerBar
 @onready var _group_box: VBoxContainer = %GroupBox
+@onready var _settlement_overlay: Control = %SettlementOverlay
+@onready var _settlement_panel: PanelContainer = %SettlementPanel
+@onready var _settlement_close_button: Button = %SettlementCloseButton
 @onready var _settlement_box: VBoxContainer = %SettlementBox
 @onready var _combo_box: VBoxContainer = %ComboBox
 @onready var _open_hand_popup: PanelContainer = %OpenHandPopup
@@ -44,10 +47,12 @@ var _fx_layer: Control = null
 var _last_bomb_signature := ""
 var _dealt_round := -1
 var _has_rendered_state := false
+var _settlement_dismissed_key := ""
 
 
 func _ready() -> void:
 	_bottom_toggle.pressed.connect(toggle_bottom_cards)
+	_settlement_close_button.pressed.connect(_dismiss_settlement)
 	_table_area.resized.connect(_layout_round_seats)
 	_table_ring.draw.connect(_draw_table_ring)
 	_set_bottom_cards_expanded(false)
@@ -146,12 +151,51 @@ func _refresh_played(seat_name: Callable) -> void:
 
 
 func _refresh_settlement(player_name_by_id: Callable, format_score: Callable) -> void:
+	var settlement_key := _current_settlement_key()
+	if settlement_key == "":
+		_settlement_dismissed_key = ""
+		_settlement_overlay.visible = false
+		TableCenterView.render_settlement(
+			_settlement_box,
+			_state,
+			player_name_by_id,
+			format_score
+		)
+		return
+	if settlement_key == _settlement_dismissed_key:
+		_settlement_overlay.visible = false
+		return
 	TableCenterView.render_settlement(
 		_settlement_box,
 		_state,
 		player_name_by_id,
 		format_score
 	)
+	_settlement_overlay.visible = true
+
+
+func _current_settlement_key() -> String:
+	if str(_state.get("phase", "")) != "ended":
+		return ""
+	var settlement = _state.get("settlement")
+	if typeof(settlement) != TYPE_DICTIONARY:
+		return ""
+	var data: Dictionary = settlement
+	return "%s:%s:%s:%s" % [
+		str(_state.get("round", "")),
+		str(data.get("poolScore", "")),
+		str(data.get("multiplier", "")),
+		str(data.get("winnerSeat", "")),
+	]
+
+
+func _dismiss_settlement() -> void:
+	var settlement_key := _current_settlement_key()
+	if settlement_key == "":
+		_settlement_overlay.visible = false
+		return
+	_settlement_dismissed_key = settlement_key
+	_settlement_overlay.visible = false
 
 
 func _sync_turn_countdown(seat_name: Callable) -> void:
@@ -371,6 +415,26 @@ func get_seat_layer() -> Control:
 	return _seat_layer
 
 
+func seat_at_global_point(global_point: Vector2) -> int:
+	if _seat_layer == null:
+		return -1
+	for panel in _seat_layer.get_children():
+		var control := panel as Control
+		if control != null and control.get_global_rect().has_point(global_point):
+			return int(control.get_meta("seat", -1))
+	return -1
+
+
+func get_seat_panel(seat: int) -> Control:
+	if _seat_layer == null:
+		return null
+	for panel in _seat_layer.get_children():
+		var control := panel as Control
+		if control != null and int(control.get_meta("seat", -1)) == seat:
+			return control
+	return null
+
+
 func get_felt_panel() -> PanelContainer:
 	return _felt_panel
 
@@ -429,6 +493,22 @@ func get_combo_box() -> VBoxContainer:
 
 func get_settlement_box() -> VBoxContainer:
 	return _settlement_box
+
+
+func get_settlement_overlay() -> Control:
+	return _settlement_overlay
+
+
+func get_settlement_panel() -> PanelContainer:
+	return _settlement_panel
+
+
+func get_settlement_close_button() -> Button:
+	return _settlement_close_button
+
+
+func is_settlement_visible() -> bool:
+	return _settlement_overlay != null and _settlement_overlay.visible
 
 
 func get_open_hand_popup() -> PanelContainer:

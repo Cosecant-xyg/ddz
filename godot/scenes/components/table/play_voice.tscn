@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/play_voice.gd" id="1_voice"]
+
+[node name="PlayVoice" type="Node"]
+script = ExtResource("1_voice")
+
+[node name="Player" type="AudioStreamPlayer" parent="."]
+unique_name_in_owner = true
+volume_db = -2.0

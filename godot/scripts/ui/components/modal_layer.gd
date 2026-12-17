@@ -10,6 +10,7 @@ extends Control
 @onready var _body: VBoxContainer = %Body
 
 var _mode := ""
+const DEFAULT_PANEL_SIZE := Vector2(760, 560)
 
 
 func _ready() -> void:
@@ -33,6 +34,7 @@ func _on_dim_input(event: InputEvent) -> void:
 
 func open(title_text: String, mode: String = "") -> VBoxContainer:
 	_mode = mode
+	_panel.custom_minimum_size = DEFAULT_PANEL_SIZE
 	_title.text = title_text
 	clear_body()
 	visible = true
@@ -97,3 +99,10 @@ func show_scoreboard_loading() -> void:
 	var board := preload("res://scenes/components/table/scoreboard_modal.tscn").instantiate()
 	_body.add_child(board)
 	board.render_loading()
+func show_settings(volume_percent: int) -> Control:
+	open("设置", "settings")
+	_panel.custom_minimum_size = Vector2(460, 250)
+	var settings := preload("res://scenes/components/table/settings_modal.tscn").instantiate()
+	_body.add_child(settings)
+	settings.render(volume_percent)
+	return settings

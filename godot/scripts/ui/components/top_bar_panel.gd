@@ -4,6 +4,7 @@ extends PanelContainer
 signal rules_requested
 signal scoreboard_requested
 signal export_requested
+signal settings_requested
 signal leave_requested
 
 const TableStatusView = preload("res://scripts/ui/table_status_view.gd")
@@ -16,6 +17,7 @@ const TableStatusView = preload("res://scripts/ui/table_status_view.gd")
 @onready var _rules_button: Button = %RulesButton
 @onready var _scoreboard_button: Button = %ScoreboardButton
 @onready var _export_button: Button = %ExportButton
+@onready var _settings_button: Button = %SettingsButton
 @onready var _leave_button: Button = %LeaveButton
 
 
@@ -23,6 +25,7 @@ func _ready() -> void:
 	_rules_button.pressed.connect(func() -> void: rules_requested.emit())
 	_scoreboard_button.pressed.connect(func() -> void: scoreboard_requested.emit())
 	_export_button.pressed.connect(func() -> void: export_requested.emit())
+	_settings_button.pressed.connect(func() -> void: settings_requested.emit())
 	_leave_button.pressed.connect(func() -> void: leave_requested.emit())
 
 
@@ -53,6 +56,10 @@ func get_scoreboard_button() -> Button:
 
 func get_export_button() -> Button:
 	return _export_button
+
+
+func get_settings_button() -> Button:
+	return _settings_button
 
 
 func get_leave_button() -> Button:

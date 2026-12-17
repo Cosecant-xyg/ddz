@@ -32,10 +32,11 @@ func set_cards(cards: Array, selectable: bool = true) -> void:
 		return
 	_signature = signature_result
 	var keep: Dictionary = {}
-	for card in cards:
-		var id := str(card.get("id", ""))
-		if _selected.has(id):
-			keep[id] = true
+	if selectable:
+		for card in cards:
+			var id := str(card.get("id", ""))
+			if _selected.has(id):
+				keep[id] = true
 	_selected = keep
 	_cards = cards.duplicate()
 	Util.stable_sort(_cards, func(first: Dictionary, second: Dictionary) -> int:

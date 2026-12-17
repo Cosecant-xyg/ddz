@@ -117,6 +117,7 @@ static func bid(room: Room, player: Dictionary, raw_score) -> Dictionary:
 	if room.bids[seat] != null:
 		return _error("你已经叫过分了", 409)
 	room.bids[seat] = score
+	room.record_last_action("bid", seat, { "score": score })
 	room.push_history("%s 选择了 %s" % [str(player["name"]), "不叫" if score == 0 else "%d 分" % score])
 	room.bidTurnSeat = (seat + 1) % room.seats.size()
 	var all_bid := true

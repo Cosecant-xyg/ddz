@@ -2,6 +2,7 @@ extends RefCounted
 ## 房间社交用例测试：聊天文本与礼物结算边界。
 
 const Room = preload("res://scripts/room/room.gd")
+const RoomChatStore = preload("res://scripts/room/room_chat_store.gd")
 const RoomSocial = preload("res://scripts/server/room_social.gd")
 const State = preload("res://scripts/room/state.gd")
 
@@ -45,6 +46,19 @@ static func _chat(t) -> void:
 	var empty := RoomSocial.chat(room, player, { "text": "   " })
 	t.eq(empty["statusCode"], 400, "空聊天被拒绝")
 	t.eq(room.chatMessages.size(), 1, "空聊天不写入")
+	# 聊天保留至退出房间：时间推进、快照构建、回到等待阶段都不应清掉记录。
+	t.eq(RoomChatStore.prune(room.chatMessages, 999999999999).size(), 1, "聊天存储不按时间过期")
+	room.prune_chat_messages()
+	t.eq(room.chatMessages.size(), 1, "prune_chat_messages 保留已有聊天")
+	State.build_state(room, "p0")
+	t.eq(room.chatMessages.size(), 1, "构建状态快照不清空聊天")
+	room.reset_to_waiting()
+	t.eq(room.chatMessages.size(), 1, "回到等待阶段仍保留聊天")
+	room.reset_to_waiting()
+	for index in 520:
+		room.push_chat_message(player, "msg-%d" % index)
+	t.eq(room.chatMessages.size(), Room.MAX_CHAT_MESSAGES, "聊天超过容量时按上限截断")
+	t.eq(str(room.chatMessages[room.chatMessages.size() - 1]["text"]), "msg-519", "截断后保留最新聊天")
 
 
 static func _gift(t) -> void:

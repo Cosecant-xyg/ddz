@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/table.gd" id="1_table"]
 [ext_resource type="PackedScene" path="res://scenes/components/table/top_bar_panel.tscn" id="2_top"]
@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://scenes/components/table/modal_layer.tscn" id="7_modal"]
 [ext_resource type="PackedScene" path="res://scenes/components/table/export_dialog.tscn" id="8_export"]
 [ext_resource type="PackedScene" path="res://scenes/components/table/gift_popup.tscn" id="9_gift"]
+[ext_resource type="PackedScene" path="res://scenes/components/table/play_voice.tscn" id="10_voice"]
 
 [node name="TableScreen" type="Control"]
 layout_mode = 3
@@ -80,6 +81,9 @@ layout_mode = 2
 [node name="HandPanel" parent="PageMargin/Root" instance=ExtResource("6_hand")]
 unique_name_in_owner = true
 layout_mode = 2
+
+[node name="PlayVoice" parent="." instance=ExtResource("10_voice")]
+unique_name_in_owner = true
 
 [node name="ModalLayer" parent="." instance=ExtResource("7_modal")]
 unique_name_in_owner = true

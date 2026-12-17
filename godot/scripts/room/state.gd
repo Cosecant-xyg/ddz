@@ -108,6 +108,8 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"remainingHands": remaining_hands,
 		"debugHands": debug_hands,
 		"lastPlaySeat": room.lastPlaySeat,
+		"lastActionSeq": room.lastActionSeq,
+		"lastAction": room.lastAction.duplicate(true),
 		"chatMessages": room.chatMessages.duplicate(),
 		"socialGiftItems": RoomSocial.gift_items_public(),
 		"history": history["entries"],

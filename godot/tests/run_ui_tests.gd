@@ -29,6 +29,7 @@ func _initialize() -> void:
 	await _test_room_management_ui()
 	await _test_feature_panel()
 	await _test_hand_hover_animation()
+	await _test_play_voice()
 	if failures.is_empty():
 		print("ALL UI TESTS PASSED")
 		quit(0)
@@ -143,6 +144,19 @@ func _test_bidding_flow() -> void:
 	if chat_panel != null:
 		var chat_input: LineEdit = chat_panel.get_node("%ChatInput")
 		var chat_send: Button = chat_panel.get_node("%ChatSendButton")
+		var chat_scroll = chat_panel.get_node_or_null("%ChatScroll")
+		var chat_log: VBoxContainer = chat_panel.get_node("%ChatLog")
+		_check(chat_scroll is ScrollContainer, "聊天子场景使用滚动容器")
+		var long_messages: Array = []
+		for index in 8:
+			long_messages.append({
+				"id": "c%d" % index, "ts": index, "name": "玩家%d" % index,
+				"text": "第%d条" % index,
+			})
+		chat_panel.render_messages(long_messages)
+		await process_frame
+		await process_frame
+		_check(chat_log.get_child_count() == 8, "聊天面板渲染全部消息而非只显示 5 条")
 		var chat_requests: Array = []
 		table.action_requested.connect(func(body: Dictionary) -> void: chat_requests.append(body))
 		chat_input.text = "  你好  "
@@ -269,6 +283,32 @@ func _test_bidding_flow() -> void:
 			_check(str(play_body.get("action", "")) == "play", "出牌动作名正确")
 			var sent_ids: Array = play_body.get("cardIds", [])
 			_check(sent_ids == [first_card_id], "出牌动作携带当前选中的牌")
+		_check(_array_size(_ui_part(table, "_selected_ids")) == 0,
+			"点击出牌后立即清空选牌状态")
+		_check(_array_size(table.get_hand_panel().get_selected_ids()) == 0,
+			"点击出牌后手牌视图不再有选中牌")
+	# 回归：跟牌阶段点击“不要”后必须同样清空选牌，否则手牌会保持上浮无法继续操作。
+	var pass_state := State.build_state(room, turn_id)
+	pass_state["currentCombo"] = {
+		"key": "single",
+		"type": "single",
+		"label": "单张",
+		"mainRank": 3,
+		"cardCount": 1,
+	}
+	table.update_state(pass_state)
+	await process_frame
+	hand_view = _ui_part(table, "_hand_view")
+	hand_view.set_selection([first_card_id])
+	_check(_array_size(_ui_part(table, "_selected_ids")) == 1, "跟牌测试前已选中一张牌")
+	var pass_button := _find_button(_ui_part(table, "_actions"), "不要")
+	_check(pass_button != null and not pass_button.disabled, "跟牌阶段不要按钮可用")
+	if pass_button != null:
+		pass_button.pressed.emit()
+	_check(_array_size(_ui_part(table, "_selected_ids")) == 0, "点击不要后清空选牌状态")
+	_check(_array_size(table.get_hand_panel().get_selected_ids()) == 0,
+		"点击不要后手牌视图不再有选中牌")
+	table.update_state(State.build_state(room, turn_id))
 	# 回归：正常斗地主“提示”必须由服务端判断能否压制，并驱动选牌与状态文案。
 	var hint_actions: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: hint_actions.append(body))
@@ -764,10 +804,11 @@ func _test_feature_panel() -> void:
 	var rules_button: Button = _ui_part(table, "_rules_button")
 	var scoreboard_button: Button = _ui_part(table, "_scoreboard_button")
 	var export_button: Button = _ui_part(table, "_export_button")
+	var settings_button: Button = _ui_part(table, "_settings_button")
 	var auto_check: CheckBox = _ui_part(table, "_auto_hint_check")
 	var inspect_box = _ui_part(table, "_hand_inspect_box")
-	_check(rules_button != null and scoreboard_button != null and export_button != null,
-		"顶栏绑定规则/计分榜/导出按钮")
+	_check(rules_button != null and scoreboard_button != null and export_button != null and settings_button != null,
+		"顶栏绑定规则/计分榜/导出/设置按钮")
 	_check(auto_check != null and inspect_box != null, "自动提示复选框与手牌一览已绑定")
 	var info_tabs = _ui_part(table, "_info_tabs")
 	_check(info_tabs != null and int(info_tabs.get_tab_count()) == 3, "信息栏包含三个页签")
@@ -777,6 +818,38 @@ func _test_feature_panel() -> void:
 		_check(str(info_tabs.get_tab_title(2)) == "手牌一览", "第三个页签名为手牌一览")
 	if export_button != null:
 		_check(export_button.disabled, "对局进行中导出按钮禁用")
+
+	# 设置入口：顶栏齿轮打开设置弹窗，滑块即时应用并持久化出牌提示音音量。
+	if settings_button != null:
+		var initial_volume := int(table.get_play_voice().get_volume_percent())
+		settings_button.pressed.emit()
+		await process_frame
+		_check(bool(_ui_part(table, "_modal_layer").visible), "点击齿轮打开设置弹窗")
+		var modal_component = table.get("_modal_component")
+		_check(modal_component != null and str(modal_component.get_mode()) == "settings",
+			"弹窗模式切换为设置")
+		var settings_body = _ui_part(table, "_modal_body")
+		var volume_slider: HSlider = null
+		var volume_label: Label = null
+		if settings_body != null:
+			volume_slider = settings_body.find_child("VolumeSlider", true, false) as HSlider
+			volume_label = settings_body.find_child("VolumeValueLabel", true, false) as Label
+		_check(volume_slider != null and volume_label != null, "设置弹窗包含音量滑块和百分比标签")
+		if volume_slider != null and volume_label != null:
+			_check(absf(volume_slider.value - float(initial_volume)) < 0.5,
+				"设置弹窗按当前提示音音量初始化滑块")
+			volume_slider.value = 25.0
+			_check(int(table.get_play_voice().get_volume_percent()) == 25,
+				"拖动滑块立即更新出牌提示音音量")
+			_check(str(volume_label.text) == "25%", "音量百分比标签随滑块更新")
+			_check(absf(float(table.get_play_voice().get_volume_db()) - linear_to_db(0.25)) < 0.01,
+				"滑块音量立即应用到语音播放器")
+			volume_slider.value = 0.0
+			_check(absf(float(table.get_play_voice().get_volume_db()) + 80.0) < 0.01,
+				"音量拖到 0% 时播放器进入静音")
+		table.call("_close_modal")
+		_check(not bool(_ui_part(table, "_modal_layer").visible), "关闭设置弹窗后遮罩收起")
+		table.get_play_voice().set_volume_percent(initial_volume)
 
 	# 送礼入口：底部操作区不再占用格子；右键其他玩家席位打开紧凑送礼浮层。
 	_check(_find_button(_ui_part(table, "_actions"), "🎁 送 ") == null, "底部操作区不再显示送礼按钮")
@@ -796,16 +869,35 @@ func _test_feature_panel() -> void:
 	_check(target_panel != null, "存在可右键送礼的其他席位")
 	var gift_popup = _ui_part(table, "_gift_popup")
 	_check(gift_popup != null, "牌桌场景实例化 GiftPopup 子场景")
+	if gift_popup != null:
+		_check(gift_popup.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"送礼浮层根节点不拦截全屏鼠标")
+		_check(gift_popup.get_panel().mouse_filter == Control.MOUSE_FILTER_STOP,
+			"送礼浮层内部面板接收鼠标")
+		_check(not (table.get("state").get("socialGiftItems", []) as Array).is_empty(),
+			"初始状态包含礼物列表")
 	if target_panel != null and gift_popup != null:
+		# 用根节点真实输入路由验证：即使右键落在“换位/踢出”子按钮上也能命中席位。
+		var target_title_button: Button = _find_button(target_panel, "")
+		var click_position := target_panel.get_global_rect().get_center()
+		if target_title_button != null:
+			click_position = target_title_button.get_global_rect().get_center()
 		var right_click := InputEventMouseButton.new()
 		right_click.button_index = MOUSE_BUTTON_RIGHT
 		right_click.pressed = true
-		right_click.position = target_panel.get_global_rect().get_center()
-		target_panel.gui_input.emit(right_click)
+		right_click.position = click_position
+		table.call("_input", right_click)
 		await process_frame
-		_check(bool(gift_popup.visible), "右键席位打开送礼浮层")
+		_check(bool(gift_popup.visible), "根节点右键路由打开送礼浮层（不依赖子按钮冒泡）")
 		_check(gift_popup.get_target_seat() == target_seat, "送礼浮层绑定被右键的玩家")
 		_check(str(gift_popup.get_title_label().text).contains(target_name), "送礼浮层标题包含接收者")
+		# 状态广播不能误关正在使用的送礼浮层。
+		table.update_state(State.build_state(room, turn_id))
+		await process_frame
+		_check(bool(gift_popup.visible), "状态刷新不会误关送礼浮层")
+		_check(gift_popup.get_target_seat() == target_seat, "状态刷新后送礼目标不变")
+		# update_state 会重建席位卡片，后续点击前必须重新获取当前节点。
+		target_panel = table.get_table_board().get_seat_panel(target_seat)
 		var gift_panel: PanelContainer = gift_popup.get_panel()
 		var compact_size := gift_panel.get_combined_minimum_size()
 		_check(compact_size.x <= 260.0, "送礼浮层保持紧凑宽度")
@@ -822,15 +914,52 @@ func _test_feature_panel() -> void:
 			_check(gift_body.has("targetSeat") and str(gift_body.get("itemId", "")) == "egg",
 				"gift 动作包含目标座位与礼物 id")
 			_check(not bool(gift_popup.visible), "选择礼物后关闭送礼浮层")
+			_check(not (table.get("state").get("socialGiftItems", []) as Array).is_empty(),
+				"选择礼物不会清空状态中的礼物列表")
+		target_panel = table.get_table_board().get_seat_panel(target_seat)
 		right_click = InputEventMouseButton.new()
 		right_click.button_index = MOUSE_BUTTON_RIGHT
 		right_click.pressed = true
-		target_panel.gui_input.emit(right_click)
+		right_click.position = target_panel.get_global_rect().get_center()
+		table.call("_input", right_click)
 		await process_frame
+		_check(bool(gift_popup.visible), "选择礼物后仍可再次右键打开送礼浮层")
+		_check(gift_popup.get_target_seat() == target_seat, "再次打开仍绑定目标席位")
+		# 浮层已打开时右键另一名玩家应直接切换礼物目标。
+		var other_panel: Control = null
+		var other_seat := -1
+		for panel in _ui_part(table, "_seat_layer").get_children():
+			var seat_value := int(panel.get_meta("seat", -1))
+			if seat_value < 0 or seat_value == int(room.turnSeat) or seat_value == target_seat:
+				continue
+			other_panel = panel
+			other_seat = seat_value
+			break
+		if other_panel != null:
+			right_click = InputEventMouseButton.new()
+			right_click.button_index = MOUSE_BUTTON_RIGHT
+			right_click.pressed = true
+			right_click.position = other_panel.get_global_rect().get_center()
+			table.call("_input", right_click)
+			await process_frame
+			_check(bool(gift_popup.visible) and gift_popup.get_target_seat() == other_seat,
+				"浮层打开时可右键另一席位切换送礼目标")
 		var close_button: Button = gift_popup.get_close_button()
 		if close_button != null:
 			close_button.pressed.emit()
 		_check(not bool(gift_popup.visible), "关闭按钮收起送礼浮层")
+		_check(not (table.get("state").get("socialGiftItems", []) as Array).is_empty(),
+			"收起送礼浮层不会清空状态中的礼物列表")
+		target_panel = table.get_table_board().get_seat_panel(target_seat)
+		right_click = InputEventMouseButton.new()
+		right_click.button_index = MOUSE_BUTTON_RIGHT
+		right_click.pressed = true
+		right_click.position = target_panel.get_global_rect().get_center()
+		table.call("_input", right_click)
+		await process_frame
+		_check(bool(gift_popup.visible), "关闭后再次右键可重新打开送礼浮层")
+		if close_button != null:
+			close_button.pressed.emit()
 		_check(not bool(_ui_part(table, "_modal_layer").visible), "送礼不再打开大弹窗")
 	# 规则弹窗
 	if rules_button != null:
@@ -982,6 +1111,31 @@ func _test_feature_panel() -> void:
 		if entry["cards"] != null:
 			ended_visible += 1
 	_check(ended_visible >= 2, "结束后剩余手牌对所有人可见")
+
+	# 本局结算：居中的紧凑面板，支持关闭；同一局状态刷新不重弹，下一局重新显示。
+	await process_frame
+	await process_frame
+	var board = table.get_table_board()
+	_check(board.is_settlement_visible(), "本局结束后自动显示居中结算面板")
+	var settlement_panel: PanelContainer = board.get_settlement_panel()
+	var settlement_close: Button = board.get_settlement_close_button()
+	_check(settlement_panel != null and settlement_close != null, "结算面板包含关闭按钮")
+	if settlement_panel != null:
+		var panel_center: Vector2 = settlement_panel.get_global_rect().get_center()
+		var board_center: Vector2 = board.get_table_area().get_global_rect().get_center()
+		_check(panel_center.distance_to(board_center) <= 8.0, "结算面板在牌桌区域内居中")
+		_check(settlement_panel.size.x <= 620.0, "结算面板保持紧凑宽度，不遮挡整张牌桌")
+	if settlement_close != null:
+		settlement_close.pressed.emit()
+		_check(not board.is_settlement_visible(), "点击关闭后结算面板隐藏")
+		table.update_state(State.build_state(room, turn_id))
+		await process_frame
+		_check(not board.is_settlement_visible(), "同一局状态刷新后结算面板不会重新弹出")
+		var next_round_state: Dictionary = State.build_state(room, turn_id).duplicate(true)
+		next_round_state["round"] = int(next_round_state.get("round", 0)) + 1
+		table.update_state(next_round_state)
+		await process_frame
+		_check(board.is_settlement_visible(), "下一局结算会重新显示")
 	table.queue_free()
 
 
@@ -1022,6 +1176,148 @@ func _test_hand_hover_animation() -> void:
 	hand.call("_process", 1.0)
 	_check(absf(float(lifts.get(card_id, 0.0)) - 12.0) < 0.1, "选中牌保持原有上浮高度")
 	hand.queue_free()
+
+
+func _test_play_voice() -> void:
+	print("=== 出牌语音 ===")
+	var voice = load("res://scenes/components/table/play_voice.tscn").instantiate()
+	root.add_child(voice)
+	await process_frame
+	var base := {
+		"roomCode": "VOICE1", "round": 1, "lastPlaySeat": 0,
+		"currentCombo": {
+			"type": "attachment", "key": "attach:3:pair:3", "label": "三带二",
+			"n": 3, "m": 1, "attachType": "pair", "mainRank": 3, "cardCount": 5,
+		},
+		"currentCards": [
+			{ "id": "v-1" }, { "id": "v-2" }, { "id": "v-3" }, { "id": "v-4" }, { "id": "v-5" },
+		],
+	}
+	voice.sync_state(base)
+	_check(voice.get_announcement_count() == 0, "首次同步快照不补播已有出牌")
+	var bomb_state := base.duplicate(true)
+	bomb_state["round"] = 2
+	bomb_state["lastPlaySeat"] = 1
+	bomb_state["lastActionSeq"] = 1
+	bomb_state["lastAction"] = { "seq": 1, "type": "play", "seat": 1, "round": 2 }
+	bomb_state["currentCombo"] = {
+		"type": "bomb", "bombKind": "star", "key": "star:4:3", "label": "四星炸",
+		"n": 4, "m": 0, "mainRank": 3, "cardCount": 4,
+	}
+	bomb_state["currentCards"] = [
+		{ "id": "b-1" }, { "id": "b-2" }, { "id": "b-3" }, { "id": "b-4" },
+	]
+	voice.sync_state(bomb_state)
+	_check(voice.get_announcement_count() == 1, "出现新出牌时触发一次语音")
+	_check(voice.get_last_plan() == ["number_4", "rank_3", "bomb_cry"],
+		"四星炸按“四个三，炸弹！”顺序播放")
+	voice.sync_state(bomb_state.duplicate(true))
+	_check(voice.get_announcement_count() == 1, "相同出牌状态刷新不会重复播报")
+	var pass_state := bomb_state.duplicate(true)
+	pass_state["lastActionSeq"] = 2
+	pass_state["lastAction"] = { "seq": 2, "type": "pass", "seat": 2, "round": 2 }
+	pass_state["currentCombo"] = null
+	pass_state["currentCards"] = []
+	pass_state["lastPlaySeat"] = null
+	voice.sync_state(pass_state)
+	_check(voice.get_announcement_count() == 2, "不要动作触发一次语音")
+	_check(voice.get_last_plan() == ["pass"], "不要动作播放“不要”")
+	voice.sync_state(pass_state.duplicate(true))
+	_check(voice.get_announcement_count() == 2, "相同不要状态刷新不会重复播报")
+	var king_bomb := pass_state.duplicate(true)
+	king_bomb["lastPlaySeat"] = 2
+	king_bomb["lastActionSeq"] = 3
+	king_bomb["lastAction"] = { "seq": 3, "type": "play", "seat": 2, "round": 2 }
+	king_bomb["currentCombo"] = {
+		"type": "bomb", "bombKind": "king", "key": "king:3:2", "label": "三王炸",
+		"m": 3, "n": 0, "mainRank": 17, "bigCount": 2, "smallCount": 1, "cardCount": 3,
+	}
+	king_bomb["currentCards"] = [{ "id": "k-1" }, { "id": "k-2" }, { "id": "k-3" }]
+	voice.sync_state(king_bomb)
+	_check(voice.get_announcement_count() == 3, "不要之后的新出牌可以再次播报")
+	_check(voice.get_last_plan() == ["king_bomb_3"], "两大王一小王播放“三王炸”")
+
+	var single_k := king_bomb.duplicate(true)
+	single_k["lastActionSeq"] = 4
+	single_k["lastAction"] = { "seq": 4, "type": "play", "seat": 0, "round": 2 }
+	single_k["lastPlaySeat"] = 0
+	single_k["currentCombo"] = {
+		"type": "single", "key": "single:13", "mainRank": 13, "cardCount": 1,
+	}
+	single_k["currentCards"] = [{ "id": "sk-1" }]
+	voice.sync_state(single_k)
+	_check(voice.get_announcement_count() == 4, "单张 K 出牌触发语音")
+	_check(voice.get_last_plan() == ["single_rank_13"], "单张 K 只播放点数“K”")
+
+	var pass_after_single := single_k.duplicate(true)
+	pass_after_single["lastActionSeq"] = 5
+	pass_after_single["lastAction"] = { "seq": 5, "type": "pass", "seat": 1, "round": 2 }
+	pass_after_single["currentCombo"] = null
+	pass_after_single["currentCards"] = []
+	pass_after_single["lastPlaySeat"] = null
+	voice.sync_state(pass_after_single)
+	_check(voice.get_announcement_count() == 5, "跟牌不要会再次播报“不要”")
+	_check(voice.get_last_plan() == ["pass"], "连续不要动作仍播放“不要”")
+
+	var plane_state := pass_after_single.duplicate(true)
+	plane_state["lastActionSeq"] = 6
+	plane_state["lastAction"] = { "seq": 6, "type": "play", "seat": 1, "round": 2 }
+	plane_state["lastPlaySeat"] = 1
+	plane_state["currentCombo"] = {
+		"type": "plane", "key": "plane:2:pair:3", "label": "飞机带对",
+		"a": 2, "mainRank": 3, "attachType": "pair", "cardCount": 10,
+	}
+	plane_state["currentCards"] = [{ "id": "pl-1" }, { "id": "pl-2" }]
+	voice.sync_state(plane_state)
+	_check(voice.get_announcement_count() == 6, "飞机出牌触发语音")
+	_check(voice.get_last_plan() == ["plane"], "所有飞机类型统一播放“飞机”")
+
+	var pair_three := plane_state.duplicate(true)
+	pair_three["lastActionSeq"] = 7
+	pair_three["lastAction"] = { "seq": 7, "type": "play", "seat": 1, "round": 2 }
+	pair_three["lastPlaySeat"] = 1
+	pair_three["currentCombo"] = {
+		"type": "pair", "key": "pair:3", "mainRank": 3, "cardCount": 2,
+	}
+	pair_three["currentCards"] = [{ "id": "p3-1" }, { "id": "p3-2" }]
+	voice.sync_state(pair_three)
+	_check(voice.get_announcement_count() == 7, "对三出牌触发语音")
+	_check(voice.get_last_plan() == ["pair_rank_3"], "对三播放“对三”")
+
+	var bid_pass_state := {
+		"roomCode": "VOICE1", "round": 2, "lastActionSeq": 8,
+		"lastAction": { "seq": 8, "type": "bid", "seat": 0, "round": 2, "score": 0 },
+		"currentCombo": null, "currentCards": [], "lastPlaySeat": null,
+	}
+	voice.sync_state(bid_pass_state)
+	_check(voice.get_announcement_count() == 8, "不叫动作触发语音")
+	_check(voice.get_last_plan() == ["bid_pass"], "不叫播放“不叫”")
+	voice.sync_state(bid_pass_state.duplicate(true))
+	_check(voice.get_announcement_count() == 8, "相同不叫状态刷新不会重复播报")
+
+	var bid_three_state := bid_pass_state.duplicate(true)
+	bid_three_state["lastActionSeq"] = 9
+	bid_three_state["lastAction"] = { "seq": 9, "type": "bid", "seat": 1, "round": 2, "score": 3 }
+	voice.sync_state(bid_three_state)
+	_check(voice.get_announcement_count() == 9, "三分动作触发语音")
+	_check(voice.get_last_plan() == ["bid_3"], "三分播放“三分”")
+
+	var double_state := bid_three_state.duplicate(true)
+	double_state["lastActionSeq"] = 10
+	double_state["lastAction"] = { "seq": 10, "type": "doubleCard", "seat": 2, "round": 2 }
+	voice.sync_state(double_state)
+	_check(voice.get_announcement_count() == 10, "加倍动作触发语音")
+	_check(voice.get_last_plan() == ["double_card"], "加倍播放“加倍”")
+
+	var open_state := double_state.duplicate(true)
+	open_state["lastActionSeq"] = 11
+	open_state["lastAction"] = { "seq": 11, "type": "openHand", "seat": 0, "round": 2 }
+	voice.sync_state(open_state)
+	_check(voice.get_announcement_count() == 11, "明牌动作触发语音")
+	_check(voice.get_last_plan() == ["open_hand"], "明牌播放“明牌”")
+	voice.sync_state(open_state.duplicate(true))
+	_check(voice.get_announcement_count() == 11, "相同明牌状态刷新不会重复播报")
+	voice.queue_free()
 
 
 func _count_action(actions: Array, action_name: String) -> int:
@@ -1162,6 +1458,8 @@ func _ui_part(table, name: String):
 			return table.get_top_bar().get_scoreboard_button()
 		"_export_button":
 			return table.get_top_bar().get_export_button()
+		"_settings_button":
+			return table.get_top_bar().get_settings_button()
 		"_seat_layer":
 			return table.get_table_board().get_seat_layer()
 		"_felt_panel":

@@ -168,11 +168,6 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
-[node name="SettlementBox" type="VBoxContainer" parent="TableArea/FeltPanel/Felt"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_constants/separation = 4
 [node name="OpenHandPopup" type="PanelContainer" parent="TableArea"]
 unique_name_in_owner = true
 visible = false
@@ -196,3 +191,69 @@ unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = -15
+[node name="SettlementOverlay" type="Control" parent="TableArea"]
+unique_name_in_owner = true
+visible = false
+z_index = 30
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SettlementCenter" type="CenterContainer" parent="TableArea/SettlementOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SettlementPanel" type="PanelContainer" parent="TableArea/SettlementOverlay/SettlementCenter"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(420, 0)
+layout_mode = 2
+mouse_filter = 0
+theme_type_variation = &"ElevatedPanel"
+
+[node name="SettlementMargin" type="MarginContainer" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
+
+[node name="SettlementLayout" type="VBoxContainer" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel/SettlementMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SettlementHeader" type="HBoxContainer" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel/SettlementMargin/SettlementLayout"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SettlementTitle" type="Label" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel/SettlementMargin/SettlementLayout/SettlementHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
+theme_override_font_sizes/font_size = 18
+text = "本局结算"
+
+[node name="SettlementCloseButton" type="Button" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel/SettlementMargin/SettlementLayout/SettlementHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 30)
+layout_mode = 2
+tooltip_text = "关闭结算"
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 12
+text = "关闭"
+
+[node name="SettlementDivider" type="HSeparator" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel/SettlementMargin/SettlementLayout"]
+layout_mode = 2
+
+[node name="SettlementBox" type="VBoxContainer" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel/SettlementMargin/SettlementLayout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
