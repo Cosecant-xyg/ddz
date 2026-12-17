@@ -9,6 +9,7 @@ const BotTurnController = preload("res://scripts/server/bot_turn_controller.gd")
 const TurnTimeoutController = preload("res://scripts/server/turn_timeout_controller.gd")
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
 const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
+const LandlordSelectionTimeout = preload("res://scripts/server/landlord_selection_timeout.gd")
 
 
 ## 执行一次全局 tick。返回轻量统计，便于测试和诊断，不承载公开协议字段。
@@ -16,6 +17,7 @@ static func run(rooms: Dictionary, scheduler, base_now: int, broadcast: Callable
 	var current: int = scheduler.resolve_now(base_now)
 	var stats := {
 		"rooms": 0,
+		"phaseTimeouts": 0,
 		"turnTimeouts": 0,
 		"botSteps": 0,
 		"autoPlays": 0,
@@ -29,6 +31,12 @@ static func run(rooms: Dictionary, scheduler, base_now: int, broadcast: Callable
 		stats["rooms"] += 1
 		var runtime: Dictionary = scheduler.sync_turn_timer(room, current)
 		var due: Dictionary = scheduler.due_tasks(room, current)
+		if bool(due["phaseTimeout"]):
+			if _handle_phase_timeout(room, current, scheduler, broadcast):
+				stats["phaseTimeouts"] += 1
+			scheduler.sync_turn_timer(room, current)
+			scheduler.schedule_bot_turn(room, current)
+			continue
 		if bool(due["turnTimeout"]):
 			if _handle_turn_timeout(room, current, scheduler, broadcast):
 				stats["turnTimeouts"] += 1
@@ -57,6 +65,22 @@ static func run(rooms: Dictionary, scheduler, base_now: int, broadcast: Callable
 			stats["autoRestarts"] += 1
 			_run_auto_restart(room, scheduler, broadcast)
 	return stats
+
+
+## 处理阶段限时：地主选牌 20 秒随机补齐；加倍/明牌询问 5 秒默认不翻倍、不明牌。
+static func _handle_phase_timeout(room: Room, now: int, scheduler, broadcast: Callable) -> bool:
+	if room.phase == "landlordCardSelection":
+		scheduler.clear_phase_timer(room)
+		LandlordSelectionTimeout.assign_remaining(room)
+		broadcast.call(room, now)
+		return true
+	if room.phase == "postLandlordDecision":
+		scheduler.clear_phase_timer(room)
+		room.finish_post_landlord_decision(true)
+		broadcast.call(room, now)
+		return true
+	scheduler.clear_phase_timer(room)
+	return false
 
 
 ## 处理真人出牌超时。返回是否真正执行了超时动作。

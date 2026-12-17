@@ -1,7 +1,7 @@
 {
   "actionCount": 4,
   "actionDigest": "c59dbf7d29e978daa362f50732686cc7993adf13f5163649c4acf56601a4a4c1",
-  "bidTurnSeat": 0,
+  "bidTurnSeat": null,
   "bombsPlayed": [
     0,
     0,

@@ -29,6 +29,7 @@ static func build(room, viewer_id) -> Array:
 			"bid": room.bids[seat],
 			"isLandlord": room.is_landlord_seat(seat),
 			"isOpenHand": room.openHandSeats.has(seat),
+			"isDoubleCard": room.doubleCardSeats.has(seat),
 			"landlordEntitlement": int(room.landlordEntitlements[seat]),
 			"pendingGroupPicks": room.pending_group_picks(seat),
 			"markerCount": int(room.markerCounts[seat]),

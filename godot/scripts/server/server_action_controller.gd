@@ -56,6 +56,11 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 
 	var result: Dictionary = Actions.handle(room, player_id, body)
 	if bool(result.get("ok", false)):
+		if result.has("kickedId"):
+			_clear_auto_restart(room, scheduler)
+			AutoPlayController.disable_auto_play(room, int(body.get("seat", -1)))
+			scheduler.clear_auto_play_timer(room)
+			scheduler.clear_bot_timer(room)
 		scheduler.sync_turn_timer(room)
 		# Actions 在动作完成后立即生成了快照；这里补上本次动作产生的新回合截止时间。
 		result["state"] = State.build_state(room, player_id, false)

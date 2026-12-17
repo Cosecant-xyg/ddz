@@ -5,6 +5,7 @@ const PHASE_TEXT: Dictionary = {
 	"waiting": "等待开局",
 	"landlordAssignment": "地主标记 · 指定地主",
 	"landlordCardSelection": "地主标记 · 挑选地主牌",
+	"postLandlordDecision": "加倍卡 · 明牌询问",
 	"firstPlayerSelection": "地主标记 · 决定先手",
 	"bidding": "叫分",
 	"playing": "出牌中",
@@ -49,6 +50,12 @@ static func render_overview(
 		current = "%s 叫分" % str(seat_name.call(int(state["bidTurnSeat"])))
 	elif state.get("pendingAssignmentSeat") != null:
 		current = "%s 指定地主" % str(seat_name.call(int(state["pendingAssignmentSeat"])))
+	elif str(state.get("phase", "")) == "landlordCardSelection":
+		current = "地主选牌"
+	elif str(state.get("phase", "")) == "postLandlordDecision":
+		current = "加倍/明牌询问"
+	elif str(state.get("phase", "")) == "firstPlayerSelection":
+		current = "决定先手"
 	lines[0].text = "地主：%s · 名额 %s" % [
 		landlord_text,
 		str(mode.get("landlordSlots", 1)),

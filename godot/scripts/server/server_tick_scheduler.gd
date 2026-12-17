@@ -42,6 +42,7 @@ func resolve_now(base_now: int = -1) -> int:
 func sync_turn_timer(room: Room, now: int = -1) -> Dictionary:
 	var runtime_state := runtime(room)
 	var current := resolve_now(now)
+	sync_phase_timer(room, current)
 	var player: Variant = _seat_player(room, int(room.turnSeat)) if room.turnSeat != null else null
 	var player_is_bot := player == null or bool(player.get("isBot", false))
 	var snapshot := TurnTimerPlanner.sync_turn_timer(
@@ -51,6 +52,36 @@ func sync_turn_timer(room: Room, now: int = -1) -> Dictionary:
 	runtime_state["turnSeat"] = snapshot["turnSeat"]
 	room.turnDeadline = snapshot["turnDeadline"]
 	return runtime_state
+
+
+## 同步阶段限时（地主选牌 20 秒 / 加倍明牌询问 5 秒）。
+## 同一局同一阶段多次同步不会续时；进入下一阶段时自动建立新的截止时间。
+func sync_phase_timer(room: Room, now: int = -1) -> int:
+	var runtime_state := runtime(room)
+	var current := resolve_now(now)
+	var timeout_ms := Room.phase_timeout_ms(room.phase)
+	if timeout_ms <= 0:
+		runtime_state["phaseAt"] = 0
+		runtime_state["phaseKey"] = ""
+		room.phaseDeadline = 0
+		return 0
+	var key := "%d:%s" % [room.round, room.phase]
+	if str(runtime_state.get("phaseKey", "")) != key or int(runtime_state.get("phaseAt", 0)) <= 0:
+		runtime_state["phaseKey"] = key
+		runtime_state["phaseAt"] = current + timeout_ms
+	room.phaseDeadline = int(runtime_state["phaseAt"])
+	return room.phaseDeadline
+
+
+func is_phase_timeout_due(room: Room, now: int) -> bool:
+	return int(runtime(room).get("phaseAt", 0)) > 0 and int(runtime(room).get("phaseAt", 0)) <= now
+
+
+func clear_phase_timer(room: Room) -> void:
+	var runtime_state := runtime(room)
+	runtime_state["phaseAt"] = 0
+	runtime_state["phaseKey"] = ""
+	room.phaseDeadline = 0
 
 
 func is_turn_timeout_due(room: Room, now: int) -> bool:
@@ -128,6 +159,8 @@ func _new_runtime() -> Dictionary:
 		"autoRestartAt": 0,
 		"turnAt": 0,
 		"turnSeat": -1,
+		"phaseAt": 0,
+		"phaseKey": "",
 	}
 
 

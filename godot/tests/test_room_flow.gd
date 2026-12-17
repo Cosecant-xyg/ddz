@@ -50,11 +50,13 @@ static func run(t) -> bool:
 	for offset in 3:
 		room.bids[(first + offset) % 3] = 3 if offset == 0 else 0
 	room.resolve_bidding()
-	t.eq(room.phase, "playing", "叫分结束后进入出牌")
+	t.eq(room.phase, "postLandlordDecision", "叫分结束后进入加倍/明牌询问")
 	t.eq(room.landlordSeats, [first], "叫分最高者成为地主")
 	t.eq(room.hands[first].size(), 20, "地主拿到底牌后 20 张")
-	t.eq(room.turnSeat, first, "地主先出")
 	t.ok(room.landlordWinNeed > 0 and room.farmerWinNeed > 0, "胜利条件已设置")
+	t.ok(room.finish_post_landlord_decision(), "真人完成加倍/明牌询问")
+	t.eq(room.phase, "playing", "询问结束后进入出牌")
+	t.eq(room.turnSeat, first, "地主先出")
 
 	print("=== 出牌与不要 ===")
 	play_first_card(room, first)
@@ -114,7 +116,9 @@ static func run(t) -> bool:
 		t.ok(chooser >= 0, "有可认领的地主")
 		six.claim_landlord_group(chooser, group)
 
-	t.ok(six.phase == "playing" or six.phase == "firstPlayerSelection", "选完组进入出牌或先手选择（实际 %s）" % str(six.phase))
+	t.eq(six.phase, "postLandlordDecision", "选完组后进入加倍/明牌询问")
+	t.ok(six.finish_post_landlord_decision(), "完成加倍/明牌询问")
+	t.ok(six.phase == "playing" or six.phase == "firstPlayerSelection", "询问后进入出牌或先手选择（实际 %s）" % str(six.phase))
 	if six.phase == "firstPlayerSelection":
 		t.ok(six.firstPlayerCandidates.size() >= 2, "并列候选多于 1 人")
 		six.start_playing(six.firstPlayerCandidates[0])

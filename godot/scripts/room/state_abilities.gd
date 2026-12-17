@@ -3,9 +3,6 @@ extends RefCounted
 ## 集中定义开始、重开、管理、换座、测试配置与托管权限，避免快照与动作模块各写一套规则。
 
 const Room = preload("res://scripts/room/room.gd")
-const Seats = preload("res://scripts/core/seats.gd")
-
-
 static func auto_play_phase_allowed(room: Room, player) -> bool:
 	return player != null \
 		and not bool(player.get("isBot", false)) \
@@ -35,10 +32,20 @@ static func can_manage_room(room: Room, viewer_id) -> bool:
 
 
 static func can_switch_seat(room: Room, viewer_player) -> bool:
-	return viewer_player != null \
-		and not bool(viewer_player.get("isBot", false)) \
-		and _waiting_or_ended(room) \
-		and Seats.find_empty_seat(room) >= 0
+	if viewer_player == null \
+			or bool(viewer_player.get("isBot", false)) \
+			or not _waiting_or_ended(room):
+		return false
+	var viewer_seat := int(viewer_player.get("seat", -1))
+	if viewer_seat < 0 or viewer_seat >= room.seats.size():
+		return false
+	for seat in room.seats.size():
+		if seat == viewer_seat:
+			continue
+		var player_id = room.seats[seat]
+		if player_id == null or player_id == "" or room.players.has(player_id):
+			return true
+	return false
 
 
 static func can_edit_test_config(room: Room, viewer_id) -> bool:
@@ -51,12 +58,23 @@ static func can_edit_test_config(room: Room, viewer_id) -> bool:
 static func can_declare_open_hand(room: Room, player) -> bool:
 	if player == null or bool(player.get("isBot", false)):
 		return false
-	if room.phase != "playing" or not room.playedCards.is_empty():
+	if room.phase != "postLandlordDecision":
 		return false
 	var seat := int(player.get("seat", -1))
 	if seat < 0 or seat >= room.seats.size() or room.seats[seat] != player.get("id"):
 		return false
 	return not room.hands[seat].is_empty() and not room.openHandSeats.has(seat)
+
+
+static func can_use_double_card(room: Room, player) -> bool:
+	if player == null or bool(player.get("isBot", false)):
+		return false
+	if room.phase != "postLandlordDecision":
+		return false
+	var seat := int(player.get("seat", -1))
+	if seat < 0 or seat >= room.seats.size() or room.seats[seat] != player.get("id"):
+		return false
+	return not room.doubleCardSeats.has(seat)
 
 
 static func can_keep_auto_play(room: Room, player) -> bool:

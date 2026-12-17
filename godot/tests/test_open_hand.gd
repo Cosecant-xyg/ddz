@@ -37,26 +37,25 @@ static func make_room(t, code: String = "OPEN") -> Room:
 			"score": 100,
 			"joinedAt": 0,
 		}
-	room.phase = "playing"
+	room.phase = "postLandlordDecision"
 	room.landlordSeats = [0]
 	room.landlordEntitlements = [1, 0, 0]
 	room.hands[0] = t.cards([[3, 1], [4, 1], [5, 1]])
 	room.hands[1] = t.cards([[6, 1], [7, 1], [8, 1]])
 	room.hands[2] = t.cards([[9, 1], [10, 1], [11, 1]])
-	room.turnSeat = 0
-	room.turnDeadline = 123456789
+	room.turnSeat = null
+	room.turnDeadline = 0
 	return room
 
 
 static func _rule_permissions(t) -> void:
 	var room := make_room(t, "OPEN-RULE")
-	t.eq(OpenHandRules.can_declare(room, room.players["p0"]), true, "首手前真人可以明牌")
+	t.eq(OpenHandRules.can_declare(room, room.players["p0"]), true, "询问阶段真人可以明牌")
 	room.phase = "bidding"
-	t.eq(OpenHandRules.can_declare(room, room.players["p0"]), false, "非出牌阶段不能明牌")
+	t.eq(OpenHandRules.can_declare(room, room.players["p0"]), false, "非询问阶段不能明牌")
 	room.phase = "playing"
-	room.playedCards.append(t.card(3))
-	t.eq(OpenHandRules.can_declare(room, room.players["p0"]), false, "首手后不能明牌")
-	room.playedCards = []
+	t.eq(OpenHandRules.can_declare(room, room.players["p0"]), false, "进入出牌后不能再明牌")
+	room.phase = "postLandlordDecision"
 	t.eq(OpenHandRules.can_declare(room, room.players["p2"]), false, "AI 不能明牌")
 	room.openHandSeats[0] = true
 	t.eq(OpenHandRules.can_declare(room, room.players["p0"]), false, "同一玩家不能重复明牌")
@@ -67,13 +66,10 @@ static func _rule_permissions(t) -> void:
 
 static func _multiplier_and_history(t) -> void:
 	var room := make_room(t, "OPEN-SCORE")
-	var deadline: int = room.turnDeadline
-	var turn: int = room.turnSeat
 	room.declare_open_hand(room.players["p0"])
 	t.eq(room.roundScore, 20, "首名明牌把 10 分翻到 20")
 	t.eq(room.multiplier, 2, "首名明牌把倍率翻到 x2")
-	t.eq(room.turnSeat, turn, "明牌不改变当前出牌座位")
-	t.eq(room.turnDeadline, deadline, "明牌不重置回合计时")
+	t.eq(room.phase, "postLandlordDecision", "明牌不提前结束询问阶段")
 	room.declare_open_hand(room.players["p1"])
 	t.eq(room.roundScore, 40, "第二名明牌继续翻倍到 40")
 	t.eq(room.multiplier, 4, "第二名明牌继续翻倍到 x4")
@@ -116,6 +112,7 @@ static func _action_routing(t) -> void:
 	t.eq(bool(ok.get("state", {}).get("openHandSeats", []).has(0)), true, "动作响应携带更新后的快照")
 	var duplicate: Dictionary = Actions.handle(room, "p0", { "action": "declareOpenHand" })
 	t.eq(bool(duplicate.get("ok", false)), false, "重复明牌返回错误")
+	t.eq(room.phase, "postLandlordDecision", "动作路由错误不改变询问阶段")
 	t.eq(str(duplicate.get("error", "")), "本局已经明牌", "重复明牌错误文案明确")
 	var bot_error: Dictionary = OpenHandActions.declare(room, room.players["p2"])
 	t.eq(bool(bot_error.get("ok", false)), false, "AI 明牌用例层拒绝")

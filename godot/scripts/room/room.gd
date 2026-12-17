@@ -31,6 +31,8 @@ const CHAT_VISIBLE_MS := 10000
 const MAX_CHAT_MESSAGES := 24
 const MAX_CHAT_LENGTH := 80
 const HISTORY_LIMIT := 300
+const LANDLORD_CARD_SELECTION_TIMEOUT_MS := 20000
+const POST_LANDLORD_DECISION_TIMEOUT_MS := 5000
 const AUTO_PLAY_PHASES: Array = [
 	"landlordAssignment",
 	"landlordCardSelection",
@@ -92,6 +94,8 @@ var history: Array = []
 var historySeq := 0
 var historyCursors: Dictionary = {}
 var openHandSeats: Dictionary = {}
+var doubleCardSeats: Dictionary = {}
+var phaseDeadline := 0
 var roundArchives: Array = []
 var roundArchived := 0
 var hostId = null
@@ -135,6 +139,14 @@ func _init(p_code: String = "", p_mode_id: String = "classic3") -> void:
 
 static func now_ms() -> int:
 	return int(Time.get_unix_time_from_system() * 1000.0)
+
+
+static func phase_timeout_ms(current_phase: String) -> int:
+	if current_phase == "landlordCardSelection":
+		return LANDLORD_CARD_SELECTION_TIMEOUT_MS
+	if current_phase == "postLandlordDecision":
+		return POST_LANDLORD_DECISION_TIMEOUT_MS
+	return 0
 
 
 static func format_score(value) -> String:
@@ -258,6 +270,8 @@ func push_chat_message(player: Dictionary, text: String) -> void:
 
 func reset_round_scoring() -> void:
 	openHandSeats = {}
+	doubleCardSeats = {}
+	phaseDeadline = 0
 	baseScore = Scoring.BASE_SCORE
 	scoreState = Scoring.create_round_score(Scoring.BASE_SCORE)
 	roundScore = Scoring.BASE_SCORE
@@ -362,6 +376,7 @@ func cards_visible() -> bool:
 
 func begin_landlord_card_selection() -> void:
 	phase = "landlordCardSelection"
+	phaseDeadline = 0
 	pendingAssignmentSeat = null
 	landlordGroupPlan = build_ai_landlord_group_plan()
 	var names: PackedStringArray = []
@@ -463,8 +478,8 @@ func record_ai_landlord_preferences(preferences: Array, assignment: Array, reaso
 
 
 func start_playing(first_seat: int) -> void:
-	openHandSeats = {}
 	phase = "playing"
+	phaseDeadline = 0
 	turnSeat = first_seat
 	turnDeadline = 0
 	firstPlayerCandidates = []
@@ -481,8 +496,33 @@ func landlord_first_player_advantage(seat: int) -> Dictionary:
 	return Planner.landlord_first_player_advantage(handFeatures, hands[seat], seat)
 
 
-func prepare_first_player() -> void:
+func begin_post_landlord_decision() -> void:
+	phase = "postLandlordDecision"
+	phaseDeadline = 0
+	turnSeat = null
+	turnDeadline = 0
+	bidTurnSeat = null
+	currentCombo = null
+	currentCards = []
+	lastPlaySeat = null
+	passCount = 0
+	firstPlayerCandidates = []
 	setup_victory_conditions()
+	push_history("请所有玩家在 5 秒内选择加倍卡或明牌，超时默认不加倍、不明牌")
+	log_round_setup()
+
+
+func finish_post_landlord_decision(timed_out: bool = false) -> bool:
+	if phase != "postLandlordDecision":
+		return false
+	phaseDeadline = 0
+	if timed_out:
+		push_history("加倍/明牌询问超时，未选择玩家默认不加倍、不明牌")
+	prepare_first_player()
+	return true
+
+
+func prepare_first_player() -> void:
 	var decision := FirstPlayerPlanner.decide({
 		"landlordSeats": landlordSeats,
 		"seatCount": seats.size(),
@@ -522,6 +562,8 @@ func prepare_first_player() -> void:
 
 func make_round() -> void:
 	openHandSeats = {}
+	doubleCardSeats = {}
+	phaseDeadline = 0
 	if phase == "ended":
 		archive_round()
 	var base_mode := Modes.get_mode_config(modeId)
@@ -594,6 +636,8 @@ func make_round() -> void:
 
 func reset_to_waiting() -> void:
 	openHandSeats = {}
+	doubleCardSeats = {}
+	phaseDeadline = 0
 	roundMode = null
 	var seat_count := int(mode_of()["playerCount"])
 	phase = "waiting"
@@ -652,16 +696,8 @@ func resolve_bidding() -> void:
 	landlordGroups[0]["claimedBy"] = landlord_seat
 	hands[landlord_seat].append_array(bottomCards)
 	Cards.sort_cards(hands[landlord_seat])
-	setup_victory_conditions()
-	phase = "playing"
-	turnSeat = landlord_seat
-	turnDeadline = 0
-	currentCombo = null
-	currentCards = []
-	lastPlaySeat = null
-	passCount = 0
 	push_history("%s 叫到 %d 分，成为地主，拿到底牌" % [seat_player_name(landlord_seat), max_bid])
-	log_round_setup()
+	begin_post_landlord_decision()
 
 
 func setup_victory_conditions() -> void:
@@ -743,6 +779,27 @@ func finish_player(seat: int) -> void:
 		name,
 		seat_player_name(next_seat),
 	])
+
+
+func use_double_card(player: Dictionary) -> void:
+	var seat := int(player["seat"])
+	doubleCardSeats[seat] = true
+	var score_effect := Scoring.apply_double_card_multiplier(scoreState)
+	roundScore = scoreState["total"]
+	multiplier = scoreState["multiplier"]
+	push_history("%s 使用加倍卡，倍率 ×2，当前倍率 x%s，本局总分 %s" % [
+		str(player["name"]),
+		format_score(multiplier),
+		format_score(roundScore),
+	], {
+		"type": "doubleCard",
+		"seat": seat,
+		"name": player["name"],
+		"role": "地主" if is_landlord_seat(seat) else "农民",
+		"factor": score_effect["factor"],
+		"multiplier": multiplier,
+		"roundScore": roundScore,
+	})
 
 
 func declare_open_hand(player: Dictionary) -> void:
@@ -842,7 +899,7 @@ func claim_landlord_group(seat: int, group: Dictionary) -> void:
 			all_claimed = false
 			break
 	if all_claimed:
-		prepare_first_player()
+		begin_post_landlord_decision()
 
 
 func can_beat_current(combo) -> bool:

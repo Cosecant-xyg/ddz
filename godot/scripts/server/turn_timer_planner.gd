@@ -62,6 +62,7 @@ static func should_handle_turn_timeout(room: Room, runtime: Dictionary, now: int
 ## turn timeout -> bot loop -> auto play -> auto restart。
 static func due_tasks(runtime: Dictionary, now: int) -> Dictionary:
 	return {
+		"phaseTimeout": int(runtime.get("phaseAt", 0)) > 0 and int(runtime.get("phaseAt", 0)) <= now,
 		"turnTimeout": int(runtime.get("turnAt", 0)) > 0 and int(runtime.get("turnAt", 0)) <= now,
 		"bot": int(runtime.get("botAt", 0)) > 0 and int(runtime.get("botAt", 0)) <= now,
 		"autoPlay": int(runtime.get("autoPlayAt", 0)) > 0 and int(runtime.get("autoPlayAt", 0)) <= now,

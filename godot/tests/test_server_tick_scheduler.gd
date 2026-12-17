@@ -13,6 +13,7 @@ static func run(t) -> bool:
 	_runtime_lifecycle(t)
 	_schedule_tasks(t)
 	_turn_timer(t)
+	_phase_timer(t)
 	_due_tasks(t)
 	return true
 
@@ -44,6 +45,8 @@ static func _runtime_lifecycle(t) -> void:
 		"autoRestartAt": 0,
 		"turnAt": 0,
 		"turnSeat": -1,
+		"phaseAt": 0,
+		"phaseKey": "",
 	}, "首次访问创建完整 runtime")
 	t.ok(first == scheduler.ensure_runtime(room.code), "同一房间复用 runtime")
 	scheduler.erase_room(room.code)
@@ -86,6 +89,27 @@ static func _turn_timer(t) -> void:
 	t.eq(int(scheduler.runtime(room)["turnSeat"]), -1, "清理回合任务复位 runtime 座位")
 
 
+static func _phase_timer(t) -> void:
+	var scheduler := ServerTickScheduler.new()
+	scheduler.measurement_now_ms = 1000
+	var room := _room()
+	room.phase = "landlordCardSelection"
+	scheduler.sync_phase_timer(room)
+	t.eq(room.phaseDeadline, 21000, "地主选牌建立 20 秒截止时间")
+	scheduler.measurement_now_ms = 5000
+	scheduler.sync_phase_timer(room)
+	t.eq(room.phaseDeadline, 21000, "同一阶段再次同步不续时")
+	t.eq(scheduler.is_phase_timeout_due(room, 21000), true, "地主选牌到期标记超时")
+	t.eq(scheduler.is_phase_timeout_due(room, 20999), false, "地主选牌未到点不触发")
+	room.phase = "postLandlordDecision"
+	scheduler.sync_phase_timer(room)
+	t.eq(room.phaseDeadline, 10000, "加倍/明牌询问建立 5 秒截止时间")
+	scheduler.clear_phase_timer(room)
+	t.eq(room.phaseDeadline, 0, "清理阶段任务同时清除 Room 截止时间")
+	t.eq(int(scheduler.runtime(room)["phaseAt"]), 0, "清理阶段任务复位 runtime 截止时间")
+	t.eq(str(scheduler.runtime(room)["phaseKey"]), "", "清理阶段任务复位 phaseKey")
+
+
 static func _due_tasks(t) -> void:
 	var scheduler := ServerTickScheduler.new()
 	var room := _room()
@@ -94,10 +118,12 @@ static func _due_tasks(t) -> void:
 		"botAt": 101,
 		"autoPlayAt": 102,
 		"autoRestartAt": 103,
+		"phaseAt": 99,
 	}, true)
 	var due := scheduler.due_tasks(room, 103)
 	t.eq(due["turnTimeout"], true, "到期快照包含回合超时")
 	t.eq(due["bot"], true, "到期快照包含机器人")
 	t.eq(due["autoPlay"], true, "到期快照包含托管")
 	t.eq(due["autoRestart"], true, "到期快照包含自动重开")
+	t.eq(due["phaseTimeout"], true, "到期快照包含阶段限时")
 	t.eq(due["maxBotSteps"], 500, "单 tick 机器人步数上限保持 500")

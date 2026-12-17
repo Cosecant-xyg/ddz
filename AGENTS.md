@@ -3,7 +3,7 @@
 **仓库根目录**：`D:\software\Godot\doudizhu\ddz-main`
 **唯一主工程**：`godot/`
 **引擎版本**：Godot 4.5.1（Forward Plus / GL Compatibility）
-**最近更新**：2026-12-16（修复 Windows 一键联机脚本把 Godot 文件夹误当作可执行文件导致游戏窗口未启动的问题；脚本现在会把文件夹自动解析为其中的 Godot .exe，优先列出 WLAN/以太网和 Radmin 等有网关的可用地址，并在启动失败时输出退出码和手动命令。此前已补齐并公开 3～12 人全部模式、完成多人数全流程覆盖、炸弹计分倍率重写、五带二比较、模块化圆桌 UI 与核心/UI/联机测试）
+**最近更新**：2026-12-17（完成房间席位管理，并新增加倍/明牌询问与地主选牌限时：发完地主牌后进入 5 秒 `postLandlordDecision` 阶段，真人可独立选择加倍卡 ×2 和明牌 ×2，可叠加；超时默认不翻倍、不明牌。标记模式的 `landlordCardSelection` 阶段限时 20 秒，超时自动随机补齐剩余地主牌组。座位卡片提供“去此座 / 换位 / 踢出”入口；核心、UI、联机三套无头测试全部通过）
 **维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
 
 ---
@@ -45,8 +45,9 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 - 多人数发牌、牌型判断、跨序列炸弹比较、边打边算计分和动态胜利判定。炸弹与带牌规则：纯 4 张及以上同点数牌只能作为星炸，不能拆成三张、四带零或把同点余牌当带牌；带牌必须包含异点牌，四张及以上星炸带牌固定带二单或二对（如 `3333+5+6`、`33333+6` 可作四带二单），不支持四带一。同形态的带单/带对牌先比较主牌张数，主牌张数多者更大；张数相同再比较主牌点数，因此五带二可压四带二。计分时 n 星炸将本局总分和倍率 ×n，n 王炸将本局总分和倍率 ×(2×n)，后续结构分仍会在当前总分上累加。
 - AI 机器人、AI 托管、出牌提示和跨局保留托管；提示按正常斗地主语义判断当前手牌能否压过桌面牌，能压时自动选出一组合法牌，要不起时清空选牌并显示“提示：要不起”，不会被 AI 的战略性过牌影响。连续点击“提示”会在服务端排好序的全部合法候选间循环，文案显示“提示 1/N”并提示可继续切换。三张领出时优先带最小的附件，按附件点数从小到大轮换；同一点数可成对时优先三带对，否则提示三带一，只有没有可带牌时才提示三不带。领出时优先完整牌组和自然结构，拆三张、拆炸弹会被显著惩罚。托管开关会发送明确的目标状态。机器人每手动作默认间隔 1.5 秒，且一次 tick 不会连续推进多手，便于玩家看清出牌。
 - 服务端权威 30 秒出牌限时：真人进入出牌回合后开始计时；跟牌超时自动“不要”，首家超时自动打出一手合法牌，并复用提示候选的同套排序，避免超时自动拆掉完整三张或炸弹。聊天、广播、提示、托管预览和重连都不会重置当前回合倒计时；只有实际行动座位变化才重新获得完整 30 秒。AI 机器人仍按 1.5 秒节奏行动，不占用真人超时窗口。
-- 明牌机制：仅真人可在 `playing` 阶段、本局第一次出牌前明牌，重复明牌或首手后请求会被服务端拒绝。每次明牌立即令本局总分与倍率各 ×2，多人依次明牌继续翻倍；明牌不会改变当前行动座位或回合计时。明牌者席位显示“明 / 已明牌”，其他玩家把鼠标移到其席位可悬停查看当前剩余手牌；若该玩家是地主，橙色地主边框优先保留。
-- 创建/加入房间、本机开服、房间码、换座、移出玩家、添加 AI。
+- 加倍/明牌询问：发完地主牌后进入 `postLandlordDecision` 阶段并限时 5 秒。真人可独立选择使用加倍卡（本局总分与倍率各 ×2）和明牌（本局总分与倍率各 ×2），两项可叠加为 ×4；AI 不主动使用加倍卡。超时或阶段结束时未选择玩家默认不加倍、不明牌，已选择结果保留。重复请求或非本阶段请求会被服务端拒绝；明牌不会改变当前行动座位或回合计时。明牌者席位显示“明 / 已明牌”，其他玩家把鼠标移到其席位可悬停查看当前剩余手牌；若该玩家是地主，橙色地主边框优先保留。
+- 地主选牌限时：标记模式的 `landlordCardSelection` 阶段限时 20 秒；超时后系统按 `pending_group_picks()` 与地主名额，把未领取地主牌组随机补齐并继续进入加倍/明牌询问，不丢牌、不重复分配。
+- 创建/加入房间、本机开服、房间码、换座、移出玩家、添加 AI。等待或结束后，普通真人可移动到空位，也可与任意已入座玩家（含 AI）交换座位；机器人不能自主换位。房主可踢出其他真人或 AI，不能踢自己；被踢真人加入该房间禁入名单，不能重新加入。换座和踢人操作位于圆桌席位卡片上，普通玩家看到“去此座 / 换位”，房主额外看到“踢出”，自己的席位不显示操作按钮。
 - 测试模式配置：农民手牌数、地主胜场名额、农民胜场条件和地主牌可见性。
 - 牌局历史、聊天、记牌器、结算展示和当前回合提示；左侧“牌局工具”栏和右侧历史/聊天栏默认收起，只保留窄折叠把手，中央牌桌优先占用横向空间。动态重复内容由独立 UI 视图模块构建，`table.gd` 保留状态接线与动作转发。展开后左侧按钮显示 `<`、右侧按钮显示 `>`，收起时分别显示 `>`、`<`；记牌器在展开的左侧栏内使用 `▾` / `▸` 独立折叠。地主底牌默认只显示顶部的“地主牌 ▸”紧凑入口，点击后才展开小尺寸底牌，再次点击即可收起。记牌器不再显示多余标题文字，每个点数紧凑显示“已出 / 剩余”（例如 `0 /` 换行 `6`），并兼容网络状态同步后 `playedCounts` 的字符串点数键。出牌阶段在公共牌区顶部显示独立倒计时面板：主提示为“轮到你了”或“等待某某”，右侧大字写明“剩余 N 秒”，下方进度条同步缩短，最后 10 秒整体变红，到点显示“超时处理中”和“剩余 0 秒”。
 - 修复 `toggleAutoPlay` / `toggleKeepAutoPlay` 缺少 `enabled` 字段时服务端始终按关闭处理的问题；预览条“取消托管”也会显式发送关闭状态。
@@ -127,18 +128,18 @@ ddz-main/
 - `scripts/game/landlord_group_planner.gd`：纯地主选组规划器；四个先手公开接口保留为兼容代理，实际转发到 `first_player_planner.gd`。
 - `scripts/game/first_player_planner.gd`：纯先手决策模块；只读取地主座位、手牌特征和 AI 状态，输出直接开局或手动选择决策，不修改 Room、不写历史、不触发随机数。
 - `scripts/game/turn_flow_planner.gd`：纯出牌轮转规划器；负责过滤未出完座位、计算下一位、生成出牌后的剩余手牌快照、处理不要后的牌权重置，并输出终手保留、出完名次与阵营胜利进度。不修改 Room、不写历史、不触发随机数。
-- `scripts/room/state.gd`：为单个玩家构建脱敏状态快照；权限字段委托给纯只读能力模块。`state_abilities.gd` 集中判定开始、重开、管理、换座、测试配置与托管资格，不写状态、不依赖 UI 或网络。
-- `scripts/room/open_hand_rules.gd`：明牌权限规则；只判断真人是否处于本局首次出牌前且尚未明牌。`scripts/server/open_hand_actions.gd`：明牌用例层；校验权限后调用 Room 原子操作，不负责广播和计时。`scripts/ui/table_open_hand_view.gd`：把快照中其他明牌者的实时手牌渲染为只读悬停浮层。
+- `scripts/room/state.gd`：为单个玩家构建脱敏状态快照；权限字段委托给纯只读能力模块。`state_abilities.gd` 集中判定开始、重开、管理、换座、测试配置与托管资格（普通真人在等待/结束阶段存在任意其他座位即可换座，包括空位；机器人不具资格），不写状态、不依赖 UI 或网络。`scripts/core/seats.gd`：座位纯函数层，分别提供 `move_to_empty()`、严格有人座位 `swap_seats()`、越界保护与清理。`scripts/server/room_admin.gd`：房间管理用例层，按目标是否为空选择移动或交换并写历史；`kick()` 校验房主/阶段、禁止踢自己、真人写入 `kickedIds` 禁入名单、AI 不进禁入名单。
+- `scripts/room/open_hand_rules.gd`：明牌权限规则；只判断真人是否处于 `postLandlordDecision` 阶段且尚未明牌。`scripts/server/open_hand_actions.gd`：明牌用例层；校验权限后调用 Room 原子操作，不负责广播和计时。`scripts/server/double_card_actions.gd`：加倍卡用例层；校验询问阶段与真人权限后调用 Room 写入倍率和席位状态。`scripts/server/landlord_selection_timeout.gd`：地主选牌超时用例；随机补齐剩余未领取地主牌组并输出补齐数量与完成状态。`scripts/ui/table_open_hand_view.gd`：把快照中其他明牌者的实时手牌渲染为只读悬停浮层。
 - `scripts/room/actions.gd`：玩家动作校验与状态变更。
 - `scripts/server/automation_planner.gd`：服务器自动化纯决策模块；只根据阶段、行动座位、地主待选次数与托管座位等显式输入，判断可托管真人、服务端超时是否生效、超时应出牌/不要以及托管预览动作归一化。不修改 Room、不写历史、不广播、不触发随机数；实际状态写入、计时和广播由应用控制器负责。
 - `scripts/server/action_entry.gd`：动作入口纯路由；只归一化并分类 `escapeClose`、`toggleAutoPlay`、`toggleKeepAutoPlay`、`recommend` 与普通 Room 动作，不读取或修改 Room、不写历史、不广播。
 - `scripts/server/room_session_controller.gd`：房间会话用例编排；负责加入/退出时的房间创建或复用、身份与成员变更，并把 runtime 清理、广播和主机关房等效果标记交回 `GameServer`，不依赖传输层。
 - `scripts/server/server_action_controller.gd`：服务端动作编排；负责房间/玩家校验、特殊动作路由、普通动作执行、计时同步、状态快照、广播和机器人补排。通过注入 `broadcast` Callable 与传输层、UI 解耦，`escapeClose` 以房间事件结果交回门面发射。
-- `scripts/server/server_tick_controller.gd`：全局 tick 编排；严格按真人超时 → 机器人逐手 → 托管预览 → 自动重开的顺序推进，并在每个真实动作后广播。控制器不持有服务器状态，不依赖 `GameServer`、ENet 或 UI。
+- `scripts/server/server_tick_controller.gd`：全局 tick 编排；严格按阶段限时（`landlordCardSelection` 随机补齐、`postLandlordDecision` 结束询问）→ 真人回合超时 → 机器人逐手 → 托管预览 → 自动重开的顺序推进，并在每个真实动作后广播。控制器不持有服务器状态，不依赖 `GameServer`、ENet 或 UI。
 - `scripts/server/game_server.gd`：薄应用门面；持有房间字典与调度器，负责 `join`/`leave`/`broadcast`、Godot 信号和兼容代理，实际动作与 tick 编排委托控制器。
-- `scripts/server/open_hand_actions.gd`：明牌动作用例；通过 `OpenHandRules` 判定资格后写入 Room，服务器再统一回传各玩家脱敏快照。
-- `scripts/server/server_tick_scheduler.gd`：每房间 runtime、测试时钟和任务截止时间的唯一持有者；维护机器人、托管、回合计时与自动重开任务，但不直接执行业务动作或广播。
-- `scripts/server/turn_timer_planner.gd`：纯计时规划；判断回合计时、到期任务和执行顺序，不修改 Room 或 runtime。
+- `scripts/server/open_hand_actions.gd`：明牌动作用例；通过 `OpenHandRules` 判定 `postLandlordDecision` 阶段资格后写入 Room，服务器再统一回传各玩家脱敏快照。
+- `scripts/server/server_tick_scheduler.gd`：每房间 runtime、测试时钟和任务截止时间的唯一持有者；维护 `phaseAt` / `phaseKey` 阶段限时、机器人、托管、回合计时与自动重开任务，但不直接执行业务动作或广播。
+- `scripts/server/turn_timer_planner.gd`：纯计时规划；判断阶段限时（`phaseTimeout`）、回合计时、到期任务和执行顺序，不修改 Room 或 runtime。
 - `scripts/server/bot_turn_planner.gd`：纯机器人回合规划；判断当前机器人行动者并选择兜底牌，不写牌局。
 - `scripts/server/bot_turn_controller.gd`：串联机器人行动者判定、动作规划和执行，不持有服务器计时器、不广播。
 - `scripts/server/bot_action_planner.gd`：把机器人当前阶段转换为可执行动作，不修改 Room。
@@ -154,7 +155,7 @@ ddz-main/
 - `scripts/ui/table.gd`：牌桌组合根；负责状态绑定、场景节点接线、动作转发和调用各视图模块，不承载具体视图构建细节或提示游标状态。
 - `scripts/ui/table_hint_controller.gd`：提示交互状态机；只维护候选游标、局面变化重置和提示结果规范化，不访问节点、不发网络请求；`table.gd` 仅应用选牌与文案。
 - `scripts/ui/round_table_layout.gd`：纯圆桌几何计算；输出席位尺寸/位置、视角旋转、椭圆采样和中央公共区尺寸，不依赖节点。
-- `scripts/ui/seat_panel_factory.gd`：构建真人、AI、空位和地主席位卡片，显示积分、身份、行动、叫分、离线和管理状态。
+- `scripts/ui/seat_panel_factory.gd`：构建真人、AI、空位和地主席位卡片，显示积分、身份、行动、叫分、离线和管理状态；按状态快照显示席位操作，其他已入座席位显示“换位”及房主“踢出”，空位卡片显示“去此座”及房主“添加 AI”。`scripts/ui/table_round_view.gd`：把席位工厂的动作 Callable 接到 `moveSeat` / `adminKick` / `addBots`，只转发意图。
 - `scripts/ui/table_actions_view.gd`：按阶段构建叫分、明牌、出牌、不要、提示、托管、地主指定、先手和房间操作按钮。
 - `scripts/ui/table_counter_view.gd`：构建 15 点记牌器，兼容 JSON 字符串键并显示“已出 / 剩余”。
 - `scripts/ui/table_status_view.gd`：渲染顶栏、阶段提示与三条对局概览。
@@ -203,7 +204,7 @@ ddz-main/
 - 默认端口：`27960`。
 - 房间码：服务端生成的短码，允许同一房间的客户端获得各自的脱敏状态快照。
 - 服务器权威：牌局状态和动作校验在服务端，客户端只提交动作并渲染返回状态。状态、动作和 `joined` 走可靠通道；`ping/pong` 走不可靠通道。断线后客户端按 1.2/2.5/4 秒间隔自动重连，每次 6 秒超时，成功时用同一身份回到原房间和座位；房间已不存在则拒绝重连，禁止凭空建房。
-- 明牌动作：客户端提交 `{ "action": "declareOpenHand" }`。服务端仅在首次出牌前接受真人请求，广播后的快照包含 `canDeclareOpenHand`、`openHandSeats`、`openHands` 与玩家 `isOpenHand` 字段；`openHands` 只包含其他明牌者的实时手牌，不重复下发查看者自己的手牌。
+- 询问动作：客户端提交 `{ "action": "useDoubleCard" }` 或 `{ "action": "declareOpenHand" }`。服务端仅接受真人在 `postLandlordDecision` 阶段发出的首次请求；广播后的快照包含 `phaseDeadline`、`phaseRemainingMs`、`phaseTimeoutMs`、`canUseDoubleCard`、`canDeclareOpenHand`、`doubleCardSeats`、`yourDoubleCard`、`yourOpenHand`、`openHandSeats`、`openHands` 与玩家 `isDoubleCard`、`isOpenHand` 字段。`openHands` 只包含其他明牌者的实时手牌，不重复下发查看者自己的手牌。
 
 未来若加入跨公网联机，应优先在现有多人房间与 ENet 架构上扩展，不要回退到旧版 HTTP/SSE 结构。
 
@@ -236,9 +237,11 @@ GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 pus
 
 测试入口：
 
-- `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则、启动参数与二进制协议，以及固定种子回放、圆桌几何、记牌器、历史记录和明牌机制单元测试（含 `test_launch_args.gd`、`test_multiplayer_modes.gd`、`test_protocol.gd`、`test_open_hand.gd`）；其中 `test_multiplayer_modes.gd` 会逐一走过 3～12 人全部公开模式的发牌、地主组、标记、选组、先手、进入出牌阶段和状态快照。
-- `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、手牌和牌桌状态刷新，并覆盖明牌按钮、席位标记、悬停手牌浮层、地主橙色边框、规则说明、计分榜、对局导出、手牌一览和自动提示。
-- `res://tests/run_net_tests.gd`：ENet 加入、广播、动作、错误、踢人、退房、历史广播、增量状态、断档 `resync`、自动重连与归档传输。
+- `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则、启动参数与二进制协议，以及固定种子回放、圆桌几何、记牌器、历史记录和明牌/加倍机制单元测试（含 `test_launch_args.gd`、`test_multiplayer_modes.gd`、`test_protocol.gd`、`test_open_hand.gd`、`test_post_landlord_decision.gd`）；其中 `test_multiplayer_modes.gd` 会逐一走过 3～12 人全部公开模式的发牌、地主组、标记、选组、先手、进入出牌阶段和状态快照。
+- `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、手牌和牌桌状态刷新，并覆盖询问阶段倒计时提示、加倍卡/明牌按钮叠加与已选禁用态、席位标记、悬停手牌浮层、地主橙色边框、规则说明、计分榜、对局导出、手牌一览、自动提示，以及房间管理 UI：普通玩家/房主视角下的“去此座 / 换位 / 踢出”入口与动作载荷。
+- `res://tests/run_net_tests.gd`：ENet 加入、广播、动作、错误、主机踢人（含被踢者收到通知与禁止重入）、退房、历史广播、增量状态、断档 `resync`、自动重连与归档传输。
+
+本轮本地无头测试结果（2026-12-17）：核心测试 `ALL TESTS PASSED`；UI 测试 `ALL UI TESTS PASSED`；联机测试 `ALL NET TESTS PASSED`。
 
 当前已知限制：
 
