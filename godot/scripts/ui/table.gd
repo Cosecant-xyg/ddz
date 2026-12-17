@@ -325,7 +325,7 @@ func _sync_turn_countdown() -> void:
 		_turn_prompt,
 		_turn_seconds,
 		_turn_timer_bar,
-		TURN_TIMEOUT_MS,
+		int(state.get("phaseTimeoutMs", 0)) if int(state.get("phaseTimeoutMs", 0)) > 0 else TURN_TIMEOUT_MS,
 		state,
 		_seat_name,
 		_turn_client_deadline,
@@ -335,11 +335,12 @@ func _sync_turn_countdown() -> void:
 	_turn_server_deadline = int(result["serverDeadline"])
 
 func _update_turn_countdown() -> void:
+	var phase_timeout := int(state.get("phaseTimeoutMs", 0))
 	TableCountdownView.update_turn(
 		_turn_prompt,
 		_turn_seconds,
 		_turn_timer_bar,
-		TURN_TIMEOUT_MS,
+		phase_timeout if phase_timeout > 0 else TURN_TIMEOUT_MS,
 		state,
 		_seat_name,
 		_turn_client_deadline
@@ -415,7 +416,6 @@ func _refresh_actions() -> void:
 		_send,
 		_send_hint,
 		_send_play,
-		_send_move_seat,
 		func() -> void: _hand_view.clear_selection(),
 		_toggle_button,
 		_send_gift,
@@ -436,24 +436,6 @@ func _send_play_with_key(key: String) -> void:
 		return
 	_send({ "action": "play", "cardIds": _pending_play_ids, "declaredKey": key })
 	_combo_box_clear()
-
-
-func _send_move_seat() -> void:
-	var empty_seats: Array = []
-	for player in state.get("players", []):
-		if bool(player.get("empty", false)):
-			empty_seats.append(int(player.get("seat", 0)))
-	if empty_seats.is_empty():
-		set_status_line("没有空余座位")
-		return
-	var body := _open_modal("选择目标座位", "move_seat")
-	for target in empty_seats:
-		var btn := UiTheme.make_button("座位 %d" % (target + 1))
-		btn.pressed.connect(func() -> void:
-			_send({ "action": "moveSeat", "targetSeat": target })
-			_close_modal())
-		body.add_child(btn)
-	body.add_child(UiTheme.make_label("点击空座位移入", 13, UiTheme.MUTED))
 
 
 func _combo_box_clear() -> void:
@@ -1460,7 +1442,8 @@ func _update_deal_animation() -> void:
 	var round_value := int(state.get("round", 0))
 	var phase := str(state.get("phase", ""))
 	var deal_phase := phase == "bidding" or phase == "landlordAssignment" \
-		or phase == "landlordCardSelection" or phase == "firstPlayerSelection" or phase == "playing"
+		or phase == "landlordCardSelection" or phase == "postLandlordDecision" \
+		or phase == "firstPlayerSelection" or phase == "playing"
 	var should := _has_rendered_state and round_value > 0 and round_value != _dealt_round and deal_phase
 	_dealt_round = round_value
 	if should:

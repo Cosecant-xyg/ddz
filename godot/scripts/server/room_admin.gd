@@ -41,11 +41,22 @@ static func move_self(room: Room, player_id: String, player: Dictionary, body: D
 	if bool(player.get("isBot", false)):
 		return _error("机器人不能自己换座", 403)
 	var target_seat := _int_or(body.get("targetSeat"))
-	var seat_error = Seats.move_to_empty(room, int(player["seat"]), target_seat)
+	var target_player = Seats.player_at(room, target_seat)
+	var seat_error
+	if target_player == null:
+		seat_error = Seats.move_to_empty(room, int(player["seat"]), target_seat)
+	else:
+		seat_error = Seats.swap_seats(room, int(player["seat"]), target_seat)
 	if seat_error != null:
 		return _error(str(seat_error))
 	room.turnSeat = null
-	room.push_history("%s 换到第 %d 号座位" % [str(player["name"]), target_seat + 1])
+	if target_player == null:
+		room.push_history("%s 换到第 %d 号座位" % [str(player["name"]), target_seat + 1])
+	else:
+		room.push_history("%s 与 %s 交换了座位" % [
+			str(player["name"]),
+			str(target_player.get("name", "第 %d 号座位" % (target_seat + 1))),
+		])
 	return _ok()
 
 

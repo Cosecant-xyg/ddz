@@ -8,6 +8,7 @@ const LandlordPhaseActions = preload("res://scripts/server/landlord_phase_action
 const PlayingPhaseActions = preload("res://scripts/server/playing_phase_actions.gd")
 const RoomAdmin = preload("res://scripts/server/room_admin.gd")
 const OpenHandActions = preload("res://scripts/server/open_hand_actions.gd")
+const DoubleCardActions = preload("res://scripts/server/double_card_actions.gd")
 const RoomSocial = preload("res://scripts/server/room_social.gd")
 const Room = preload("res://scripts/room/room.gd")
 const State = preload("res://scripts/room/state.gd")
@@ -106,6 +107,9 @@ static func handle(room: Room, player_id, body: Dictionary) -> Dictionary:
 		return _finish_action(room, player_id, LandlordPhaseActions.bid(room, player, body.get("score")))
 	if action == "declareOpenHand":
 		return _finish_action(room, player_id, OpenHandActions.declare(room, player))
+
+	if action == "useDoubleCard":
+		return _finish_action(room, player_id, DoubleCardActions.use(room, player))
 
 	if action == "preview":
 		var ids: Array = body.get("cardIds", [])

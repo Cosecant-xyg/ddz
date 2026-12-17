@@ -59,12 +59,20 @@ static func apply_play_score(state: Dictionary, combo) -> Dictionary:
 
 
 static func apply_open_hand_multiplier(state: Dictionary) -> Dictionary:
+	return _apply_times_two(state, "openHand", "明牌")
+
+
+static func apply_double_card_multiplier(state: Dictionary) -> Dictionary:
+	return _apply_times_two(state, "doubleCard", "加倍卡")
+
+
+static func _apply_times_two(state: Dictionary, kind: String, label: String) -> Dictionary:
 	var before = state["total"]
 	state["total"] = float(state["total"]) * 2.0
 	state["multiplier"] = float(state["multiplier"]) * 2.0
 	var entry := {
-		"kind": "openHand",
-		"label": "明牌",
+		"kind": kind,
+		"label": label,
 		"factor": 2,
 		"before": before,
 		"after": state["total"],

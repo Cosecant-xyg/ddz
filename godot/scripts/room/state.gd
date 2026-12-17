@@ -58,6 +58,10 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"turnSeat": room.turnSeat,
 		"turnDeadline": room.turnDeadline,
 		"turnRemainingMs": maxi(0, room.turnDeadline - room.now_ms()) if room.turnDeadline > 0 else 0,
+		"turnTimeoutMs": 30000,
+		"phaseDeadline": room.phaseDeadline,
+		"phaseRemainingMs": maxi(0, room.phaseDeadline - room.now_ms()) if room.phaseDeadline > 0 else 0,
+		"phaseTimeoutMs": Room.phase_timeout_ms(room.phase),
 		"bidTurnSeat": room.bidTurnSeat,
 		"landlordSeat": room.landlordSeat,
 		"landlordSeats": room.landlordSeats.duplicate(),
@@ -80,6 +84,10 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"settlement": settlement,
 		"passCount": room.passCount,
 		"canDeclareOpenHand": StateAbilities.can_declare_open_hand(room, viewer_player),
+		"canUseDoubleCard": StateAbilities.can_use_double_card(room, viewer_player),
+		"doubleCardSeats": _sorted_double_card_seats(room),
+		"yourDoubleCard": viewer_seat >= 0 and room.doubleCardSeats.has(viewer_seat),
+		"yourOpenHand": viewer_seat >= 0 and room.openHandSeats.has(viewer_seat),
 		"openHandSeats": _sorted_open_hand_seats(room),
 		"openHands": StateHands.open_hands(room, viewer_seat),
 		"canAutoPlay": StateAbilities.auto_play_phase_allowed(room, viewer_player),
@@ -105,6 +113,12 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"historySeq": room.historySeq,
 		"archiveCount": room.roundArchives.size(),
 	}
+
+
+static func _sorted_double_card_seats(room: Room) -> Array:
+	var seats: Array = room.doubleCardSeats.keys()
+	seats.sort()
+	return seats
 
 
 static func _sorted_open_hand_seats(room: Room) -> Array:

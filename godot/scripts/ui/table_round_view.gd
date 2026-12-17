@@ -16,6 +16,7 @@ static func render(
 ) -> void:
 	clear(seat_layer)
 	var can_manage := bool(state.get("canManageRoom", false))
+	var can_switch := bool(state.get("canSwitchSeat", false))
 	var phase := str(state.get("phase", ""))
 	var active_seat = active_action_seat(state)
 	var players: Array = state.get("players", [])
@@ -32,8 +33,11 @@ static func render(
 			panel = SeatPanelFactory.empty(
 				seat,
 				can_manage,
+				can_switch,
 				compact,
-				func() -> void: send_action.call({ "action": "addBots" })
+				func() -> void: send_action.call({ "action": "addBots" }),
+				func(target_seat: int) -> void:
+					send_action.call({ "action": "moveSeat", "targetSeat": target_seat })
 			)
 		else:
 			panel = SeatPanelFactory.occupied(
@@ -41,10 +45,13 @@ static func render(
 				seat,
 				active_seat,
 				can_manage,
+				can_switch,
 				phase,
 				compact,
 				viewer_seat,
 				bids,
+				func(target_seat: int) -> void:
+					send_action.call({ "action": "moveSeat", "targetSeat": target_seat }),
 				func(target_seat: int) -> void:
 					send_action.call({ "action": "adminKick", "seat": target_seat })
 			)

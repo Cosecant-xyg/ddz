@@ -63,17 +63,30 @@ static func _management_and_seat_permissions(t) -> void:
 	var room := _room()
 	t.eq(StateAbilities.can_manage_room(room, "p0"), true, "等待阶段主机可管理房间")
 	t.eq(StateAbilities.can_manage_room(room, "p1"), false, "等待阶段非主机不能管理房间")
-	t.eq(StateAbilities.can_switch_seat(room, room.players["p0"]), false, "满员时不能换座")
+	t.eq(StateAbilities.can_switch_seat(room, room.players["p0"]), true, "有其他已入座玩家时可交换座位")
+	room.seats[1] = null
 	room.seats[2] = null
+	room.players.erase("p1")
 	room.players.erase("p2")
-	t.eq(StateAbilities.can_switch_seat(room, room.players["p0"]), true, "有空格时真人可换座")
+	t.eq(StateAbilities.can_switch_seat(room, room.players["p0"]), true, "只剩自己但有其他空位时可去空位")
+	room.seats[2] = "bot"
 	room.players["bot"] = {
 		"id": "bot", "name": "Bot", "seat": 2,
 		"connected": true, "isBot": true, "score": 100, "joinedAt": 0,
 	}
+	t.eq(StateAbilities.can_switch_seat(room, room.players["p0"]), true, "真人可与机器人交换座位")
 	t.eq(StateAbilities.can_switch_seat(room, room.players["bot"]), false, "Bot 不能自主换座")
+	room.seats[1] = "p1"
+	room.players["p1"] = {
+		"id": "p1", "name": "P1", "seat": 1,
+		"connected": true, "isBot": false, "score": 100, "joinedAt": 0,
+	}
+	room.seats[2] = null
+	room.players.erase("bot")
+	t.eq(StateAbilities.can_switch_seat(room, room.players["p0"]), true, "有人座位相邻且同时存在空位时仍可换座")
 	room.phase = "playing"
 	t.eq(StateAbilities.can_manage_room(room, "p0"), false, "对局中不能管理房间")
+	t.eq(StateAbilities.can_switch_seat(room, room.players["p0"]), false, "对局中不能去空位或换座")
 
 
 static func _auto_play_permissions(t) -> void:

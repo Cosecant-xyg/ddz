@@ -9,7 +9,8 @@ static func public_groups(phase: String, groups: Array, cards_visible: bool,
 	if phase == "waiting" or groups.is_empty():
 		return []
 	var selection_phase := phase == "landlordCardSelection" or phase == "firstPlayerSelection"
-	var after_claim := phase == "playing" or phase == "ended"
+	var after_claim := phase == "playing" or phase == "ended" \
+		or phase == "postLandlordDecision"
 	var result: Array = []
 	for group in groups:
 		# 可见模式下，选组前就公开各组牌；隐藏模式下，只有认领者在本局开始后能看到自己那组。

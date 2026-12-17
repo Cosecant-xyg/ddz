@@ -26,6 +26,7 @@ func _initialize() -> void:
 	await _test_bidding_flow()
 	await _test_marker_flow()
 	await _test_open_hand_flow()
+	await _test_room_management_ui()
 	await _test_feature_panel()
 	if failures.is_empty():
 		print("ALL UI TESTS PASSED")
@@ -195,12 +196,16 @@ func _test_bidding_flow() -> void:
 			_check(false, "叫分（%s）" % str(bid_result.get("error", "")))
 			return
 		table.update_state(bid_result["state"])
-	_check(str(room.phase) == "openHand" or str(room.phase) == "playing", "叫分结束进入明牌阶段（或出牌）")
-	# 进入出牌阶段以便继续 UI 测试
-	if str(room.phase) == "openHand":
-		room.end_open_hand_phase()
-		table.update_state(State.build_state(room, bid_player))
-	table.update_state(State.build_state(room, bid_player))
+	_check(str(room.phase) == "postLandlordDecision", "叫分结束进入加倍/明牌询问")
+	var post_snapshot: Dictionary = State.build_state(room, bid_player)
+	_check(int(post_snapshot.get("phaseTimeoutMs", 0)) == 5000, "询问阶段快照给出 5 秒时限")
+	table.update_state(post_snapshot)
+	_check(_find_button(table.get("_actions"), "加倍卡 ×2") != null, "询问阶段显示加倍卡按钮")
+	_check(_find_button(table.get("_actions"), "明牌 ×2") != null, "询问阶段显示明牌按钮")
+	_finish_post_decision_for_test(server, room, code)
+	_check(str(room.phase) == "playing", "询问结束进入出牌")
+	var turn_id := str(room.seats[int(room.turnSeat)])
+	table.update_state(State.build_state(room, turn_id))
 	_check(_card_count(table) == 20, "地主手牌 20 张")
 	_check(str(table.get("_hand_hint").text).contains("手牌"), "出牌阶段手牌信息正常")
 	_check(_landlord_seat_is_highlighted(table), "地主席位使用橙色边框标记")
@@ -252,7 +257,7 @@ func _test_bidding_flow() -> void:
 			_check(str(hint_actions[0].get("action", "")) == "recommend", "提示沿用兼容动作 recommend")
 			_check(int(hint_actions[0].get("hintIndex", -1)) == 0, "首次提示发送 hintIndex=0")
 
-	var hint_hand: Array = room.hands[int(room.seat_of(bid_player))]
+	var hint_hand: Array = room.hands[int(room.seat_of(turn_id))]
 	if not hint_hand.is_empty():
 		var first_hint := {
 			"action": "play",
@@ -307,7 +312,7 @@ func _test_bidding_flow() -> void:
 	# 回归：托管按钮必须发送目标状态，不能只发动作名。
 	var emitted_actions: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: emitted_actions.append(body))
-	table.update_state(State.build_state(room, bid_player))
+	table.update_state(State.build_state(room, turn_id))
 	var autoplay_button := _find_button(table.get("_actions"), "AI 托管：关")
 	_check(autoplay_button != null, "托管关闭时显示可开启按钮")
 	if autoplay_button != null:
@@ -318,7 +323,7 @@ func _test_bidding_flow() -> void:
 			_check(str(body.get("action", "")) == "toggleAutoPlay", "托管动作名正确")
 			_check(body.get("enabled", false) == true, "开启托管会发送 enabled=true")
 
-	var preview_state := State.build_state(room, bid_player)
+	var preview_state := State.build_state(room, turn_id)
 	preview_state["autoPlayPreview"] = {
 		"seat": 0,
 		"action": "pass",
@@ -395,20 +400,11 @@ func _test_marker_flow() -> void:
 		if not progressed:
 			break
 	var landlord_id := str(room.seats[int(room.landlordSeats[0])])
-	if str(room.phase) == "firstPlayerSelection":
-		var first_seat := int(room.firstPlayerCandidates[0]) if not room.firstPlayerCandidates.is_empty() else int(room.landlordSeats[0])
-		var pick = server.handle_action({
-			"roomCode": code, "playerId": landlord_id,
-			"action": "selectFirstPlayer", "firstSeat": first_seat,
-		})
-		if not bool(pick.get("ok", false)):
-			_check(false, "决定先手（%s）" % str(pick.get("error", "")))
-			return
+	_check(str(room.phase) == "postLandlordDecision",
+		"标记流程选牌结束进入加倍/明牌询问（实际 %s）" % str(room.phase))
+	_finish_post_decision_for_test(server, room, code)
 	table.update_state(State.build_state(room, landlord_id))
-	_check(str(room.phase) == "openHand" or str(room.phase) == "playing", "标记流程进入明牌阶段（实际 %s）" % str(room.phase))
-	if str(room.phase) == "openHand":
-		room.end_open_hand_phase()
-		table.update_state(State.build_state(room, landlord_id))
+	_check(str(room.phase) == "playing", "标记流程进入出牌阶段（实际 %s）" % str(room.phase))
 	var viewer_seat: int = room.seat_of(landlord_id)
 	_check(_card_count(table) == room.hands[viewer_seat].size(),
 		"地主手牌全部渲染（%d 张）" % room.hands[viewer_seat].size())
@@ -444,31 +440,60 @@ func _test_open_hand_flow() -> void:
 			_check(false, "明牌 UI 叫分（%s）" % str(result.get("error", "")))
 			return
 	var landlord_id := str(room.seats[int(room.landlordSeats[0])])
+	_check(str(room.phase) == "postLandlordDecision", "叫分结束进入加倍/明牌询问")
 	var table = TableScene.instantiate()
 	root.add_child(table)
 	table.update_state(State.build_state(room, landlord_id))
 	await process_frame
 
+	var post_prompt: Label = table.get("_turn_prompt")
+	var post_seconds: Label = table.get("_turn_seconds")
+	_check(post_prompt != null and str(post_prompt.text).contains("加倍"),
+		"询问阶段倒计时提示加倍/明牌")
+	_check(post_seconds != null and post_seconds.visible and str(post_seconds.text).contains("剩余")
+			and str(post_seconds.text).contains("秒"),
+		"询问阶段明确显示剩余秒数")
+	var double_button := _find_button(table.get("_actions"), "加倍卡 ×2")
 	var open_button := _find_button(table.get("_actions"), "明牌 ×2")
-	_check(open_button != null, "首手前显示“明牌 ×2”按钮")
+	_check(double_button != null, "询问阶段显示“加倍卡 ×2”按钮")
+	_check(open_button != null, "询问阶段显示“明牌 ×2”按钮")
+
 	var emitted: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: emitted.append(body))
-	if open_button != null:
-		open_button.pressed.emit()
-		_check(emitted.size() == 1, "点击明牌会发送动作")
+	if double_button != null:
+		double_button.pressed.emit()
+		_check(emitted.size() == 1, "点击加倍卡会发送动作")
 		if emitted.size() == 1:
-			_check(emitted[0] == { "action": "declareOpenHand" }, "明牌动作体只包含 declareOpenHand")
+			_check(emitted[0] == { "action": "useDoubleCard" }, "加倍卡动作体只包含 useDoubleCard")
+	var double_result: Dictionary = server.handle_action({
+		"roomCode": code,
+		"playerId": landlord_id,
+		"action": "useDoubleCard",
+	})
+	_check(bool(double_result.get("ok", false)), "服务器接受加倍卡请求")
+	_check(int(room.multiplier) == 2 and room.roundScore == 20, "加倍卡后倍率与总分各翻倍")
+	table.update_state(State.build_state(room, landlord_id))
+	await process_frame
+	var doubled_button := _find_button(table.get("_actions"), "已加倍 ×2")
+	_check(doubled_button != null and doubled_button.disabled, "已加倍后按钮显示已加倍并禁用")
 
+	var open_after_double := _find_button(table.get("_actions"), "明牌 ×2")
+	if open_after_double != null:
+		open_after_double.pressed.emit()
+		_check(emitted.size() == 2, "点击明牌会发送动作")
+		if emitted.size() == 2:
+			_check(emitted[1] == { "action": "declareOpenHand" }, "明牌动作体只包含 declareOpenHand")
 	var declare_result: Dictionary = server.handle_action({
 		"roomCode": code,
 		"playerId": landlord_id,
 		"action": "declareOpenHand",
 	})
 	_check(bool(declare_result.get("ok", false)), "服务器接受明牌请求")
-	_check(int(room.multiplier) == 2 and room.roundScore == 20, "明牌后倍率与总分各翻倍")
+	_check(int(room.multiplier) == 4 and room.roundScore == 40, "加倍后明牌继续叠加为 x4")
 	table.update_state(State.build_state(room, landlord_id))
 	await process_frame
-	_check(_find_button(table.get("_actions"), "明牌 ×2") == null, "已明牌后隐藏明牌按钮")
+	var open_after := _find_button(table.get("_actions"), "已明牌 ×2")
+	_check(open_after != null and open_after.disabled, "已明牌后按钮显示已明牌并禁用")
 
 	var observer_id := ""
 	for player_id in room.players:
@@ -511,7 +536,11 @@ func _test_open_hand_flow() -> void:
 			"地主明牌后仍使用橙色边框")
 	table.queue_free()
 
-	# 第一手打出后，按钮彻底消失。
+	# 询问结束后进入出牌，第一手打出后，加倍/明牌按钮彻底消失。
+	_finish_post_decision_for_test(server, room, code)
+	_check(str(room.phase) == "playing" and room.turnSeat != null, "询问结束后进入出牌")
+	if str(room.phase) != "playing" or room.turnSeat == null:
+		return
 	var actor_id := str(room.seats[int(room.turnSeat)])
 	var hand: Array = room.hands[int(room.turnSeat)]
 	if not hand.is_empty():
@@ -526,14 +555,146 @@ func _test_open_hand_flow() -> void:
 			root.add_child(second_table)
 			second_table.update_state(State.build_state(room, actor_id))
 			await process_frame
-			_check(_find_button(second_table.get("_actions"), "明牌 ×2") == null,
-				"本局首手打出后不再显示明牌按钮")
+			_check(_find_button(second_table.get("_actions"), "明牌 ×2") == null
+					and _find_button(second_table.get("_actions"), "已明牌 ×2") == null
+					and _find_button(second_table.get("_actions"), "加倍卡 ×2") == null
+					and _find_button(second_table.get("_actions"), "已加倍 ×2") == null,
+				"本局首手打出后不再显示加倍/明牌按钮")
 			second_table.queue_free()
+
+func _finish_post_decision_for_test(server, room, code: String) -> void:
+	if str(room.phase) == "postLandlordDecision":
+		room.finish_post_landlord_decision()
+	if str(room.phase) == "firstPlayerSelection":
+		var landlord_id := str(room.seats[int(room.landlordSeats[0])])
+		var first_seat := int(room.firstPlayerCandidates[0]) \
+			if not room.firstPlayerCandidates.is_empty() \
+			else int(room.landlordSeats[0])
+		var result: Dictionary = server.handle_action({
+			"roomCode": code,
+			"playerId": landlord_id,
+			"action": "selectFirstPlayer",
+			"firstSeat": first_seat,
+		})
+		if not bool(result.get("ok", false)):
+			_check(false, "测试结束询问并选择先手（%s）" % str(result.get("error", "")))
+	if server != null and room != null:
+		server._sync_turn_timer(room)
+
 
 func _child_count(node) -> int:
 	if node == null:
 		return 0
 	return node.get_child_count()
+
+
+## 房间管理：席位卡片上的换位/踢人按钮、权限与空位限制。
+func _test_room_management_ui() -> void:
+	print("=== 房间管理 UI ===")
+	var server = GameServer.new()
+	var first = server.join({ "roomCode": "", "name": "房主", "playerId": "m1", "mode": "classic3" })
+	if not bool(first.get("ok", false)):
+		_check(false, "房间管理 UI 建房（%s）" % str(first.get("error", "")))
+		return
+	var code := str(first["roomCode"])
+	server.join({ "roomCode": code, "name": "客人", "playerId": "m2" })
+	server.handle_action({ "roomCode": code, "playerId": "m1", "action": "addBots" })
+	var room = server.rooms[code]
+	var table = TableScene.instantiate()
+	root.add_child(table)
+	table.update_state(State.build_state(room, "m1"))
+	await process_frame
+
+	var requests: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: requests.append(body))
+	var seat_layer = table.get("_seat_layer")
+	_check(seat_layer != null and seat_layer.get_child_count() == 3, "房间管理 UI 渲染三个席位")
+	_check(_find_button(seat_layer, "换到空位") == null, "界面不再显示换到空位按钮")
+
+	var panels := {}
+	for panel in seat_layer.get_children():
+		panels[int(panel.get_meta("seat", -1))] = panel
+	var host_self: Control = panels.get(0)
+	var guest_seat: Control = panels.get(1)
+	var bot_seat: Control = panels.get(2)
+	_check(host_self != null and _find_button(host_self, "换") == null, "自己的席位不显示换位按钮")
+	_check(host_self != null and _find_button(host_self, "踢") == null, "自己的席位不显示踢出按钮")
+	var guest_swap := _find_button(guest_seat, "换")
+	var guest_kick := _find_button(guest_seat, "踢")
+	var bot_kick := _find_button(bot_seat, "踢")
+	_check(guest_swap != null, "房主可在其他真人席位看到换位按钮")
+	_check(guest_kick != null, "房主可在其他真人席位看到踢出按钮")
+	_check(bot_kick != null, "房主可在机器人席位看到踢出按钮")
+	_check(bot_seat != null and _find_button(bot_seat, "换") != null, "房主可在机器人席位看到换位按钮")
+
+	if guest_swap != null:
+		guest_swap.pressed.emit()
+		_check(requests.size() == 1 and str(requests[0].get("action", "")) == "moveSeat" \
+				and int(requests[0].get("targetSeat", -1)) == 1, "点击换位会发送目标座位交换动作")
+	if guest_kick != null:
+		guest_kick.pressed.emit()
+		_check(requests.size() == 2 and str(requests[1].get("action", "")) == "adminKick" \
+				and int(requests[1].get("seat", -1)) == 1, "点击踢出会发送目标座位踢人动作")
+
+	# 空位卡片同时提供“去此座”和主机“添加 AI”入口。
+	var empty_room = server.rooms[code]
+	var bot_id = str(empty_room.seats[2])
+	var bot_player: Dictionary = empty_room.players[bot_id].duplicate(true)
+	empty_room.seats[2] = null
+	empty_room.players.erase(bot_id)
+	table.update_state(State.build_state(empty_room, "m1"))
+	await process_frame
+	seat_layer = table.get("_seat_layer")
+	_check(_find_button(seat_layer, "换到空位") == null, "底部不再显示旧的换到空位按钮")
+	var empty_panel: Control = null
+	for panel in seat_layer.get_children():
+		if int(panel.get_meta("seat", -1)) == 2:
+			empty_panel = panel
+	_check(empty_panel != null and _find_button(empty_panel, "去此座") != null, "空位卡片显示去此座按钮")
+	var before_requests := requests.size()
+	var empty_switch := _find_button(empty_panel, "去此座")
+	if empty_switch != null:
+		empty_switch.pressed.emit()
+		_check(requests.size() == before_requests + 1 \
+				and str(requests[before_requests].get("action", "")) == "moveSeat" \
+				and int(requests[before_requests].get("targetSeat", -1)) == 2, "点击去此座会发送空位目标动作")
+	# 恢复机器人，继续验证非房主视角。
+	empty_room.seats[2] = bot_id
+	empty_room.players[bot_id] = bot_player
+
+	# 非房主看不到踢人按钮，但可以去空位或与已入座玩家交换。
+	table.update_state(State.build_state(room, "m2"))
+	await process_frame
+	seat_layer = table.get("_seat_layer")
+	_check(_find_button(seat_layer, "踢") == null, "非房主看不到踢出按钮")
+	for panel in seat_layer.get_children():
+		var seat := int(panel.get_meta("seat", -1))
+		if seat == 1:
+			_check(_find_button(panel, "换") == null, "客人自己的席位不显示换位按钮")
+		else:
+			_check(_find_button(panel, "换") != null, "客人可看到其他已入座席位的换位按钮")
+	var empty_room_for_guest = server.rooms[code]
+	var bot_id_for_guest = str(empty_room_for_guest.seats[2])
+	var bot_for_guest: Dictionary = empty_room_for_guest.players[bot_id_for_guest].duplicate(true)
+	empty_room_for_guest.seats[2] = null
+	empty_room_for_guest.players.erase(bot_id_for_guest)
+	table.update_state(State.build_state(empty_room_for_guest, "m2"))
+	await process_frame
+	var guest_empty_panel: Control = null
+	for panel in table.get("_seat_layer").get_children():
+		if int(panel.get_meta("seat", -1)) == 2:
+			guest_empty_panel = panel
+	_check(guest_empty_panel != null and _find_button(guest_empty_panel, "去此座") != null, "普通玩家可在空位卡片看到去此座入口")
+	var guest_empty_button := _find_button(guest_empty_panel, "去此座")
+	var before_guest_requests := requests.size()
+	if guest_empty_button != null:
+		guest_empty_button.pressed.emit()
+		_check(requests.size() == before_guest_requests + 1 \
+				and str(requests[before_guest_requests].get("action", "")) == "moveSeat" \
+				and int(requests[before_guest_requests].get("targetSeat", -1)) == 2, "普通玩家点击去此座发送空位目标动作")
+	empty_room_for_guest.seats[2] = bot_id_for_guest
+	empty_room_for_guest.players[bot_id_for_guest] = bot_for_guest
+	table.queue_free()
 
 
 ## 功能补齐：规则 / 计分榜 / 导出 / 手牌一览 / 自动提示 / 炸弹签名。
@@ -563,11 +724,11 @@ func _test_feature_panel() -> void:
 		if not bool(bid_result.get("ok", false)):
 			_check(false, "功能测试叫分（%s）" % str(bid_result.get("error", "")))
 			return
-	_check(str(room.phase) == "openHand" or str(room.phase) == "playing", "功能测试进入明牌阶段")
-	if str(room.phase) != "openHand" and str(room.phase) != "playing":
+	_check(str(room.phase) == "postLandlordDecision", "功能测试进入加倍/明牌询问")
+	_finish_post_decision_for_test(server, room, code)
+	_check(str(room.phase) == "playing", "功能测试进入出牌阶段")
+	if str(room.phase) != "playing":
 		return
-	if str(room.phase) == "openHand":
-		room.end_open_hand_phase()
 
 	var turn_id := str(room.seats[int(room.turnSeat)])
 	var table = TableScene.instantiate()

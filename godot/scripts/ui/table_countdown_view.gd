@@ -4,6 +4,31 @@ extends RefCounted
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
 
+static func _active_deadline(state: Dictionary) -> Dictionary:
+	var phase := str(state.get("phase", ""))
+	if phase == "playing":
+		var deadline := int(state.get("turnDeadline", 0))
+		if state.get("turnSeat") == null or deadline <= 0:
+			return {}
+		return {
+			"deadline": deadline,
+			"remainingMs": int(state.get("turnRemainingMs", 0)),
+			"timeoutMs": maxi(1, int(state.get("turnTimeoutMs", 30000))),
+			"phase": phase,
+		}
+	if phase == "landlordCardSelection" or phase == "postLandlordDecision":
+		var deadline := int(state.get("phaseDeadline", 0))
+		if deadline <= 0:
+			return {}
+		return {
+			"deadline": deadline,
+			"remainingMs": int(state.get("phaseRemainingMs", 0)),
+			"timeoutMs": maxi(1, int(state.get("phaseTimeoutMs", 20000 if phase == "landlordCardSelection" else 5000))),
+			"phase": phase,
+		}
+	return {}
+
+
 static func sync_turn(
 	panel: PanelContainer,
 	prompt: Label,
@@ -15,20 +40,21 @@ static func sync_turn(
 	client_deadline: int,
 	last_server_deadline: int
 ) -> Dictionary:
-	var phase := str(state.get("phase", ""))
-	var server_deadline := int(state.get("turnDeadline", 0))
-	if (phase != "playing" and phase != "openHand") \
-			or server_deadline <= 0:
+	var active := _active_deadline(state)
+	if active.is_empty():
 		panel.visible = false
-		return { "clientDeadline": 0, "serverDeadline": 0 }
+		return { "clientDeadline": 0, "serverDeadline": 0, "timeoutMs": 0 }
+	var server_deadline := int(active["deadline"])
 	var next_client := client_deadline
 	if next_client <= 0 or server_deadline != last_server_deadline:
-		next_client = Time.get_ticks_msec() + maxi(0, int(state.get("turnRemainingMs", 0)))
+		next_client = Time.get_ticks_msec() + maxi(0, int(active["remainingMs"]))
+	var effective_timeout := int(active["timeoutMs"])
 	panel.visible = true
-	update_turn(prompt, seconds_label, bar, timeout_ms, state, seat_name, next_client)
+	update_turn(prompt, seconds_label, bar, effective_timeout, state, seat_name, next_client)
 	return {
 		"clientDeadline": next_client,
 		"serverDeadline": server_deadline,
+		"timeoutMs": effective_timeout,
 	}
 
 
@@ -43,20 +69,28 @@ static func update_turn(
 ) -> void:
 	if client_deadline <= 0 or prompt == null or seconds_label == null or bar == null:
 		return
+	var active := _active_deadline(state)
+	var effective_timeout := int(active.get("timeoutMs", timeout_ms)) if not active.is_empty() else timeout_ms
+	var phase := str(active.get("phase", state.get("phase", "")))
 	var remaining := maxi(0, client_deadline - Time.get_ticks_msec())
 	var seconds := int(ceil(float(remaining) / 1000.0))
-	var phase := str(state.get("phase", ""))
-	var total_ms := maxi(1, timeout_ms)
-	if phase == "openHand":
-		total_ms = 10000
 	var my_turn: bool = state.get("turnSeat") != null \
 		and int(state.get("turnSeat", -1)) == int(state.get("viewerSeat", -1))
-	bar.value = clampf(float(remaining) / float(total_ms), 0.0, 1.0) * 100.0
+	bar.value = clampf(float(remaining) / float(maxi(1, effective_timeout)), 0.0, 1.0) * 100.0
 	if remaining <= 0:
-		prompt.text = "超时处理中" if phase != "openHand" else "明牌阶段结束"
+		prompt.text = "超时处理中"
 		seconds_label.text = "剩余 0 秒"
-	elif phase == "openHand":
-		prompt.text = "明牌阶段（×2 倍率）"
+	elif phase == "landlordCardSelection":
+		var viewer_seat := int(state.get("viewerSeat", -1))
+		var pending := 0
+		for player in state.get("players", []):
+			if int(player.get("seat", -1)) == viewer_seat:
+				pending = int(player.get("pendingGroupPicks", 0))
+				break
+		prompt.text = "请选择地主牌" if pending > 0 else "等待地主选牌"
+		seconds_label.text = "剩余 %d 秒" % seconds
+	elif phase == "postLandlordDecision":
+		prompt.text = "请选择加倍 / 明牌"
 		seconds_label.text = "剩余 %d 秒" % seconds
 	elif my_turn:
 		prompt.text = "轮到你了"
@@ -67,7 +101,7 @@ static func update_turn(
 			name = str(seat_name.call(int(state["turnSeat"])))
 		prompt.text = "等待 %s" % name
 		seconds_label.text = "剩余 %d 秒" % seconds
-	var color := UiTheme.DANGER if remaining <= 10000 else UiTheme.ACCENT
+	var color := UiTheme.DANGER if remaining <= int(effective_timeout / 3) else UiTheme.ACCENT
 	prompt.add_theme_color_override("font_color", color)
 	seconds_label.add_theme_color_override("font_color", color)
 	var fill := StyleBoxFlat.new()

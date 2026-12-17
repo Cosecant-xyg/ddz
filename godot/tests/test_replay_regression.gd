@@ -42,11 +42,11 @@ static func _run_classic3(t) -> void:
 			"action": "bid",
 			"score": score,
 		}), "classic3 座位 %d 叫 %d 分" % [seat, score], actions)
-	t.eq(room.phase, "openHand", "classic3 叫分结束进入明牌阶段")
+	t.eq(room.phase, "postLandlordDecision", "classic3 叫分结束进入加倍/明牌询问")
 	t.eq(room.landlordSeats, [first], "classic3 地主座位稳定")
+	t.ok(room.finish_post_landlord_decision(), "classic3 结束询问阶段")
+	t.eq(room.phase, "playing", "classic3 询问后进入出牌")
 	t.eq(room.turnSeat, first, "classic3 地主先出")
-	# 直接结束明牌阶段进入出牌以便继续测试
-	room.end_open_hand_phase()
 
 	# 先手把地主打到只剩一张，再用固定的一手单牌收尾。
 	# 这样覆盖 Actions 的 play/pass 路径，同时不依赖 AI 策略实现。
@@ -93,10 +93,11 @@ static func _run_six3_automatic_start(t) -> void:
 			"groupId": str(group["id"]),
 		}), "six3 seed=2 座位 %d 选择地主牌组 %s" % [seat, str(group["id"])], actions)
 
+	t.eq(room.phase, "postLandlordDecision", "six3 seed=2 选组后进入加倍/明牌询问")
+	t.ok(room.finish_post_landlord_decision(), "six3 seed=2 结束询问阶段")
 	t.eq(room.firstPlayerCandidates, [], "six3 seed=2 自动开局后不保留手动候选")
-	t.eq(room.phase, "openHand", "six3 seed=2 唯一候选自动进入明牌阶段")
+	t.eq(room.phase, "playing", "six3 seed=2 唯一候选自动进入出牌阶段")
 	t.eq(room.turnSeat, 0, "six3 seed=2 自动开局首家稳定")
-	room.end_open_hand_phase()
 
 	room.hands[0] = [room.hands[0][0]]
 	room.turnSeat = 0
@@ -130,15 +131,16 @@ static func _run_six3_manual_first_selection(t) -> void:
 			"groupId": str(group["id"]),
 		}), "six3 seed=3 座位 %d 选择地主牌组 %s" % [seat, str(group["id"])], actions)
 
+	t.eq(room.phase, "postLandlordDecision", "six3 seed=3 选组后进入加倍/明牌询问")
+	t.ok(room.finish_post_landlord_decision(), "six3 seed=3 结束询问阶段")
 	t.eq(room.phase, "firstPlayerSelection", "six3 seed=3 进入手动先手选择阶段")
 	t.eq(room.firstPlayerCandidates, [0, 3], "six3 seed=3 先手候选稳定")
 	_assert_action(t, Actions.handle(room, "p0", {
 		"action": "selectFirstPlayer",
 		"firstSeat": 0,
 	}), "six3 seed=3 选择座位 0 先出", actions)
-	t.eq(room.phase, "openHand", "six3 seed=3 选择后进入明牌阶段")
+	t.eq(room.phase, "playing", "six3 seed=3 选择后进入出牌阶段")
 	t.eq(room.turnSeat, 0, "six3 seed=3 首家座位稳定")
-	room.end_open_hand_phase()
 
 	room.hands[0] = [room.hands[0][0]]
 	room.turnSeat = 0

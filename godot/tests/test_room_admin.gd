@@ -43,17 +43,26 @@ static func _self_move(t) -> void:
 	room.seats[2] = null
 	room.players.erase("p2")
 	var moved := RoomAdmin.move_self(room, "p0", room.players["p0"], { "targetSeat": 2 })
-	t.eq(moved["ok"], true, "玩家可换到空位")
-	t.eq(room.seats[2], "p0", "座位已移动到目标")
-	t.eq(int(room.players["p0"]["seat"]), 2, "玩家座位字段同步")
-	var occupied := RoomAdmin.move_self(room, "p0", room.players["p0"], { "targetSeat": 1 })
-	t.eq(occupied["statusCode"], 400, "目标座位有人时拒绝")
+	t.eq(moved["ok"], true, "普通玩家可以移动到空位")
+	t.eq(room.seats[2], "p0", "去空位后本人位于目标座位")
+	t.eq(room.seats[0], null, "去空位后原座位被清空")
+	t.eq(int(room.players["p0"]["seat"]), 2, "去空位后本人座位字段同步")
+	var swapped := RoomAdmin.move_self(room, "p0", room.players["p0"], { "targetSeat": 1 })
+	t.eq(swapped["ok"], true, "玩家可与已入座玩家交换")
+	t.eq(room.seats[2], "p1", "交换后原座位为对方")
+	t.eq(room.seats[1], "p0", "交换后目标座位为本人")
+	t.eq(int(room.players["p0"]["seat"]), 1, "本人座位字段同步")
+	t.eq(int(room.players["p1"]["seat"]), 2, "对方座位字段同步")
+	var same_seat := RoomAdmin.move_self(room, "p0", room.players["p0"], { "targetSeat": 1 })
+	t.eq(same_seat["statusCode"], 400, "不能与自己交换座位")
 	room.phase = "playing"
 	var too_late := RoomAdmin.move_self(room, "p0", room.players["p0"], { "targetSeat": 0 })
 	t.eq(too_late["statusCode"], 409, "对局中不能换座")
 	room.phase = "waiting"
 	var bot := RoomAdmin.move_self(room, "p1", room.players["p1"], { "targetSeat": 0 })
 	t.eq(bot["statusCode"], 403, "机器人不能自主换座")
+	var invalid := RoomAdmin.move_self(room, "p0", room.players["p0"], { "targetSeat": 99 })
+	t.eq(invalid["statusCode"], 400, "越界目标座位被拒绝")
 
 
 static func _admin_move_and_kick(t) -> void:

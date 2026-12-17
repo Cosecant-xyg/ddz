@@ -6,10 +6,8 @@ const OpenHandRules = preload("res://scripts/room/open_hand_rules.gd")
 
 static func declare(room, player: Dictionary) -> Dictionary:
 	if not OpenHandRules.can_declare(room, player):
-		if room.phase != "playing":
-			return _error("当前不是出牌阶段", 409)
-		if not room.playedCards.is_empty():
-			return _error("已经有人开始出牌，不能再明牌", 409)
+		if room.phase != "postLandlordDecision":
+			return _error("当前不是加倍/明牌询问阶段", 409)
 		if bool(player.get("isBot", false)):
 			return _error("AI 不会主动明牌", 409)
 		if room.openHandSeats.has(int(player["seat"])):

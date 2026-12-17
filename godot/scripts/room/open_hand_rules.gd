@@ -1,5 +1,5 @@
 extends RefCounted
-## 明牌规则：只判定玩家能否在本局首次出牌前公开手牌。
+## 明牌规则：只判定玩家能否在发完地主牌后的 postLandlordDecision 阶段限时公开手牌。
 
 const StateAbilities = preload("res://scripts/room/state_abilities.gd")
 

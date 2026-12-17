@@ -12,7 +12,6 @@ static func build(
 	send_action: Callable,
 	send_hint: Callable,
 	send_play: Callable,
-	send_move_seat: Callable,
 	clear_selection: Callable,
 	toggle_autoplay: Callable,
 	send_gift: Callable = func(_seat: int) -> void: pass
@@ -92,10 +91,21 @@ static func build(
 					send_action.call({ "action": "bid", "score": score }))
 				actions.add_child(bid_btn)
 
-	if bool(state.get("canDeclareOpenHand", false)):
-		var open_btn := UiTheme.make_button("明牌 ×2")
+	if phase == "postLandlordDecision":
+		actions.add_child(UiTheme.make_label("5 秒内选择，超时默认不加倍、不明牌", 13, UiTheme.MUTED))
+		var doubled := bool(state.get("yourDoubleCard", false))
+		var double_btn := UiTheme.make_button("已加倍 ×2" if doubled else "加倍卡 ×2")
+		double_btn.theme_type_variation = &"GhostButton"
+		double_btn.disabled = doubled or not bool(state.get("canUseDoubleCard", false))
+		double_btn.tooltip_text = "本局总分与倍率各 ×2；可与明牌叠加"
+		double_btn.pressed.connect(func() -> void:
+			send_action.call({ "action": "useDoubleCard" }))
+		actions.add_child(double_btn)
+		var open_handed := bool(state.get("yourOpenHand", false))
+		var open_btn := UiTheme.make_button("已明牌 ×2" if open_handed else "明牌 ×2")
 		open_btn.theme_type_variation = &"GhostButton"
-		open_btn.tooltip_text = "公开自己的当前手牌，本局总分与倍率各 ×2；仅限本局首次出牌前"
+		open_btn.disabled = open_handed or not bool(state.get("canDeclareOpenHand", false))
+		open_btn.tooltip_text = "公开自己的手牌，本局总分与倍率各 ×2；可与加倍卡叠加"
 		open_btn.pressed.connect(func() -> void:
 			send_action.call({ "action": "declareOpenHand" }))
 		actions.add_child(open_btn)
@@ -124,6 +134,12 @@ static func build(
 			if state.get("turnSeat") != null else "其他玩家"
 		actions.add_child(UiTheme.make_label(
 			"等待 %s 出牌……" % wait_name,
+			14,
+			UiTheme.MUTED
+		))
+	elif phase == "landlordCardSelection":
+		actions.add_child(UiTheme.make_label(
+			"等待地主选牌……",
 			14,
 			UiTheme.MUTED
 		))
@@ -156,12 +172,6 @@ static func build(
 		add_ai.pressed.connect(func() -> void:
 			send_action.call({ "action": "addBots" }))
 		actions.add_child(add_ai)
-	if bool(state.get("canSwitchSeat", false)):
-		var switch_btn := UiTheme.make_button("换座位")
-		switch_btn.theme_type_variation = &"GhostButton"
-		switch_btn.pressed.connect(func() -> void: send_move_seat.call())
-		actions.add_child(switch_btn)
-
 	# 送礼按钮：在对局中进行时且不为空
 	var gift_items: Array = state.get("socialGiftItems", [])
 	if not gift_items.is_empty() and viewer_id != "":

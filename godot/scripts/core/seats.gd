@@ -7,6 +7,8 @@ static func in_range(room, seat) -> bool:
 
 
 static func player_at(room, seat: int):
+	if not in_range(room, seat):
+		return null
 	var player_id = room.seats[seat]
 	if player_id == null or player_id == "":
 		return null
@@ -62,6 +64,10 @@ static func swap_seats(room, seat_a, seat_b):
 	var b_empty: bool = player_b == null or player_b == ""
 	if a_empty and b_empty:
 		return "两个座位都是空的"
+	if a_empty:
+		return "原座位没有人"
+	if b_empty:
+		return "目标座位没有人"
 	room.seats[seat_a] = player_b
 	room.seats[seat_b] = player_a
 	sync_player_seats(room)

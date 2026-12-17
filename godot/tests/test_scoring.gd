@@ -54,6 +54,18 @@ static func run(t) -> bool:
 	t.eq(round["total"], 1386, "3王炸 ×6")
 	t.eq(round["multiplier"], 4 * 5 * 6, "倍率累计")
 
+	print("=== 加倍卡与明牌翻倍 ===")
+	var bonus_round := Scoring.create_round_score(10)
+	Scoring.apply_double_card_multiplier(bonus_round)
+	t.eq(bonus_round["total"], 20, "加倍卡把基础总分翻倍")
+	t.eq(bonus_round["multiplier"], 2, "加倍卡把倍率翻倍")
+	Scoring.apply_open_hand_multiplier(bonus_round)
+	t.eq(bonus_round["total"], 40, "明牌可与加倍卡叠加")
+	t.eq(bonus_round["multiplier"], 4, "叠加后倍率为 x4")
+	Scoring.apply_double_card_multiplier(bonus_round)
+	t.eq(bonus_round["total"], 80, "第二名玩家继续使用加倍卡仍翻倍")
+	t.eq(bonus_round["multiplier"], 8, "多人加倍/明牌可继续累计")
+
 	# 用真实牌型解析确认：服务端的“三带一”类型是 attachment，而不是 attach。
 	var three_with_one = null
 	for combo in Combo.list_combos([t.card(3), t.card(3), t.card(3), t.card(4)]):
