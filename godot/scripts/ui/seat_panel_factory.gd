@@ -131,7 +131,10 @@ static func occupied(
 		tooltip += "\n已加倍 · 本局倍率 ×2"
 	if bool(player.get("isOpenHand", false)) and seat != viewer_seat:
 		tooltip += "\n已明牌 · 悬停查看手牌"
+	if seat != viewer_seat:
+		tooltip += "\n右键送礼"
 	panel.tooltip_text = tooltip
+	_ignore_passive_mouse(panel)
 	return panel
 
 
@@ -205,6 +208,7 @@ static func empty(
 		add_bot.pressed.connect(func() -> void: on_add_bot.call())
 		box.add_child(add_bot)
 	panel.tooltip_text = "座位 %d 为空，可移动到此座位或添加 AI" % (seat + 1)
+	_ignore_passive_mouse(panel)
 	return panel
 
 
@@ -215,3 +219,11 @@ static func _format_score(value) -> String:
 	if absf(number - roundf(number)) < 0.0001:
 		return str(int(roundf(number)))
 	return "%.1f" % number
+
+static func _ignore_passive_mouse(root: Control) -> void:
+	for child in root.get_children():
+		if child is BaseButton:
+			continue
+		if child is Control:
+			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_ignore_passive_mouse(child)

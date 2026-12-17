@@ -35,6 +35,7 @@ var _auto_hint_sent_key := ""
 @onready var _hand_panel = %HandPanel
 @onready var _modal_component = %ModalLayer
 @onready var _export_dialog = %ExportDialog
+@onready var _gift_popup = %GiftPopup
 
 
 func _ready() -> void:
@@ -58,6 +59,8 @@ func _ready() -> void:
 	_table_board.group_claim_requested.connect(func(group_id: String) -> void:
 		_send({ "action": "claimLandlordGroup", "groupId": group_id }))
 	_table_board.combo_choice_requested.connect(_send_play_with_key)
+	_table_board.seat_right_clicked.connect(_on_seat_right_clicked)
+	_gift_popup.gift_selected.connect(_on_gift_selected)
 
 	_modal_layer = _modal_component.get_layer()
 	_modal_panel = _modal_component.get_panel()
@@ -74,6 +77,8 @@ func _ready() -> void:
 func update_state(new_state: Dictionary) -> void:
 	state = new_state
 	_table_board.hide_open_hand()
+	if _gift_popup != null:
+		_gift_popup.hide_popup()
 	if bool(state.get("historyReset", false)):
 		_right_rail.reset_history()
 	_right_rail.append_history(state.get("history", []))
@@ -214,8 +219,7 @@ func _refresh_actions() -> void:
 		_send_hint,
 		_send_play,
 		func() -> void: _hand_panel.clear_selection(),
-		_toggle_button,
-		_send_gift,
+		_toggle_button
 	)
 
 
@@ -264,23 +268,35 @@ func _toggle_button(title: String, is_on: bool, action: String) -> Button:
 	return button
 
 
-## 打开送礼弹窗供玩家选择礼物和对象；内容由 gift_modal 子场景渲染。
-func _send_gift(target_seat: int) -> void:
+## 右键其他玩家席位：打开紧凑送礼浮层，不占用底部操作区。
+func _on_seat_right_clicked(target_seat: int, anchor: Vector2) -> void:
 	var items: Array = state.get("socialGiftItems", [])
 	if items.is_empty():
 		set_status_line("暂无可用礼物")
 		return
-	var target_name := _seat_name(target_seat)
-	var target_copy := target_seat
-	_modal_mode = "gift"
-	_modal_component.show_gift(
-		target_name,
+	var viewer_seat := int(state.get("viewerSeat", -1))
+	if target_seat < 0 or target_seat == viewer_seat:
+		return
+	var target_player: Dictionary = {}
+	for player in state.get("players", []):
+		if int(player.get("seat", -1)) == target_seat:
+			target_player = player
+			break
+	if target_player.is_empty() or bool(target_player.get("empty", false)):
+		return
+	var viewer_id := str(state.get("viewerId", ""))
+	if viewer_id != "" and str(target_player.get("id", "")) == viewer_id:
+		return
+	_gift_popup.show_for(
+		target_seat,
+		str(target_player.get("name", "座位 %d" % (target_seat + 1))),
 		items,
-		func(item_id: String) -> void:
-			_send({ "action": "gift", "targetSeat": target_copy, "itemId": item_id })
-			_close_modal()
+		anchor
 	)
 
+
+func _on_gift_selected(target_seat: int, item_id: String) -> void:
+	_send({ "action": "gift", "targetSeat": target_seat, "itemId": item_id })
 
 func _seat_name(seat: int) -> String:
 	for player in state.get("players", []):
@@ -328,6 +344,10 @@ func get_right_rail():
 
 func get_hand_panel():
 	return _hand_panel
+
+
+func get_gift_popup():
+	return _gift_popup
 
 
 static func bomb_signature_of(room_state: Dictionary) -> String:

@@ -13,14 +13,12 @@ static func build(
 	send_hint: Callable,
 	send_play: Callable,
 	clear_selection: Callable,
-	toggle_autoplay: Callable,
-	send_gift: Callable = func(_seat: int) -> void: pass
+	toggle_autoplay: Callable
 ) -> Button:
 	for child in actions.get_children():
 		child.queue_free()
 	var phase := str(state.get("phase", ""))
 	var viewer_seat := int(state.get("viewerSeat", -1))
-	var viewer_id := str(state.get("viewerId", ""))
 	var my_turn: bool = state.get("turnSeat") != null \
 		and int(state.get("turnSeat", -1)) == viewer_seat
 	var play_button: Button = null
@@ -172,23 +170,6 @@ static func build(
 		add_ai.pressed.connect(func() -> void:
 			send_action.call({ "action": "addBots" }))
 		actions.add_child(add_ai)
-	# 送礼按钮：在对局中进行时且不为空
-	var gift_items: Array = state.get("socialGiftItems", [])
-	if not gift_items.is_empty() and viewer_id != "":
-		for player in state.get("players", []):
-			if bool(player.get("empty", false)):
-				continue
-			var seat := int(player.get("seat", -1))
-			if seat < 0 or seat == viewer_seat:
-				continue
-			if str(player.get("id", "")) == viewer_id:
-				continue
-			var gift_btn := UiTheme.make_button("🎁 送 %s" % str(player.get("name", "?")))
-			gift_btn.theme_type_variation = &"GhostButton"
-			var target := seat
-			gift_btn.pressed.connect(func() -> void: send_gift.call(target))
-			actions.add_child(gift_btn)
-
 	if phase == "ended":
 		if bool(state.get("canRestart", false)):
 			var restart := UiTheme.make_button("开始下一局", true)

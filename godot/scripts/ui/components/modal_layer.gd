@@ -97,10 +97,3 @@ func show_scoreboard_loading() -> void:
 	var board := preload("res://scenes/components/table/scoreboard_modal.tscn").instantiate()
 	_body.add_child(board)
 	board.render_loading()
-
-
-func show_gift(target_name: String, items: Array, on_select: Callable) -> void:
-	open("送给 %s" % target_name, "gift")
-	var gift := preload("res://scenes/components/table/gift_modal.tscn").instantiate()
-	_body.add_child(gift)
-	gift.render(items, on_select)

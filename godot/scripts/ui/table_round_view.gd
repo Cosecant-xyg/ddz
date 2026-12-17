@@ -12,7 +12,8 @@ static func render(
 	state: Dictionary,
 	send_action: Callable,
 	show_open_hand: Callable,
-	hide_open_hand: Callable
+	hide_open_hand: Callable,
+	seat_right_clicked: Callable = func(_seat: int, _anchor: Vector2) -> void: pass
 ) -> void:
 	clear(seat_layer)
 	var can_manage := bool(state.get("canManageRoom", false))
@@ -56,6 +57,16 @@ static func render(
 					send_action.call({ "action": "adminKick", "seat": target_seat })
 			)
 		panel.set_meta("seat", seat)
+		var context_panel := panel
+		var context_seat := seat
+		panel.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and event.pressed \
+					and event.button_index == MOUSE_BUTTON_RIGHT:
+				context_panel.accept_event()
+				var anchor := context_panel.global_position \
+					+ Vector2(context_panel.size.x, context_panel.size.y * 0.5)
+				seat_right_clicked.call(context_seat, anchor)
+		)
 		seat_layer.add_child(panel)
 		var card_count := int(data.get("cardCount", 0))
 		if bool(data.get("isOpenHand", false)) \

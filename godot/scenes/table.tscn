@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/table.gd" id="1_table"]
 [ext_resource type="PackedScene" path="res://scenes/components/table/top_bar_panel.tscn" id="2_top"]
@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" path="res://scenes/components/table/hand_panel.tscn" id="6_hand"]
 [ext_resource type="PackedScene" path="res://scenes/components/table/modal_layer.tscn" id="7_modal"]
 [ext_resource type="PackedScene" path="res://scenes/components/table/export_dialog.tscn" id="8_export"]
+[ext_resource type="PackedScene" path="res://scenes/components/table/gift_popup.tscn" id="9_gift"]
 
 [node name="TableScreen" type="Control"]
 layout_mode = 3
@@ -88,6 +89,9 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+
+[node name="GiftPopup" parent="." instance=ExtResource("9_gift")]
+unique_name_in_owner = true
 
 [node name="ExportDialog" parent="." instance=ExtResource("8_export")]
 unique_name_in_owner = true

@@ -4,6 +4,7 @@ extends VBoxContainer
 signal action_requested(body: Dictionary)
 signal group_claim_requested(group_id: String)
 signal combo_choice_requested(key: String)
+signal seat_right_clicked(seat: int, anchor: Vector2)
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const TableRoundView = preload("res://scripts/ui/table_round_view.gd")
@@ -69,7 +70,8 @@ func render_state(
 		_state,
 		_emit_action,
 		_show_open_hand,
-		_hide_open_hand
+		_hide_open_hand,
+		_emit_seat_right_clicked
 	)
 	_refresh_bottom_and_groups(seat_name)
 	_refresh_played(seat_name)
@@ -110,6 +112,10 @@ func _emit_action(body: Dictionary) -> void:
 
 func _emit_combo_choice(key: String) -> void:
 	combo_choice_requested.emit(key)
+
+
+func _emit_seat_right_clicked(seat: int, anchor: Vector2) -> void:
+	seat_right_clicked.emit(seat, anchor)
 
 
 func _refresh_bottom_and_groups(seat_name: Callable) -> void:

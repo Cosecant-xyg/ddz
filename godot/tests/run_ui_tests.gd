@@ -28,6 +28,7 @@ func _initialize() -> void:
 	await _test_open_hand_flow()
 	await _test_room_management_ui()
 	await _test_feature_panel()
+	await _test_hand_hover_animation()
 	if failures.is_empty():
 		print("ALL UI TESTS PASSED")
 		quit(0)
@@ -777,21 +778,40 @@ func _test_feature_panel() -> void:
 	if export_button != null:
 		_check(export_button.disabled, "对局进行中导出按钮禁用")
 
-	# 送礼入口：由独立 gift_modal 子场景渲染，选择后发送目标与礼物并在结束时关闭弹窗
-	var gift_button := _find_button(_ui_part(table, "_actions"), "🎁 送 ")
-	_check(gift_button != null, "操作区显示其他玩家的送礼入口")
-	if gift_button != null:
-		var gift_requests: Array = []
-		table.action_requested.connect(func(body: Dictionary) -> void: gift_requests.append(body))
-		gift_button.pressed.emit()
-		var modal_layer = _ui_part(table, "_modal_layer")
-		var modal_title = _ui_part(table, "_modal_title")
-		var modal_body = _ui_part(table, "_modal_body")
-		_check(bool(modal_layer.visible), "点击送礼按钮打开弹窗")
-		_check(modal_title != null and str(modal_title.text).begins_with("送给 "), "送礼弹窗标题包含接收者")
-		_check(_node_text_contains(modal_body, "点击赠送礼物"), "送礼弹窗包含礼物提示")
-		var item_button := _find_button(modal_body, "🏷 ")
-		_check(item_button != null, "送礼弹窗渲染礼物按钮")
+	# 送礼入口：底部操作区不再占用格子；右键其他玩家席位打开紧凑送礼浮层。
+	_check(_find_button(_ui_part(table, "_actions"), "🎁 送 ") == null, "底部操作区不再显示送礼按钮")
+	var gift_requests: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: gift_requests.append(body))
+	var target_panel: Control = null
+	var target_seat := -1
+	var target_name := ""
+	for panel in _ui_part(table, "_seat_layer").get_children():
+		var seat_value := int(panel.get_meta("seat", -1))
+		if seat_value < 0 or seat_value == int(room.turnSeat):
+			continue
+		target_panel = panel
+		target_seat = seat_value
+		target_name = str(room.players[str(room.seats[seat_value])].name)
+		break
+	_check(target_panel != null, "存在可右键送礼的其他席位")
+	var gift_popup = _ui_part(table, "_gift_popup")
+	_check(gift_popup != null, "牌桌场景实例化 GiftPopup 子场景")
+	if target_panel != null and gift_popup != null:
+		var right_click := InputEventMouseButton.new()
+		right_click.button_index = MOUSE_BUTTON_RIGHT
+		right_click.pressed = true
+		right_click.position = target_panel.get_global_rect().get_center()
+		target_panel.gui_input.emit(right_click)
+		await process_frame
+		_check(bool(gift_popup.visible), "右键席位打开送礼浮层")
+		_check(gift_popup.get_target_seat() == target_seat, "送礼浮层绑定被右键的玩家")
+		_check(str(gift_popup.get_title_label().text).contains(target_name), "送礼浮层标题包含接收者")
+		var gift_panel: PanelContainer = gift_popup.get_panel()
+		var compact_size := gift_panel.get_combined_minimum_size()
+		_check(compact_size.x <= 260.0, "送礼浮层保持紧凑宽度")
+		_check(gift_popup.get_items_grid().get_child_count() == 6, "送礼浮层渲染全部礼物")
+		var item_button := _find_button(gift_popup.get_items_grid(), "臭鸡蛋")
+		_check(item_button != null, "送礼浮层渲染礼物按钮")
 		if item_button != null:
 			item_button.pressed.emit()
 			var gift_body: Dictionary = {}
@@ -801,8 +821,17 @@ func _test_feature_panel() -> void:
 			_check(not gift_body.is_empty(), "选择礼物发送 gift 动作")
 			_check(gift_body.has("targetSeat") and str(gift_body.get("itemId", "")) == "egg",
 				"gift 动作包含目标座位与礼物 id")
-			_check(not bool(modal_layer.visible), "选择礼物后关闭送礼弹窗")
-
+			_check(not bool(gift_popup.visible), "选择礼物后关闭送礼浮层")
+		right_click = InputEventMouseButton.new()
+		right_click.button_index = MOUSE_BUTTON_RIGHT
+		right_click.pressed = true
+		target_panel.gui_input.emit(right_click)
+		await process_frame
+		var close_button: Button = gift_popup.get_close_button()
+		if close_button != null:
+			close_button.pressed.emit()
+		_check(not bool(gift_popup.visible), "关闭按钮收起送礼浮层")
+		_check(not bool(_ui_part(table, "_modal_layer").visible), "送礼不再打开大弹窗")
 	# 规则弹窗
 	if rules_button != null:
 		rules_button.pressed.emit()
@@ -954,6 +983,45 @@ func _test_feature_panel() -> void:
 			ended_visible += 1
 	_check(ended_visible >= 2, "结束后剩余手牌对所有人可见")
 	table.queue_free()
+
+
+func _test_hand_hover_animation() -> void:
+	print("=== 手牌悬停动画 ===")
+	var HandView = load("res://scripts/ui/hand_view.gd")
+	var hand = HandView.new()
+	hand.size = Vector2(600, 110)
+	root.add_child(hand)
+	await process_frame
+	hand.set_cards([
+		{ "id": "hover-a", "rank": 10, "label": "10", "suit": "S" },
+		{ "id": "hover-b", "rank": 9, "label": "9", "suit": "H" },
+	], false)
+	await process_frame
+	var views: Array = hand.get("_views")
+	if views.is_empty():
+		_check(false, "手牌悬停测试场景有卡牌")
+		hand.queue_free()
+		return
+	var view = views[0]
+	var card_id := str(view.card_id())
+	hand.call("_on_card_mouse_entered", view)
+	var target := float(hand.call("_target_lift", view))
+	_check(target > 0.0, "非可选牌悬停时也有上浮目标高度")
+	hand.call("_process", 0.02)
+	var lifts: Dictionary = hand.get("_lift_values")
+	var after_enter := float(lifts.get(card_id, 0.0))
+	_check(after_enter > 0.0 and after_enter < target, "鼠标悬停后牌平滑上升而非瞬移")
+	hand.set("_hovered_id", "")
+	hand.call("_process", 0.05)
+	var after_leave := float(lifts.get(card_id, 0.0))
+	_check(after_leave > 0.0 and after_leave < after_enter, "鼠标移开后牌平滑下降而非瞬移")
+	hand.call("_process", 1.0)
+	_check(absf(float(lifts.get(card_id, 0.0))) < 0.1, "移开后牌回到原始高度")
+	view.set_selected(true)
+	hand.call("_layout")
+	hand.call("_process", 1.0)
+	_check(absf(float(lifts.get(card_id, 0.0)) - 12.0) < 0.1, "选中牌保持原有上浮高度")
+	hand.queue_free()
 
 
 func _count_action(actions: Array, action_name: String) -> int:
@@ -1136,6 +1204,8 @@ func _ui_part(table, name: String):
 			return table.get_right_rail().get_hand_inspect_box()
 		"_info_tabs":
 			return table.get_right_rail().get_info_tabs()
+		"_gift_popup":
+			return table.get_gift_popup()
 		"_rail_title":
 			return table.get_right_rail().get_rail_title()
 		"_rail_collapse":
