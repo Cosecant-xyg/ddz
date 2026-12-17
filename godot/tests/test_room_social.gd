@@ -3,6 +3,7 @@ extends RefCounted
 
 const Room = preload("res://scripts/room/room.gd")
 const RoomSocial = preload("res://scripts/server/room_social.gd")
+const State = preload("res://scripts/room/state.gd")
 
 
 static func title() -> String:
@@ -76,3 +77,14 @@ static func _gift(t) -> void:
 		if index == 0 or index == 24:
 			t.eq(result["ok"], true, "连续礼物成功 %d" % (index + 1))
 	t.eq(room.giftEvents.size(), 20, "礼物事件最多保留二十条")
+
+	var public_items := RoomSocial.gift_items_public()
+	t.eq(public_items.size(), RoomSocial.GIFT_ITEMS.size(), "礼物目录公开条数正确")
+	var snapshot: Dictionary = State.build_state(room, "p0")
+	var snapshot_items: Array = snapshot.get("socialGiftItems", [])
+	t.eq(snapshot_items.size(), RoomSocial.GIFT_ITEMS.size(), "状态快照包含礼物目录")
+	var egg_found := false
+	for item in snapshot_items:
+		if typeof(item) == TYPE_DICTIONARY and str(item.get("id", "")) == "egg":
+			egg_found = str(item.get("name", "")) != "" and int(item.get("price", 0)) == 1
+	t.ok(egg_found, "状态礼物目录包含完整臭鸡蛋条目")

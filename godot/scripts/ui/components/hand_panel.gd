@@ -60,7 +60,8 @@ func render_actions(
 	send_hint: Callable,
 	send_play: Callable,
 	clear_selection: Callable,
-	toggle_autoplay: Callable
+	toggle_autoplay: Callable,
+	send_gift: Callable = func(_seat: int) -> void: pass
 ) -> Button:
 	_play_button = TableActionsView.build(
 		_actions,
@@ -71,7 +72,8 @@ func render_actions(
 		send_hint,
 		send_play,
 		clear_selection,
-		toggle_autoplay
+		toggle_autoplay,
+		send_gift
 	)
 	return _play_button
 

@@ -19,6 +19,18 @@ const GIFT_ITEMS: Dictionary = {
 }
 
 
+static func gift_items_public() -> Array:
+	var result: Array = []
+	for key in GIFT_ITEMS.keys():
+		var item: Dictionary = GIFT_ITEMS[key]
+		result.append({
+			"id": str(item.get("id", key)),
+			"name": str(item.get("name", "")),
+			"price": item.get("price", 0),
+		})
+	return result
+
+
 static func _error(message: String, status_code: int = 400, extra: Dictionary = {}) -> Dictionary:
 	var result := { "ok": false, "statusCode": status_code, "error": message }
 	for key in extra.keys():

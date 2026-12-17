@@ -214,7 +214,8 @@ func _refresh_actions() -> void:
 		_send_hint,
 		_send_play,
 		func() -> void: _hand_panel.clear_selection(),
-		_toggle_button
+		_toggle_button,
+		_send_gift,
 	)
 
 
@@ -261,6 +262,24 @@ func _toggle_button(title: String, is_on: bool, action: String) -> Button:
 	var button := UiTheme.make_button("%s：%s" % [title, "开" if is_on else "关"], is_on)
 	button.pressed.connect(func() -> void: _send({ "action": action, "enabled": not is_on }))
 	return button
+
+
+## 打开送礼弹窗供玩家选择礼物和对象；内容由 gift_modal 子场景渲染。
+func _send_gift(target_seat: int) -> void:
+	var items: Array = state.get("socialGiftItems", [])
+	if items.is_empty():
+		set_status_line("暂无可用礼物")
+		return
+	var target_name := _seat_name(target_seat)
+	var target_copy := target_seat
+	_modal_mode = "gift"
+	_modal_component.show_gift(
+		target_name,
+		items,
+		func(item_id: String) -> void:
+			_send({ "action": "gift", "targetSeat": target_copy, "itemId": item_id })
+			_close_modal()
+	)
 
 
 func _seat_name(seat: int) -> String:

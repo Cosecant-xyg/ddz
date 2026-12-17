@@ -3,7 +3,7 @@
 **仓库根目录**：`D:\software\Godot\doudizhu\ddz-main`
 **唯一主工程**：`godot/`
 **引擎版本**：Godot 4.5.1（Forward Plus / GL Compatibility）
-**最近更新**：2026-12-17（完成牌桌 UI 模块化第三阶段：弹窗壳、规则说明、计分榜和导出对话框拆为独立 `.tscn` 组件，规则/计分榜/导出文本与数值格式拆为纯模型模块，`table.gd` 只负责组合与接线；核心、UI、联机三套无头测试全部通过。当前改动仅本地提交，尚未推送 GitHub；新弹窗和导出窗口仍待 Godot 实机验收）
+**最近更新**：2026-12-17（安全合入远端 `5b3026a` 的加倍/明牌询问、地主选牌限时与送礼入口更新，同时保留本地牌桌 UI 模块化第三阶段；送礼入口升级为独立 `gift_modal.tscn` 弹窗组件，`State.build_state()` 补充 `socialGiftItems` 礼物目录，`table.gd` 仍只作组合根接线。核心、UI、联机三套无头测试全部通过；安全合并提交已推送到 `origin/main`）
 **维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
 
 ---
@@ -102,7 +102,7 @@ ddz-main/
 │  │  ├─ main.tscn                  # 大厅 ↔ 牌桌入口
 │  │  ├─ lobby.tscn                 # 场景化大厅布局
 │  │  ├─ table.tscn                 # 场景化牌桌布局（组合式组件实例）
-│  │  └─ components/table/           # 顶栏/圆桌牌区/左右侧栏/手牌区/历史/聊天/记牌器独立子场景
+│  │  └─ components/table/           # 顶栏/圆桌牌区/左右侧栏/手牌区/历史/聊天/记牌器/弹窗独立子场景
 │  ├─ scripts/
 │  │  ├─ core/                      # 纯规则与基础数据
 │  │  ├─ game/                      # 局内纯编排模块（发牌、地主选组、先手决策等）
@@ -130,7 +130,7 @@ ddz-main/
 - `scripts/game/landlord_group_planner.gd`：纯地主选组规划器；四个先手公开接口保留为兼容代理，实际转发到 `first_player_planner.gd`。
 - `scripts/game/first_player_planner.gd`：纯先手决策模块；只读取地主座位、手牌特征和 AI 状态，输出直接开局或手动选择决策，不修改 Room、不写历史、不触发随机数。
 - `scripts/game/turn_flow_planner.gd`：纯出牌轮转规划器；负责过滤未出完座位、计算下一位、生成出牌后的剩余手牌快照、处理不要后的牌权重置，并输出终手保留、出完名次与阵营胜利进度。不修改 Room、不写历史、不触发随机数。
-- `scripts/room/state.gd`：为单个玩家构建脱敏状态快照；权限字段委托给纯只读能力模块。`state_abilities.gd` 集中判定开始、重开、管理、换座、测试配置与托管资格（普通真人在等待/结束阶段存在任意其他座位即可换座，包括空位；机器人不具资格），不写状态、不依赖 UI 或网络。`scripts/core/seats.gd`：座位纯函数层，分别提供 `move_to_empty()`、严格有人座位 `swap_seats()`、越界保护与清理。`scripts/server/room_admin.gd`：房间管理用例层，按目标是否为空选择移动或交换并写历史；`kick()` 校验房主/阶段、禁止踢自己、真人写入 `kickedIds` 禁入名单、AI 不进禁入名单。
+- `scripts/room/state.gd`：为单个玩家构建脱敏状态快照；权限字段委托给纯只读能力模块，并在快照中提供 `socialGiftItems` 公开礼物目录（来自 `RoomSocial.gift_items_public()`）。`state_abilities.gd` 集中判定开始、重开、管理、换座、测试配置与托管资格（普通真人在等待/结束阶段存在任意其他座位即可换座，包括空位；机器人不具资格），不写状态、不依赖 UI 或网络。`scripts/core/seats.gd`：座位纯函数层，分别提供 `move_to_empty()`、严格有人座位 `swap_seats()`、越界保护与清理。`scripts/server/room_admin.gd`：房间管理用例层，按目标是否为空选择移动或交换并写历史；`kick()` 校验房主/阶段、禁止踢自己、真人写入 `kickedIds` 禁入名单、AI 不进禁入名单。
 - `scripts/room/open_hand_rules.gd`：明牌权限规则；只判断真人是否处于 `postLandlordDecision` 阶段且尚未明牌。`scripts/server/open_hand_actions.gd`：明牌用例层；校验权限后调用 Room 原子操作，不负责广播和计时。`scripts/server/double_card_actions.gd`：加倍卡用例层；校验询问阶段与真人权限后调用 Room 写入倍率和席位状态。`scripts/server/landlord_selection_timeout.gd`：地主选牌超时用例；随机补齐剩余未领取地主牌组并输出补齐数量与完成状态。`scripts/ui/table_open_hand_view.gd`：把快照中其他明牌者的实时手牌渲染为只读悬停浮层。
 - `scripts/room/actions.gd`：玩家动作校验与状态变更。
 - `scripts/server/automation_planner.gd`：服务器自动化纯决策模块；只根据阶段、行动座位、地主待选次数与托管座位等显式输入，判断可托管真人、服务端超时是否生效、超时应出牌/不要以及托管预览动作归一化。不修改 Room、不写历史、不广播、不触发随机数；实际状态写入、计时和广播由应用控制器负责。
@@ -162,8 +162,9 @@ ddz-main/
 - `scripts/ui/components/table_board.gd`：中央圆桌子场景根脚本；管理席位布局、地主底牌、公共牌区、倒计时、结算、出牌候选、明牌悬停浮层与炸弹/发牌动画，发出动作/地主组/候选牌型信号。
 - `scripts/ui/components/left_rail_panel.gd`：左侧工具栏子场景根脚本；管理记牌器与测试配置面板，并处理侧栏折叠状态。
 - `scripts/ui/components/right_rail_panel.gd`：右侧信息栏子场景根脚本；聚合历史、聊天、手牌一览页签，并通过 `chat_message_submitted` 向父场景转发聊天意图。
-- `scripts/ui/components/hand_panel.gd`：手牌区子场景根脚本；封装手牌选牌、操作按钮、提示文案、自动提示与托管预览倒计时。
+- `scripts/ui/components/hand_panel.gd`：手牌区子场景根脚本；封装手牌选牌、操作按钮、提示文案、自动提示与托管预览倒计时，并把送礼选择回调传给操作区视图。
 - `scripts/ui/components/modal_layer.gd`：弹窗壳子场景根脚本；管理遮罩、居中面板、标题、关闭按钮、滚动正文和 ESC/遮罩关闭，并向牌桌暴露 `open()`、`close()`、`is_open()`、`get_body()` 等稳定接口。
+- `scripts/ui/components/gift_modal.gd` + `scenes/components/table/gift_modal.tscn`：送礼弹窗内容组件；固定布局在场景中，只把礼物 `id/name/price` 目录渲染为按钮并通过 Callable 回传选择；`modal_layer.gd` 的 `show_gift()` 负责挂载和标题，`hand_panel.gd` / `table_actions_view.gd` 通过 `send_gift` 接线，`table.gd` 不拼弹窗节点。
 - `scripts/ui/components/rules_modal.gd` + `scripts/ui/rules_modal_model.gd`：规则说明内容组件与纯模型；模型把模式与状态映射为分组规则文本，组件只负责把文本渲染到 `rules_modal.tscn` 中。
 - `scripts/ui/components/scoreboard_modal.gd` + `scripts/ui/scoreboard_model.gd`：计分榜内容组件与纯模型；模型汇总归档玩家、胜率、累计分与单局变化，组件渲染汇总卡片和逐局分数矩阵。
 - `scripts/ui/components/export_dialog.gd` + `scripts/ui/table_export_model.gd`：原生导出对话框组件与纯模型；组件处理保存窗口和文件写入，模型生成导出文件名、时间戳、模式描述、完整事件流与结算文本。
@@ -171,7 +172,7 @@ ddz-main/
 - `scripts/ui/table_hint_controller.gd`：提示交互状态机；只维护候选游标、局面变化重置和提示结果规范化，不访问节点、不发网络请求；`table.gd` 仅应用选牌与文案。
 - `scripts/ui/round_table_layout.gd`：纯圆桌几何计算；输出席位尺寸/位置、视角旋转、椭圆采样和中央公共区尺寸，不依赖节点。
 - `scripts/ui/seat_panel_factory.gd`：构建真人、AI、空位和地主席位卡片，显示积分、身份、行动、叫分、离线和管理状态；按状态快照显示席位操作，其他已入座席位显示“换位”及房主“踢出”，空位卡片显示“去此座”及房主“添加 AI”。`scripts/ui/table_round_view.gd`：把席位工厂的动作 Callable 接到 `moveSeat` / `adminKick` / `addBots`，只转发意图。
-- `scripts/ui/table_actions_view.gd`：按阶段构建叫分、明牌、出牌、不要、提示、托管、地主指定、先手和房间操作按钮。
+- `scripts/ui/table_actions_view.gd`：按阶段构建叫分、明牌、出牌、不要、提示、托管、地主指定、先手、房间操作和送礼入口按钮；送礼按钮只发出目标座位选择意图。
 - `scripts/ui/table_counter_view.gd`：构建 15 点记牌器，兼容 JSON 字符串键并显示“已出 / 剩余”。
 - `scripts/ui/table_status_view.gd`：渲染顶栏、阶段提示与三条对局概览。
 - `scripts/ui/table_countdown_view.gd`：渲染真人回合计时和托管动作预览倒计时，只换算本地显示时间。
@@ -234,7 +235,7 @@ ddz-main/
 - 动态生成内容只用于少量重复项，例如玩家席位、卡牌、动作按钮和历史行。
 - 颜色、字体、按钮变体、面板样式和输入框样式集中放在 `ui_theme.gd`，不要在场景里散落大量临时颜色。
 - 后续大改 UI 时保留“大厅 → 牌桌”的场景边界；不要在 `main.gd` 里重新用代码创建整个页面。
-- 弹窗和系统对话框同样按场景拆分：`modal_layer.tscn` 固定遮罩/面板/标题/滚动区，规则与计分榜内容使用独立内容 `.tscn`，导出使用 `export_dialog.tscn`；新增弹窗不得在 `table.gd` 中重新拼节点，纯展示数据放对应模型脚本。
+- 弹窗和系统对话框同样按场景拆分：`modal_layer.tscn` 固定遮罩/面板/标题/滚动区，规则、计分榜与送礼内容使用独立内容 `.tscn`（`rules_modal.tscn` / `scoreboard_modal.tscn` / `gift_modal.tscn`），导出使用 `export_dialog.tscn`；新增弹窗不得在 `table.gd` 中重新拼节点，纯展示数据放对应模型脚本。
 - 游戏默认以最大化窗口启动，缩放模式为 `canvas_items` + `expand`，所有页面根节点必须保持全屏锚点。修改左右栏宽度和手牌区高度后，至少检查 1280×800、1366×768、1600×900 和最大化窗口。
 - 明牌席位使用“明”徽标和“已明牌”状态文案；悬停浮层只读、不接收鼠标事件，避免鼠标移入浮层后触发席位 `mouse_exited` 造成闪烁。地主边框优先于明牌样式，不得用明牌颜色覆盖橙色地主标记。
 
@@ -257,10 +258,10 @@ GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 pus
 测试入口：
 
 - `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则、启动参数与二进制协议，以及固定种子回放、圆桌几何、记牌器、历史记录和明牌/加倍机制单元测试（含 `test_launch_args.gd`、`test_multiplayer_modes.gd`、`test_protocol.gd`、`test_open_hand.gd`、`test_post_landlord_decision.gd`）；其中 `test_multiplayer_modes.gd` 会逐一走过 3～12 人全部公开模式的发牌、地主组、标记、选组、先手、进入出牌阶段和状态快照。
-- `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、历史/聊天/记牌器子场景实例化与聊天提交回归、手牌和牌桌状态刷新，并覆盖询问阶段倒计时提示、加倍卡/明牌按钮叠加与已选禁用态、席位标记、悬停手牌浮层、地主橙色边框、规则说明、计分榜、对局导出、手牌一览、自动提示，以及房间管理 UI：普通玩家/房主视角下的“去此座 / 换位 / 踢出”入口与动作载荷。
+- `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、历史/聊天/记牌器子场景实例化与聊天提交回归、手牌和牌桌状态刷新，并覆盖询问阶段倒计时提示、加倍卡/明牌按钮叠加与已选禁用态、席位标记、悬停手牌浮层、地主橙色边框、送礼弹窗与动作载荷、规则说明、计分榜、对局导出、手牌一览、自动提示，以及房间管理 UI：普通玩家/房主视角下的“去此座 / 换位 / 踢出”入口与动作载荷。
 - `res://tests/run_net_tests.gd`：ENet 加入、广播、动作、错误、主机踢人（含被踢者收到通知与禁止重入）、退房、历史广播、增量状态、断档 `resync`、自动重连与归档传输。
 
-本轮本地无头测试结果（2026-12-17）：核心测试 `ALL TESTS PASSED`；UI 测试 `ALL UI TESTS PASSED`；联机测试 `ALL NET TESTS PASSED`（含第三阶段规则弹窗、计分榜、导出文本与文件写入回归）。
+本轮本地无头测试结果（2026-12-17）：核心测试 `ALL TESTS PASSED`；UI 测试 `ALL UI TESTS PASSED`（含送礼弹窗打开、礼物选择载荷与关闭回归）；联机测试 `ALL NET TESTS PASSED`（含第三阶段规则弹窗、计分榜、导出文本与文件写入回归）。
 
 当前已知限制：
 

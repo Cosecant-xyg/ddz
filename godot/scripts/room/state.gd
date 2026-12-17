@@ -9,6 +9,7 @@ const StatePlayers = preload("res://scripts/room/state_players.gd")
 const StateHands = preload("res://scripts/room/state_hands.gd")
 const StateRoomMeta = preload("res://scripts/room/state_room_meta.gd")
 const StateAbilities = preload("res://scripts/room/state_abilities.gd")
+const RoomSocial = preload("res://scripts/server/room_social.gd")
 
 const INITIAL_SCORE := 100
 
@@ -108,6 +109,7 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"debugHands": debug_hands,
 		"lastPlaySeat": room.lastPlaySeat,
 		"chatMessages": room.chatMessages.duplicate(),
+		"socialGiftItems": RoomSocial.gift_items_public(),
 		"history": history["entries"],
 		"historyReset": history["reset"],
 		"historySeq": room.historySeq,

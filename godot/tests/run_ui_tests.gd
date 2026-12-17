@@ -777,6 +777,32 @@ func _test_feature_panel() -> void:
 	if export_button != null:
 		_check(export_button.disabled, "对局进行中导出按钮禁用")
 
+	# 送礼入口：由独立 gift_modal 子场景渲染，选择后发送目标与礼物并在结束时关闭弹窗
+	var gift_button := _find_button(_ui_part(table, "_actions"), "🎁 送 ")
+	_check(gift_button != null, "操作区显示其他玩家的送礼入口")
+	if gift_button != null:
+		var gift_requests: Array = []
+		table.action_requested.connect(func(body: Dictionary) -> void: gift_requests.append(body))
+		gift_button.pressed.emit()
+		var modal_layer = _ui_part(table, "_modal_layer")
+		var modal_title = _ui_part(table, "_modal_title")
+		var modal_body = _ui_part(table, "_modal_body")
+		_check(bool(modal_layer.visible), "点击送礼按钮打开弹窗")
+		_check(modal_title != null and str(modal_title.text).begins_with("送给 "), "送礼弹窗标题包含接收者")
+		_check(_node_text_contains(modal_body, "点击赠送礼物"), "送礼弹窗包含礼物提示")
+		var item_button := _find_button(modal_body, "🏷 ")
+		_check(item_button != null, "送礼弹窗渲染礼物按钮")
+		if item_button != null:
+			item_button.pressed.emit()
+			var gift_body: Dictionary = {}
+			for body in gift_requests:
+				if str(body.get("action", "")) == "gift":
+					gift_body = body
+			_check(not gift_body.is_empty(), "选择礼物发送 gift 动作")
+			_check(gift_body.has("targetSeat") and str(gift_body.get("itemId", "")) == "egg",
+				"gift 动作包含目标座位与礼物 id")
+			_check(not bool(modal_layer.visible), "选择礼物后关闭送礼弹窗")
+
 	# 规则弹窗
 	if rules_button != null:
 		rules_button.pressed.emit()
