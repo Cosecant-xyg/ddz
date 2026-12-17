@@ -1,0 +1,99 @@
+extends Control
+## 弹窗壳子场景：统一遮罩、居中面板、标题栏、关闭按钮和滚动内容区。
+## 固定结构来自 modal_layer.tscn，调用方只负责标题、模式和动态内容。
+
+
+@onready var _dim: ColorRect = %Dim
+@onready var _panel: PanelContainer = %Panel
+@onready var _title: Label = %Title
+@onready var _close_button: Button = %CloseButton
+@onready var _body: VBoxContainer = %Body
+
+var _mode := ""
+
+
+func _ready() -> void:
+	_dim.gui_input.connect(_on_dim_input)
+	_close_button.pressed.connect(close)
+	visible = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		close()
+		get_viewport().set_input_as_handled()
+
+
+func _on_dim_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		close()
+
+
+func open(title_text: String, mode: String = "") -> VBoxContainer:
+	_mode = mode
+	_title.text = title_text
+	clear_body()
+	visible = true
+	return _body
+
+
+func close() -> void:
+	visible = false
+	_mode = ""
+
+
+func is_open() -> bool:
+	return visible
+
+
+func get_mode() -> String:
+	return _mode
+
+
+func get_layer() -> Control:
+	return self
+
+
+func get_panel() -> PanelContainer:
+	return _panel
+
+
+func get_title_label() -> Label:
+	return _title
+
+
+func get_body() -> VBoxContainer:
+	return _body
+
+
+func get_close_button() -> Button:
+	return _close_button
+
+
+func clear_body() -> void:
+	for child in _body.get_children():
+		_body.remove_child(child)
+		child.queue_free()
+
+
+func show_rules(room_state: Dictionary) -> void:
+	open("规则说明", "rules")
+	var rules := preload("res://scenes/components/table/rules_modal.tscn").instantiate()
+	_body.add_child(rules)
+	rules.render(room_state)
+
+
+func show_scoreboard(archives: Array, room_players: Array) -> void:
+	open("计分榜", "scoreboard")
+	var board := preload("res://scenes/components/table/scoreboard_modal.tscn").instantiate()
+	_body.add_child(board)
+	board.render(archives, room_players)
+
+
+func show_scoreboard_loading() -> void:
+	open("计分榜", "scoreboard")
+	var board := preload("res://scenes/components/table/scoreboard_modal.tscn").instantiate()
+	_body.add_child(board)
+	board.render_loading()
