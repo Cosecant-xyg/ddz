@@ -6,14 +6,13 @@ signal group_claim_requested(group_id: String)
 signal combo_choice_requested(key: String)
 signal seat_right_clicked(seat: int, anchor: Vector2)
 
-const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const TableBoardFx = preload("res://scripts/ui/table_board_fx.gd")
+const TableBoardInteraction = preload("res://scripts/ui/table_board_interaction.gd")
+const TableCountdownController = preload("res://scripts/ui/table_countdown_controller.gd")
 const TableRoundView = preload("res://scripts/ui/table_round_view.gd")
 const TableCenterView = preload("res://scripts/ui/table_center_view.gd")
-const TableCountdownView = preload("res://scripts/ui/table_countdown_view.gd")
 const TableOpenHandView = preload("res://scripts/ui/table_open_hand_view.gd")
 const TableComboChoiceView = preload("res://scripts/ui/table_combo_choice_view.gd")
-
-const TURN_TIMEOUT_MS := 30000
 
 @onready var _table_area: Control = %TableArea
 @onready var _table_ring: Control = %TableRing
@@ -41,13 +40,9 @@ const TURN_TIMEOUT_MS := 30000
 
 var _state: Dictionary = {}
 var _bottom_expanded := false
-var _turn_client_deadline := 0
-var _turn_server_deadline := 0
-var _fx_layer: Control = null
-var _last_bomb_signature := ""
-var _dealt_round := -1
-var _has_rendered_state := false
-var _settlement_dismissed_key := ""
+var _countdown_controller := TableCountdownController.new()
+var _fx_controller := TableBoardFx.new()
+var _interaction := TableBoardInteraction.new()
 
 
 func _ready() -> void:
@@ -56,7 +51,7 @@ func _ready() -> void:
 	_table_area.resized.connect(_layout_round_seats)
 	_table_ring.draw.connect(_draw_table_ring)
 	_set_bottom_cards_expanded(false)
-	_build_fx_layer()
+	_fx_controller.build_fx_layer(_table_area)
 	_layout_round_seats.call_deferred()
 
 
@@ -81,14 +76,20 @@ func render_state(
 	_refresh_bottom_and_groups(seat_name)
 	_refresh_played(seat_name)
 	_refresh_settlement(player_name_by_id, format_score)
-	_update_bomb_detection()
-	_update_deal_animation()
-	_has_rendered_state = true
+	_fx_controller.update_bomb_detection(_state, self)
+	_fx_controller.update_deal_animation(_state, self, _table_area, _seat_layer)
+	_fx_controller.has_rendered_state = true
 	_layout_round_seats.call_deferred()
 
 
 func update_countdowns() -> void:
-	_update_turn_countdown()
+	_countdown_controller.update_turn(
+		_state,
+		_turn_prompt,
+		_turn_seconds,
+		_turn_timer_bar,
+		_seat_name_from_state
+	)
 
 
 func show_open_hand(seat: int, seat_panel: Control) -> void:
@@ -151,89 +152,32 @@ func _refresh_played(seat_name: Callable) -> void:
 
 
 func _refresh_settlement(player_name_by_id: Callable, format_score: Callable) -> void:
-	var settlement_key := _current_settlement_key()
-	if settlement_key == "":
-		_settlement_dismissed_key = ""
-		_settlement_overlay.visible = false
-		TableCenterView.render_settlement(
-			_settlement_box,
-			_state,
-			player_name_by_id,
-			format_score
-		)
-		return
-	if settlement_key == _settlement_dismissed_key:
-		_settlement_overlay.visible = false
-		return
-	TableCenterView.render_settlement(
-		_settlement_box,
+	_interaction.refresh_settlement(
 		_state,
+		_settlement_overlay,
+		_settlement_box,
 		player_name_by_id,
 		format_score
 	)
-	_settlement_overlay.visible = true
-
-
-func _current_settlement_key() -> String:
-	if str(_state.get("phase", "")) != "ended":
-		return ""
-	var settlement = _state.get("settlement")
-	if typeof(settlement) != TYPE_DICTIONARY:
-		return ""
-	var data: Dictionary = settlement
-	return "%s:%s:%s:%s" % [
-		str(_state.get("round", "")),
-		str(data.get("poolScore", "")),
-		str(data.get("multiplier", "")),
-		str(data.get("winnerSeat", "")),
-	]
 
 
 func _dismiss_settlement() -> void:
-	var settlement_key := _current_settlement_key()
-	if settlement_key == "":
-		_settlement_overlay.visible = false
-		return
-	_settlement_dismissed_key = settlement_key
-	_settlement_overlay.visible = false
+	_interaction.dismiss(_state, _settlement_overlay)
 
 
 func _sync_turn_countdown(seat_name: Callable) -> void:
-	var result := TableCountdownView.sync_turn(
+	_countdown_controller.sync_turn(
+		_state,
 		_turn_timer_panel,
 		_turn_prompt,
 		_turn_seconds,
 		_turn_timer_bar,
-		int(_state.get("phaseTimeoutMs", 0)) if int(_state.get("phaseTimeoutMs", 0)) > 0 else TURN_TIMEOUT_MS,
-		_state,
-		seat_name,
-		_turn_client_deadline,
-		_turn_server_deadline
-	)
-	_turn_client_deadline = int(result["clientDeadline"])
-	_turn_server_deadline = int(result["serverDeadline"])
-
-
-func _update_turn_countdown() -> void:
-	if _state.is_empty():
-		return
-	var phase_timeout := int(_state.get("phaseTimeoutMs", 0))
-	TableCountdownView.update_turn(
-		_turn_prompt,
-		_turn_seconds,
-		_turn_timer_bar,
-		phase_timeout if phase_timeout > 0 else TURN_TIMEOUT_MS,
-		_state,
-		func(seat: int) -> String: return _seat_name_from_state(seat),
-		_turn_client_deadline
+		seat_name
 	)
 
 
 func _seat_name_from_state(seat: int) -> String:
-	for player in _state.get("players", []):
-		if int(player.get("seat", -1)) == seat:
-			return str(player.get("name", "座位 %d" % (seat + 1)))
-	return "座位 %d" % (seat + 1)
+	return TableCountdownController.seat_name_from_state(_state, seat)
 
 
 func _show_open_hand(seat: int, seat_panel: Control) -> void:
@@ -272,139 +216,11 @@ func _set_bottom_cards_expanded(expanded: bool) -> void:
 
 
 # ---------------------------------------------------------------------------
-# 炸弹 / 发牌动画
+# 动画兼容接口（实现位于 TableBoardFx）
 # ---------------------------------------------------------------------------
 
-func _build_fx_layer() -> void:
-	_fx_layer = Control.new()
-	_fx_layer.name = "FxLayer"
-	_fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_table_area.add_child(_fx_layer)
-
-
 static func bomb_signature_of(room_state: Dictionary) -> String:
-	var combo = room_state.get("currentCombo")
-	if typeof(combo) != TYPE_DICTIONARY:
-		return ""
-	var data: Dictionary = combo
-	if str(data.get("type", "")) != "bomb":
-		return ""
-	return "%s:%s:%s:%s:%s:%s:%s:%s:%s" % [
-		str(room_state.get("round", "")),
-		str(room_state.get("lastPlaySeat", "")),
-		str(data.get("key", "")),
-		str(data.get("bombKind", "")),
-		str(data.get("n", "")),
-		str(data.get("m", "")),
-		str(data.get("mainRank", "")),
-		str(data.get("cardCount", "")),
-		str(data.get("bigCount", "")),
-	]
-
-
-func _update_bomb_detection() -> void:
-	var signature := bomb_signature_of(_state)
-	if signature == "":
-		_last_bomb_signature = ""
-		return
-	if not _has_rendered_state or signature == _last_bomb_signature:
-		_last_bomb_signature = signature
-		return
-	_last_bomb_signature = signature
-	var combo = _state.get("currentCombo")
-	_play_bomb_animation(combo if typeof(combo) == TYPE_DICTIONARY else {})
-
-
-func _play_bomb_animation(combo: Dictionary) -> void:
-	if _fx_layer == null or DisplayServer.get_name() == "headless":
-		return
-	var is_king := str(combo.get("bombKind", "")) == "king"
-	var core_text := str(combo.get("label", ""))
-	if core_text == "":
-		core_text = "王炸" if is_king else "炸弹"
-	var duration := 1.1 if is_king else 0.92
-	var flash := ColorRect.new()
-	flash.color = Color(1.0, 0.66, 0.2, 0.34) if is_king else Color(1.0, 0.4, 0.32, 0.3)
-	flash.size = _fx_layer.size
-	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fx_layer.add_child(flash)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fx_layer.add_child(center)
-	var core := UiTheme.make_label(core_text, 44, UiTheme.ACCENT if is_king else UiTheme.LANDLORD)
-	core.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
-	core.add_theme_constant_override("outline_size", 6)
-	core.modulate.a = 0.0
-	center.add_child(core)
-	var tween := create_tween()
-	tween.tween_property(core, "modulate:a", 1.0, 0.12)
-	tween.parallel().tween_property(flash, "color:a", 0.0, duration * 0.6)
-	tween.tween_interval(duration * 0.3)
-	tween.tween_property(core, "modulate:a", 0.0, 0.25)
-	tween.tween_callback(func() -> void:
-		_fx_layer.remove_child(flash)
-		flash.queue_free()
-		_fx_layer.remove_child(center)
-		center.queue_free())
-
-
-func _update_deal_animation() -> void:
-	var round_value := int(_state.get("round", 0))
-	var phase := str(_state.get("phase", ""))
-	var deal_phase := phase == "bidding" or phase == "landlordAssignment" \
-		or phase == "landlordCardSelection" or phase == "postLandlordDecision" \
-		or phase == "firstPlayerSelection" or phase == "playing"
-	var should := _has_rendered_state and round_value > 0 and round_value != _dealt_round and deal_phase
-	_dealt_round = round_value
-	if should:
-		_play_deal_animation.call_deferred()
-
-
-func _play_deal_animation() -> void:
-	if _fx_layer == null or DisplayServer.get_name() == "headless":
-		return
-	var area_size := _table_area.size
-	if area_size.x < 160.0 or area_size.y < 120.0:
-		return
-	var start := area_size * 0.5
-	var targets: Array = []
-	for panel in _seat_layer.get_children():
-		var control := panel as Control
-		if control == null or control.size.x < 1.0:
-			continue
-		targets.append(control.position + control.size * 0.5)
-	targets.append(Vector2(area_size.x * 0.5, area_size.y - 12.0))
-	if targets.is_empty():
-		return
-	var total_cards := maxi(42, targets.size() * 10)
-	var duration := 0.62
-	var gap := 0.032
-	var dealt: Array = []
-	dealt.resize(targets.size())
-	dealt.fill(0)
-	for index in total_cards:
-		var target_index := index % targets.size()
-		var target: Vector2 = targets[target_index]
-		var slot := int(dealt[target_index])
-		dealt[target_index] = slot + 1
-		var card := ColorRect.new()
-		card.color = Color(0.96, 0.92, 0.84, 0.92)
-		card.size = Vector2(22, 30)
-		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.position = start - card.size * 0.5
-		_fx_layer.add_child(card)
-		var jitter := Vector2((slot % 5 - 2) * 10.0, (int(slot / 5) - 1) * 6.0)
-		var target_pos: Vector2 = target + jitter - card.size * 0.5
-		var card_tween := create_tween()
-		card_tween.tween_interval(index * gap)
-		card_tween.tween_property(card, "position", target_pos, duration) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		card_tween.parallel().tween_property(card, "modulate:a", 0.12, duration)
-		card_tween.tween_callback(func() -> void:
-			_fx_layer.remove_child(card)
-			card.queue_free())
+	return TableBoardFx.bomb_signature_of(room_state)
 
 
 # ---------------------------------------------------------------------------

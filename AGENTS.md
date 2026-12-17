@@ -3,7 +3,7 @@
 **仓库根目录**：`D:\software\Godot\doudizhu\ddz-main`
 **唯一主工程**：`godot/`
 **引擎版本**：Godot 4.5.1（Forward Plus / GL Compatibility）
-**最近更新**：2026-12-18（新增叫分/加倍/明牌语音：不叫、1分、2分、3分、加倍、明牌共 6 段 Kangkang 男声 WAV，语音资源累计 99 段；Room 统一通过 `record_last_action()` 记录叫分、加倍、明牌、出牌、不要，真人、机器人和 AI 托管共用同一事件源，重复快照不重播；右上角齿轮设置与可实时调节、自动保存的提示音音量滑块保留。完成代码与 `.tscn` 模块化审计：共 18 个 `.tscn`、15 个牌桌组件子场景，`table.tscn` 为组合根；主要剩余技术债为 `room.gd`、`table.gd`、`table_board.gd` 偏大及少量动态节点。核心、UI、联机三套无头测试全部通过）
+**最近更新**：2026-12-18（完成 `room.gd` 与牌桌七步深度拆分：`room.gd` 新增六个职责模块并收敛至 402 行；`table.gd` / `table_board.gd` 新增 `table_modal_controller.gd`、`table_gift_controller.gd`、`table_hand_inspect_model.gd`、`table_play_controller.gd`、`table_board_fx.gd`、`table_board_interaction.gd`、`table_countdown_controller.gd` 七个模块，分别收敛至 497 行和 339 行。每一步均执行核心、UI、联机三套无头测试，最终三套全部通过；叫分/加倍/明牌语音、动作事件源、音量设置和牌桌组件子场景化均保留）
 **维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
 
 ---
@@ -154,16 +154,29 @@ ddz-main/
 - `scripts/server/auto_play_executor.gd`：校验托管预览仍属于当前牌局并写入 Room，不广播、不管理计时。
 - `scripts/server/auto_play_controller.gd`：管理托管集合、预览快照和自动重开资格，不持有服务器计时器。
 - `scripts/server/turn_timeout_controller.gd`：把真人超时规划转换为一次真实出牌阶段动作，不广播、不建立下一回合计时。
-- `scripts/room/room.gd`：牌局聚合根；持有座位、阶段、手牌、历史与计分等一致性状态，并只应用经过规划的原子变更。
+- `scripts/room/room.gd`：牌局聚合根；持有座位、阶段、手牌、历史与计分等一致性状态，并只保留兼容门面，将记录、成员、结算、计分、生命周期与回合事务委托给六个专职模块。
+- `scripts/room/room_event_log.gd`：历史、聊天、最近动作、开局复盘与低牌提醒写入；Room 不再直接依赖底层记录存储。
+- `scripts/room/room_membership.gd`：成员/座位只读查询、地主席位规范化与模拟用户补齐；Room 仍是座位表的唯一持有者。
+- `scripts/room/room_settlement_flow.gd`：局末结算写回、剩余手牌快照与对局归档；胜负与积分公式继续由 game 层纯模块提供。
+- `scripts/room/room_scoring_flow.gd`：倍率、出牌计分、加倍卡与明牌的状态一致性，以及统一分数格式化。
+- `scripts/room/room_round_lifecycle.gd`：发牌重置、叫分落定、地主选组、胜利条件、加倍/明牌询问与先手准备。
+- `scripts/room/room_turn_transaction.gd`：出牌、不要、出完收尾与地主选组的原子状态写回，轮转和终手规则由纯规划器提供。
 - `scripts/net/protocol.gd`：Godot 原生 Variant 二进制报文编解码（`var_to_bytes` / `bytes_to_var`），仅接受 Dictionary，不反序列化对象；协议与 Godot 版本绑定，旧 JSON 客户端不兼容。`scripts/net/enet_server.gd`：ENet 服务端、玩家会话、可靠/不可靠双通道、按会话的 `seq/base/patch/full` 增量状态与 `resync`。`scripts/net/game_client.gd`：ENet 客户端、补丁合并、断档恢复、自动重连与延迟探测。
 - `scripts/ui/main.gd`：大厅与牌桌切换、网络客户端与本地/专用服务器生命周期、启动参数落地和重连状态提示。`scripts/ui/client_identity_store.gd`：持久化玩家身份；`--account` 可为同机多开分配独立身份，便于本地联调。
 - `scripts/ui/lobby.gd`：大厅表单绑定和提交；固定节点结构位于 `lobby.tscn`。
-- `scripts/ui/table.gd`：牌桌组合根；负责状态绑定、组件根节点接线、动作转发、弹窗/计分榜/导出组件调用与旧接口兼容，不穿透访问子场景内部节点，不承载具体视图构建、规则文案拼装、计分汇总或导出文本生成。
+- `scripts/ui/table.gd`：牌桌组合根与兼容门面；负责场景组件接线、状态路由、动作转发与旧接口兼容，具体交互状态、弹窗编排、送礼校验、手牌一览计算委托给专职控制器/模型，不穿透访问子场景内部节点。
+- `scripts/ui/table_modal_controller.gd`：牌桌弹窗控制器；持有计分榜归档缓存，编排规则说明、计分榜、设置音量与对局导出，不创建界面节点。
+- `scripts/ui/table_gift_controller.gd`：席位右键送礼控制器；校验目标席位、观众身份和玩家状态，驱动紧凑送礼浮层并注入动作回调，不直接操作场景树。
+- `scripts/ui/table_hand_inspect_model.gd`：手牌一览纯模型；把房间快照整理为各席位手牌/剩余张数条目，支持明牌手牌优先与调试手牌兜底，不依赖节点或网络。
+- `scripts/ui/table_play_controller.gd`：出牌交互控制器；持有选牌、待确认出牌、提示游标与自动提示去重状态，处理提示、出牌、牌型歧义恢复与托管提示。
 - `scripts/ui/components/history_panel.gd`：历史记录子场景根脚本；维护增量游标、完整事件流和渲染，向父场景提供 `reset()`、`append_entries()`、`get_entries()`，不访问网络。
 - `scripts/ui/components/chat_panel.gd`：聊天子场景根脚本；处理输入框、回车与发送按钮，只发出 `message_submitted(text)` 信号，不直接发送网络动作。
 - `scripts/ui/components/counter_panel.gd`：记牌器子场景根脚本；渲染点数计数并在组件内部管理展开/折叠，只调用视图模块。
 - `scripts/ui/components/top_bar_panel.gd`：顶栏子场景根脚本；渲染房间、模式、阶段、对局概览和延迟，向父场景发出规则/计分榜/导出/退房意图信号。
-- `scripts/ui/components/table_board.gd`：中央圆桌子场景根脚本；管理席位布局、地主底牌、公共牌区、倒计时、结算、出牌候选、明牌悬停浮层与炸弹/发牌动画，发出动作/地主组/候选牌型信号。
+- `scripts/ui/components/table_board.gd`：中央圆桌子场景根脚本与组合门面；负责席位布局、子视图装配和兼容接口，炸弹/发牌特效、结算显隐状态与回合倒计时委托给专职控制器。
+- `scripts/ui/table_board_fx.gd`：牌桌轻量特效控制器；管理 `FxLayer`、炸弹提示动画和每局发牌动画，首帧不触发且 headless 模式直接跳过视觉演出。
+- `scripts/ui/table_board_interaction.gd`：中央牌桌交互状态控制器；维护结算面板关闭记忆，确保同一结算不重复弹出、下一局重新显示，内容渲染仍委托 `TableCenterView`。
+- `scripts/ui/table_countdown_controller.gd`：牌桌回合倒计时控制器；持有本地/服务端 deadline 并同步/更新回合倒计时，渲染委托 `TableCountdownView`，不改变手牌区预览倒计时静态 API。
 - `scripts/ui/components/left_rail_panel.gd`：左侧工具栏子场景根脚本；管理记牌器与测试配置面板，并处理侧栏折叠状态。
 - `scripts/ui/components/right_rail_panel.gd`：右侧信息栏子场景根脚本；聚合历史、聊天、手牌一览页签，并通过 `chat_message_submitted` 向父场景转发聊天意图。
 - `scripts/ui/components/hand_panel.gd`：手牌区子场景根脚本；封装手牌选牌、操作按钮、提示文案、自动提示与托管预览倒计时。
@@ -215,8 +228,9 @@ ddz-main/
 - 第 14 步（已完成）：完成牌桌 tscn 第一阶段组件化：新增 `history_panel.tscn`、`chat_panel.tscn`、`counter_panel.tscn` 及对应组件根脚本，将三棵内部节点树从 `table.tscn` 拆出为实例；`table.gd` 只连接组件根节点，聊天通过 `message_submitted` 信号提交，历史事件流与记牌器折叠状态分别封装在组件内。
 - 第 15 步（已完成）：完成牌桌 tscn 第二阶段组件化：新增 `top_bar_panel.tscn`、`table_board.tscn`、`left_rail_panel.tscn`、`right_rail_panel.tscn`、`hand_panel.tscn` 及对应组件根脚本，从 `table.tscn` 拆出顶栏、圆桌牌区、左右侧栏和手牌区；`table.gd` 进一步收敛为组合根，仅保留状态刷新、弹窗/导出/计分榜、动作转发、旧接口兼容与组件 getter。
 - 第 16 步（已完成）：完成牌桌 UI 模块化第三阶段，新增 `modal_layer.tscn`、`rules_modal.tscn`、`scoreboard_modal.tscn`、`export_dialog.tscn` 及对应组件脚本，新增 `rules_modal_model.gd`、`scoreboard_model.gd`、`table_export_model.gd`、`table_number_format.gd`；`table.gd` 删除弹窗节点构建与规则/计分/导出文本逻辑，只保留组合根接线与兼容接口。
-- 2026-12-18 模块化审计：当前 `godot/` 下共 18 个 `.tscn`、175 个 `.gd`（120 个 `scripts/`、55 个 `tests/`）；`scenes/components/table/` 下有 15 个牌桌组件子场景，`table.tscn` 为组合根，`main.tscn` 实例化 `lobby.tscn` 与 `table.tscn`。固定 UI 结构已完整场景化，UI 层除入口组合根 `main.gd` 外基本不直接依赖 `GameClient` / `LocalServerHost`。剩余偏大脚本：`room.gd`（950 行）、`table.gd`（612 行）、`table_board.gd`（523 行）、`ai/policy.gd`（409 行）、`core/combo.gd`（402 行）、`ai/movegen.gd`（385 行）；后三者是内聚算法/规则，建议保留职责边界，后续只在明确需要时拆分 `room.gd` 的动作/结算/回合事务、`table.gd` 的兼容接口/弹窗协调和 `table_board.gd` 的动态特效节点。
-- 收口结论：应用层、规则层与牌桌 UI 的模块化目标已完成，牌桌固定结构、弹窗壳和导出窗口均已场景化。`GameServer` 不再承载动作/tick 业务编排；`Room` 作为牌局聚合根保留 `commit_play`、`commit_pass`、`finish_player`、`claim_landlord_group`、`make_round`、`reset_to_waiting` 等原子事务，因为这些步骤必须保证同一份牌局状态的一致性，故意不机械拆散；`hint_planner.gd`、`combo.gd`、`movegen.gd`、`policy.gd`、`ui_theme.gd` 分别保持纯提示规划、牌型规则、合法出牌生成、AI 策略与主题职责；`table.tscn` 以固定布局和独立组件实例组合，动态重复内容由小型视图模块负责。后续新增玩法优先扩展 game/application 模块，不在 `table.gd` 重新堆叠具体视图构建，也不为追求行数把内聚算法或原子事务切碎。
+- 2026-12-18 模块化审计（牌桌七步拆分后）：当前 `godot/` 下共 18 个 `.tscn`、188 个 `.gd`（133 个 `scripts/`、55 个 `tests/`）；`scenes/components/table/` 下有 15 个牌桌组件子场景，`table.tscn` 为组合根，`main.tscn` 实例化 `lobby.tscn` 与 `table.tscn`。固定 UI 结构已完整场景化，UI 层除入口组合根 `main.gd` 外基本不直接依赖 `GameClient` / `LocalServerHost`。`room.gd` 已从 950 行拆分为 402 行聚合根，新增 `room_event_log.gd`（90 行）、`room_membership.gd`（66 行）、`room_settlement_flow.gd`（85 行）、`room_scoring_flow.gd`（82 行）、`room_round_lifecycle.gd`（266 行）、`room_turn_transaction.gd`（154 行）。牌桌侧完成七步拆分：`table.gd` 由 612 行收敛至 497 行，`table_board.gd` 由 523 行收敛至 339 行，新增 `table_modal_controller.gd`（162 行）、`table_gift_controller.gd`（79 行）、`table_hand_inspect_model.gd`（46 行）、`table_play_controller.gd`（87 行）、`table_board_fx.gd`（154 行）、`table_board_interaction.gd`（61 行）、`table_countdown_controller.gd`（67 行）。其余偏大脚本为 `ai/policy.gd`、`core/combo.gd`、`ai/movegen.gd`，三者属内聚算法/规则，建议保留职责边界。
+- 第 17 步（已完成，牌桌七步拆分）：依次抽出弹窗编排、右键送礼、手牌一览模型、出牌交互、中央牌桌特效、结算交互状态、回合倒计时七个模块；每完成一步均验证核心、UI、联机三套无头测试通过，`table.gd` 与 `table_board.gd` 保留兼容门面，行为等价。
+- 收口结论：应用层、规则层与牌桌 UI 的模块化目标已完成，牌桌固定结构、弹窗壳和导出窗口均已场景化。`GameServer` 不再承载动作/tick 业务编排；`Room` 作为牌局聚合根保留 `commit_play`、`commit_pass`、`finish_player`、`claim_landlord_group`、`make_round`、`reset_to_waiting` 等兼容入口，具体原子事务委托给 `room_turn_transaction.gd` 与 `room_round_lifecycle.gd`，仍由 Room 统一保证同一份牌局状态的一致性；`hint_planner.gd`、`combo.gd`、`movegen.gd`、`policy.gd`、`ui_theme.gd` 分别保持纯提示规划、牌型规则、合法出牌生成、AI 策略与主题职责；`table.tscn` 以固定布局和独立组件实例组合，动态重复内容由小型视图模块负责。后续新增玩法优先扩展 game/application 模块，不在 `table.gd` 重新堆叠具体视图构建，也不为追求行数把内聚算法或原子事务切碎。
 - 联机融合验收（2026-12-14）：核心、UI、联机测试全部通过，日志无 `SCRIPT ERROR`、`Parse Error`、`Invalid call`、`Invalid access` 或失败断言。此次新增 `test_launch_args.gd`、`test_protocol.gd`，并补充网络历史广播、断档 `resync`、自动重连和归档字典传输回归。 本次合并采用保守策略：保留模块化 `table.gd`、房间状态快照、ENet 动作回执语义与归档实现，只吸收远端新增的 CI、启动脚本、功能面板和动画尾部；未提交根目录实验副本。
 
 
@@ -280,7 +294,7 @@ GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 pus
 - UI 暂未加入正式响应式断点和美术资源。
 - 3～12 人模式模板及无头端到端测试已覆盖；多人数桌位的最终布局仍需针对实际屏幕尺寸调整。
 - 动作语音资源（含叫分/加倍/明牌 6 段）已通过路径加载与片段计划测试，但无头模式不能验证扬声器实际听感；男声语速、音量滑块听感和与音效的协调需在 Godot 中运行后试听微调。
-- `room.gd`、`table.gd`、`table_board.gd` 仍偏大；固定 UI 已场景化，但后续若继续扩展玩法，建议优先拆分这三处的非核心事务与动态节点构建，避免回归风险。
+- 本轮拆分后三套无头测试全部通过，但 headless 不能替代真实窗口交互验证；后续扩展应优先新增专职模块，避免把职责重新堆回组合根。
 
 
 ## 8. 维护规则（强制）
