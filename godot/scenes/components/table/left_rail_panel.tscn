@@ -1,0 +1,58 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/left_rail_panel.gd" id="1_left"]
+[ext_resource type="PackedScene" path="res://scenes/components/table/counter_panel.tscn" id="2_counter"]
+
+[node name="LeftRailPanel" type="HBoxContainer"]
+custom_minimum_size = Vector2(34, 0)
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+script = ExtResource("1_left")
+
+[node name="LeftRail" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+[node name="LeftHeader" type="HBoxContainer" parent="LeftRail"]
+layout_mode = 2
+theme_override_constants/separation = 6
+[node name="LeftRailTitle" type="Label" parent="LeftRail/LeftHeader"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_font_sizes/font_size = 15
+text = "牌局工具"
+[node name="LeftHeaderSpacer" type="Control" parent="LeftRail/LeftHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+[node name="LeftRailCollapseButton" type="Button" parent="LeftRail/LeftHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 34)
+layout_mode = 2
+tooltip_text = "展开左侧工具栏"
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 15
+text = ">"
+[node name="LeftBody" type="VBoxContainer" parent="LeftRail"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+[node name="CounterPanel" parent="LeftRail/LeftBody" instance=ExtResource("2_counter")]
+unique_name_in_owner = true
+layout_mode = 2
+[node name="RailSpacer" type="Control" parent="LeftRail/LeftBody"]
+layout_mode = 2
+size_flags_vertical = 3
+[node name="TestPanel" type="PanelContainer" parent="LeftRail/LeftBody"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+[node name="TestBox" type="VBoxContainer" parent="LeftRail/LeftBody/TestPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6

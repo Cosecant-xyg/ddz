@@ -3,7 +3,7 @@
 **仓库根目录**：`D:\software\Godot\doudizhu\ddz-main`
 **唯一主工程**：`godot/`
 **引擎版本**：Godot 4.5.1（Forward Plus / GL Compatibility）
-**最近更新**：2026-12-17（完成牌桌 `.tscn` 第一阶段组件化：历史记录、聊天、记牌器拆为独立子场景并重新组合进 `table.tscn`，对应脚本改为组件边界。核心、UI、联机三套无头测试全部通过；牌桌视觉布局仍需在 Godot 中实机验收）
+**最近更新**：2026-12-17（完成牌桌 `.tscn` 第二阶段组件化：顶栏、圆桌牌区、左侧工具栏、右侧信息栏和手牌区拆为独立子场景，`table.tscn` 收敛为组合根；核心、UI、联机三套无头测试全部通过。当前改动仅本地提交，尚未推送 GitHub；牌桌视觉布局仍需在 Godot 中实机验收）
 **维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
 
 ---
@@ -64,7 +64,7 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 - `scenes/main.tscn` 是入口场景，直接实例化大厅与牌桌。
 - `scenes/lobby.tscn` 是大厅：左侧品牌与说明，右侧昵称、房间、模式、测试/调试和网络配置。
 - `scenes/table.tscn` 是牌桌：对局概览压缩到顶栏；左右侧栏开局默认折叠为 34px 宽的把手，中央为圆桌与公共出牌区，右侧展开后显示历史/聊天，底部为手牌与操作区。中央圆桌按当前模式人数把全部席位均匀排在圆周上，本家固定在下方；非本家座位按本家视角顺时针排列。每个席位卡片就地显示昵称、地主/农民、AI/离线、剩余牌数和积分，地主席位以橙色边框和徽标强调，普通当前行动席位以金色边框强调，地主当前行动时保持橙色边框并以亮色底和文字表示行动。圆桌半径优先使用 `TableArea` 的宽高上限并受席位卡片尺寸约束，圆心回到区域中心，避免过度扁平和偏上。中央 `FeltPanel` 宽高设有上限，公共长牌型通过缩小牌面并使用负间距紧凑重叠，不能无限撑宽遮挡席位。
-- `scenes/components/table/history_panel.tscn`、`chat_panel.tscn`、`counter_panel.tscn` 是牌桌的独立组件子场景，已在 `table.tscn` 中以实例组合。`table.gd` 只持有 `%HistoryPanel`、`%ChatPanel`、`%CounterPanel` 组件根节点，不穿透访问其内部子节点；聊天面板通过 `message_submitted` 信号向父场景提交意图，记牌器在组件内管理展开状态，历史面板管理增量游标和完整事件流。
+- `scenes/components/table/history_panel.tscn`、`chat_panel.tscn`、`counter_panel.tscn` 以及第二阶段的 `top_bar_panel.tscn`、`table_board.tscn`、`left_rail_panel.tscn`、`right_rail_panel.tscn`、`hand_panel.tscn` 都是牌桌的独立组件子场景，已在 `table.tscn` 中以实例组合。`table.gd` 只持有五个组合根节点 `%TopBar`、`%TableBoard`、`%LeftRail`、`%RightRail`、`%HandPanel`（以及组件 getter），不穿透访问其内部子节点；顶栏、侧栏、牌桌和手牌区分别通过事件信号向父场景提交意图，历史/聊天/记牌器状态封装在各自组件内。
 - 固定布局、尺寸、间距和视觉样式已经迁移到场景和 `ui_theme.gd`；脚本不再从空白节点开始拼整页。牌桌的动态区域进一步按职责拆分：`round_table_layout.gd` 负责纯几何计算，`seat_panel_factory.gd` 负责席位卡片，`table_actions_view.gd`、`table_counter_view.gd`、`table_status_view.gd`、`table_countdown_view.gd`、`table_center_view.gd`、`table_rail_view.gd`、`table_chat_view.gd`、`table_combo_choice_view.gd`、`table_test_config_view.gd`、`table_hand_info_view.gd` 和 `table_history_view.gd` 分别负责对应组合视图；`scripts/ui/components/history_panel.gd`、`chat_panel.gd`、`counter_panel.gd` 是独立子场景根脚本，分别封装历史游标与导出事件、聊天输入信号和记牌器折叠。
 - 游戏默认以最大化窗口启动并允许自由缩放；固定场景根节点使用全屏锚点，配合 `canvas_items + expand` 跟随实际可用窗口尺寸，而不是固定显示在 1280×800 的中央区域。
 - 牌桌已接入规则说明、计分榜、本局导出、手牌一览、自动提示、炸弹动画与发牌动画；这些功能沿用场景节点与模块化组合根，不回退为单体式重建。
@@ -102,7 +102,7 @@ ddz-main/
 │  │  ├─ main.tscn                  # 大厅 ↔ 牌桌入口
 │  │  ├─ lobby.tscn                 # 场景化大厅布局
 │  │  ├─ table.tscn                 # 场景化牌桌布局（组合式组件实例）
-│  │  └─ components/table/           # 历史/聊天/记牌器独立子场景
+│  │  └─ components/table/           # 顶栏/圆桌牌区/左右侧栏/手牌区/历史/聊天/记牌器独立子场景
 │  ├─ scripts/
 │  │  ├─ core/                      # 纯规则与基础数据
 │  │  ├─ game/                      # 局内纯编排模块（发牌、地主选组、先手决策等）
@@ -158,6 +158,11 @@ ddz-main/
 - `scripts/ui/components/history_panel.gd`：历史记录子场景根脚本；维护增量游标、完整事件流和渲染，向父场景提供 `reset()`、`append_entries()`、`get_entries()`，不访问网络。
 - `scripts/ui/components/chat_panel.gd`：聊天子场景根脚本；处理输入框、回车与发送按钮，只发出 `message_submitted(text)` 信号，不直接发送网络动作。
 - `scripts/ui/components/counter_panel.gd`：记牌器子场景根脚本；渲染点数计数并在组件内部管理展开/折叠，只调用视图模块。
+- `scripts/ui/components/top_bar_panel.gd`：顶栏子场景根脚本；渲染房间、模式、阶段、对局概览和延迟，向父场景发出规则/计分榜/导出/退房意图信号。
+- `scripts/ui/components/table_board.gd`：中央圆桌子场景根脚本；管理席位布局、地主底牌、公共牌区、倒计时、结算、出牌候选、明牌悬停浮层与炸弹/发牌动画，发出动作/地主组/候选牌型信号。
+- `scripts/ui/components/left_rail_panel.gd`：左侧工具栏子场景根脚本；管理记牌器与测试配置面板，并处理侧栏折叠状态。
+- `scripts/ui/components/right_rail_panel.gd`：右侧信息栏子场景根脚本；聚合历史、聊天、手牌一览页签，并通过 `chat_message_submitted` 向父场景转发聊天意图。
+- `scripts/ui/components/hand_panel.gd`：手牌区子场景根脚本；封装手牌选牌、操作按钮、提示文案、自动提示与托管预览倒计时。
 - `scripts/ui/table_hint_controller.gd`：提示交互状态机；只维护候选游标、局面变化重置和提示结果规范化，不访问节点、不发网络请求；`table.gd` 仅应用选牌与文案。
 - `scripts/ui/round_table_layout.gd`：纯圆桌几何计算；输出席位尺寸/位置、视角旋转、椭圆采样和中央公共区尺寸，不依赖节点。
 - `scripts/ui/seat_panel_factory.gd`：构建真人、AI、空位和地主席位卡片，显示积分、身份、行动、叫分、离线和管理状态；按状态快照显示席位操作，其他已入座席位显示“换位”及房主“踢出”，空位卡片显示“去此座”及房主“添加 AI”。`scripts/ui/table_round_view.gd`：把席位工厂的动作 Callable 接到 `moveSeat` / `adminKick` / `addBots`，只转发意图。
@@ -197,6 +202,7 @@ ddz-main/
 - 第 12 步（已完成）：抽出 `table_history_view.gd`，历史增量合并可独立测试；`table.gd` 收敛为状态绑定、节点接线、动作转发与视图组合根。
 - 第 13 步（已完成）：新增 `scripts/room/state_abilities.gd`，把单玩家视角的权限判定从状态快照中拆成无副作用模块；新增 `scripts/ui/table_hint_controller.gd`，把提示候选游标与提示结果解释从 `table.gd` 拆出。两个模块均有独立单元测试并接入核心/UI 回归。
 - 第 14 步（已完成）：完成牌桌 tscn 第一阶段组件化：新增 `history_panel.tscn`、`chat_panel.tscn`、`counter_panel.tscn` 及对应组件根脚本，将三棵内部节点树从 `table.tscn` 拆出为实例；`table.gd` 只连接组件根节点，聊天通过 `message_submitted` 信号提交，历史事件流与记牌器折叠状态分别封装在组件内。
+- 第 15 步（已完成）：完成牌桌 tscn 第二阶段组件化：新增 `top_bar_panel.tscn`、`table_board.tscn`、`left_rail_panel.tscn`、`right_rail_panel.tscn`、`hand_panel.tscn` 及对应组件根脚本，从 `table.tscn` 拆出顶栏、圆桌牌区、左右侧栏和手牌区；`table.gd` 进一步收敛为组合根，仅保留状态刷新、弹窗/导出/计分榜、动作转发、旧接口兼容与组件 getter。
 - 收口结论：应用层、规则层与牌桌 UI 的模块化目标已完成。`GameServer` 不再承载动作/tick 业务编排；`Room` 作为牌局聚合根保留 `commit_play`、`commit_pass`、`finish_player`、`claim_landlord_group`、`make_round`、`reset_to_waiting` 等原子事务，因为这些步骤必须保证同一份牌局状态的一致性，故意不机械拆散；`hint_planner.gd`、`combo.gd`、`movegen.gd`、`policy.gd`、`ui_theme.gd` 分别保持纯提示规划、牌型规则、合法出牌生成、AI 策略与主题职责；`table.tscn` 以固定布局和独立组件实例组合，动态重复内容由小型视图模块负责。后续新增玩法优先扩展 game/application 模块，不在 `table.gd` 重新堆叠具体视图构建，也不为追求行数把内聚算法或原子事务切碎。
 - 联机融合验收（2026-12-14）：核心、UI、联机测试全部通过，日志无 `SCRIPT ERROR`、`Parse Error`、`Invalid call`、`Invalid access` 或失败断言。此次新增 `test_launch_args.gd`、`test_protocol.gd`，并补充网络历史广播、断档 `resync`、自动重连和归档字典传输回归。 本次合并采用保守策略：保留模块化 `table.gd`、房间状态快照、ENet 动作回执语义与归档实现，只吸收远端新增的 CI、启动脚本、功能面板和动画尾部；未提交根目录实验副本。
 
@@ -271,7 +277,7 @@ GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 pus
 
 ## 9. 后续优先级
 
-1. 在 Godot 中实机检查历史/聊天/记牌器子场景组合后的布局与滚动，再评估公共牌区、手牌区、顶部工具栏的下一批拆场景。
+1. 在 Godot 中实机检查第二阶段五块子场景组合后的牌桌布局、侧栏折叠、圆桌席位与顶部/底部区域视觉表现。
 2. 用实际运行反馈微调圆桌铺满比例、席位卡片尺寸、公共牌重叠密度和手牌大小。
 3. 重点验收 3～12 人圆桌席位是否均匀、积分是否清晰，以及左右侧栏默认收起后中央区域是否真正铺满。
 4. 在布局稳定后确定美术方向，替换临时颜色和绘制式牌面。

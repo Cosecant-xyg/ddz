@@ -76,11 +76,11 @@ func _test_bidding_flow() -> void:
 	var bid_state: Dictionary = State.build_state(room, bid_player)
 	table.update_state(bid_state)
 	await process_frame
-	_check(_child_count(table.get("_actions")) > 0, "叫分阶段有操作按钮")
+	_check(_child_count(_ui_part(table, "_actions")) > 0, "叫分阶段有操作按钮")
 	_check(_card_count(table) == 17, "手牌显示 17 张")
-	_check(_array_size(table.get("_status_lines")) == 3, "状态行已渲染")
+	_check(_array_size(_ui_part(table, "_status_lines")) == 3, "状态行已渲染")
 	_check(_status_lines_are_single_line(table), "对局概览状态行位于顶栏并保持单行")
-	_check(str(table.get("_hand_hint").text).contains("手牌 17"), "手牌提示文字正确")
+	_check(str(_ui_part(table, "_hand_hint").text).contains("手牌 17"), "手牌提示文字正确")
 	_check(_hand_ranks_descending(table), "手牌按点数从大到小排列")
 	_check_counter_remaining_explicit(table, 1, room)
 	var json_state: Dictionary = JSON.parse_string(JSON.stringify({
@@ -95,17 +95,17 @@ func _test_bidding_flow() -> void:
 
 
 	# 回归：两侧栏默认收起，把横向空间留给牌桌；仍可分别展开、恢复。
-	var left_toggle: Button = table.get("_left_rail_collapse")
-	var left_rail = table.get("_left_rail")
-	var left_rail_wrapper = table.get("_left_rail_wrapper")
-	var left_rail_body = table.get("_left_rail_body")
-	var left_rail_title = table.get("_left_rail_title")
-	var counter_panel = table.get("_counter_panel")
-	var rail_toggle: Button = table.get("_rail_collapse")
-	var right_rail = table.get("_right_rail")
-	var right_rail_wrapper = table.get("_right_rail_wrapper")
-	var info_tabs = table.get("_info_tabs")
-	var rail_title = table.get("_rail_title")
+	var left_toggle: Button = _ui_part(table, "_left_rail_collapse")
+	var left_rail = _ui_part(table, "_left_rail")
+	var left_rail_wrapper = _ui_part(table, "_left_rail_wrapper")
+	var left_rail_body = _ui_part(table, "_left_rail_body")
+	var left_rail_title = _ui_part(table, "_left_rail_title")
+	var counter_panel = _ui_part(table, "_counter_panel")
+	var rail_toggle: Button = _ui_part(table, "_rail_collapse")
+	var right_rail = _ui_part(table, "_right_rail")
+	var right_rail_wrapper = _ui_part(table, "_right_rail_wrapper")
+	var info_tabs = _ui_part(table, "_info_tabs")
+	var rail_title = _ui_part(table, "_rail_title")
 	_check(left_toggle != null and left_rail != null and left_rail_wrapper != null \
 			and left_rail_body != null and left_rail_title != null, "左侧栏折叠控件已绑定")
 	_check(counter_panel != null, "记牌器子场景已绑定")
@@ -137,7 +137,7 @@ func _test_bidding_flow() -> void:
 		_check(counter_toggle.text == "▾", "记牌器展开后显示向下箭头")
 
 	# 聊天子场景：输入框回车/发送只提交干净文本，空输入不产生动作。
-	var chat_panel = table.get("_chat_panel")
+	var chat_panel = _ui_part(table, "_chat_panel")
 	_check(chat_panel != null, "聊天子场景已绑定")
 	if chat_panel != null:
 		var chat_input: LineEdit = chat_panel.get_node("%ChatInput")
@@ -173,8 +173,8 @@ func _test_bidding_flow() -> void:
 		_check(rail_toggle.text == "<", "侧栏重新收起后箭头再次指向左侧")
 
 	# 回归：地主底牌是紧凑入口，默认不铺开；牌局中可随时查看。
-	var bottom_toggle: Button = table.get("_bottom_toggle")
-	var bottom_box = table.get("_bottom_box")
+	var bottom_toggle: Button = _ui_part(table, "_bottom_toggle")
+	var bottom_box = _ui_part(table, "_bottom_box")
 	_check(bottom_toggle != null and bottom_box != null, "地主牌查看控件已绑定")
 	if bottom_toggle != null and bottom_box != null:
 		table.update_state(State.build_state(room, bid_player))
@@ -190,9 +190,9 @@ func _test_bidding_flow() -> void:
 			_check(not bottom_box.visible, "再次点击地主牌入口可收起底牌")
 
 	# 回归：圆桌座位包含全部玩家，本家位于下方，席位必须显示积分。
-	var seat_layer = table.get("_seat_layer")
+	var seat_layer = _ui_part(table, "_seat_layer")
 	_check(seat_layer != null and seat_layer.get_child_count() == 3, "三人圆桌渲染 3 个席位")
-	var felt_panel = table.get("_felt_panel")
+	var felt_panel = _ui_part(table, "_felt_panel")
 	_check(felt_panel != null and felt_panel.size.x <= 420.0, "中央公共出牌区保持紧凑宽度")
 	if seat_layer != null and seat_layer.get_child_count() == 3:
 		var viewer_seat := int(bid_state.get("viewerSeat", -1))
@@ -223,19 +223,19 @@ func _test_bidding_flow() -> void:
 	var post_snapshot: Dictionary = State.build_state(room, bid_player)
 	_check(int(post_snapshot.get("phaseTimeoutMs", 0)) == 5000, "询问阶段快照给出 5 秒时限")
 	table.update_state(post_snapshot)
-	_check(_find_button(table.get("_actions"), "加倍卡 ×2") != null, "询问阶段显示加倍卡按钮")
-	_check(_find_button(table.get("_actions"), "明牌 ×2") != null, "询问阶段显示明牌按钮")
+	_check(_find_button(_ui_part(table, "_actions"), "加倍卡 ×2") != null, "询问阶段显示加倍卡按钮")
+	_check(_find_button(_ui_part(table, "_actions"), "明牌 ×2") != null, "询问阶段显示明牌按钮")
 	_finish_post_decision_for_test(server, room, code)
 	_check(str(room.phase) == "playing", "询问结束进入出牌")
 	var turn_id := str(room.seats[int(room.turnSeat)])
 	table.update_state(State.build_state(room, turn_id))
 	_check(_card_count(table) == 20, "地主手牌 20 张")
-	_check(str(table.get("_hand_hint").text).contains("手牌"), "出牌阶段手牌信息正常")
+	_check(str(_ui_part(table, "_hand_hint").text).contains("手牌"), "出牌阶段手牌信息正常")
 	_check(_landlord_seat_is_highlighted(table), "地主席位使用橙色边框标记")
-	var turn_prompt: Label = table.get("_turn_prompt")
-	var turn_seconds: Label = table.get("_turn_seconds")
-	var timer_panel: PanelContainer = table.get("_turn_timer_panel")
-	var timer_bar: ProgressBar = table.get("_turn_timer_bar")
+	var turn_prompt: Label = _ui_part(table, "_turn_prompt")
+	var turn_seconds: Label = _ui_part(table, "_turn_seconds")
+	var timer_panel: PanelContainer = _ui_part(table, "_turn_timer_panel")
+	var timer_bar: ProgressBar = _ui_part(table, "_turn_timer_bar")
 	_check(timer_panel != null and timer_panel.visible, "出牌阶段显示醒目的回合倒计时面板")
 	_check(turn_seconds != null and turn_seconds.visible and str(turn_seconds.text).contains("剩余")
 			and str(turn_seconds.text).contains("秒"),
@@ -245,19 +245,19 @@ func _test_bidding_flow() -> void:
 	_check(turn_prompt != null and turn_prompt.visible
 			and (str(turn_prompt.text).contains("轮到你了") or str(turn_prompt.text).contains("等待")),
 		"回合计时区分本家与其他玩家")
-	var history_log: RichTextLabel = table.get("_history_panel").get_node("%HistoryLog")
+	var history_log: RichTextLabel = _ui_part(table, "_history_panel").get_node("%HistoryLog")
 	_check(not str(history_log.text).is_empty(), "历史记录已渲染")
 
 	# 回归：选牌后“出牌”按钮必须立即从禁用变为可用，并能发送当前选牌。
 	var play_actions: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: play_actions.append(body))
-	var hand_view = table.get("_hand_view")
+	var hand_view = _ui_part(table, "_hand_view")
 	var first_card = hand_view.get("_views")[0]
 	var first_card_id: String = first_card.card_id()
 	first_card.set_selected(true)
 	first_card.clicked.emit(first_card_id)
-	_check(_array_size(table.get("_selected_ids")) == 1, "点击手牌后记录 1 张选牌")
-	var play_button = table.get("_play_button")
+	_check(_array_size(_ui_part(table, "_selected_ids")) == 1, "点击手牌后记录 1 张选牌")
+	var play_button = _ui_part(table, "_play_button")
 	_check(play_button != null, "轮到自己时显示出牌按钮")
 	if play_button != null:
 		_check(not play_button.disabled, "选牌后出牌按钮立即启用")
@@ -271,9 +271,9 @@ func _test_bidding_flow() -> void:
 	# 回归：正常斗地主“提示”必须由服务端判断能否压制，并驱动选牌与状态文案。
 	var hint_actions: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: hint_actions.append(body))
-	var hint_button := _find_button(table.get("_actions"), "提示")
+	var hint_button := _find_button(_ui_part(table, "_actions"), "提示")
 	_check(hint_button != null, "轮到自己时显示提示按钮")
-	_check(_find_button(table.get("_actions"), "AI 建议") == null, "界面不再显示 AI 建议按钮")
+	_check(_find_button(_ui_part(table, "_actions"), "AI 建议") == null, "界面不再显示 AI 建议按钮")
 	if hint_button != null:
 		hint_button.pressed.emit()
 		_check(hint_actions.size() == 1, "点击提示按钮会发送动作")
@@ -291,9 +291,9 @@ func _test_bidding_flow() -> void:
 			"cards": [Cards.cards_to_dicts([hint_hand[0]])[0]],
 		}
 		table.call("_apply_hint", first_hint)
-		_check(_array_size(table.get("_selected_ids")) == 1, "出牌提示会自动选中牌")
-		_check(str(table.get("_tip_label").text).contains("1/2"), "提示文案显示候选序号")
-		var hinted_play_button = table.get("_play_button")
+		_check(_array_size(_ui_part(table, "_selected_ids")) == 1, "出牌提示会自动选中牌")
+		_check(str(_ui_part(table, "_tip_label").text).contains("1/2"), "提示文案显示候选序号")
+		var hinted_play_button = _ui_part(table, "_play_button")
 		_check(hinted_play_button != null and not hinted_play_button.disabled, "提示选牌后出牌按钮可用")
 		if hint_hand.size() > 1:
 			var second_hint := first_hint.duplicate(true)
@@ -301,12 +301,12 @@ func _test_bidding_flow() -> void:
 			second_hint["hintIndex"] = 1
 			second_hint["cards"] = Cards.cards_to_dicts(hint_hand.slice(0, 2))
 			table.call("_apply_hint", second_hint)
-			_check(str(table.get("_tip_label").text).contains("2/2"), "再次应用提示切换候选序号")
-			_check(_array_size(table.get("_selected_ids")) == 2, "切换提示会改成另一组牌")
+			_check(str(_ui_part(table, "_tip_label").text).contains("2/2"), "再次应用提示切换候选序号")
+			_check(_array_size(_ui_part(table, "_selected_ids")) == 2, "切换提示会改成另一组牌")
 
 	table.call("_apply_hint", { "action": "pass", "cards": [], "label": "要不起" })
-	_check(_array_size(table.get("_selected_ids")) == 0, "要不起提示会清空选牌")
-	_check(str(table.get("_tip_label").text) == "提示：要不起", "要不起提示文案正确")
+	_check(_array_size(_ui_part(table, "_selected_ids")) == 0, "要不起提示会清空选牌")
+	_check(str(_ui_part(table, "_tip_label").text) == "提示：要不起", "要不起提示文案正确")
 
 
 	# 回归：叫分按钮必须把 action/score 送到服务器，并推进叫分状态。
@@ -315,7 +315,7 @@ func _test_bidding_flow() -> void:
 	room.make_round()
 	var click_seat := int(room.bidTurnSeat)
 	table.update_state(State.build_state(room, str(room.seats[click_seat])))
-	var three_button := _find_button(table.get("_actions"), "3 分")
+	var three_button := _find_button(_ui_part(table, "_actions"), "3 分")
 	_check(three_button != null, "轮到叫分时显示 3 分按钮")
 	if three_button != null:
 		three_button.pressed.emit()
@@ -337,7 +337,7 @@ func _test_bidding_flow() -> void:
 	var emitted_actions: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: emitted_actions.append(body))
 	table.update_state(State.build_state(room, turn_id))
-	var autoplay_button := _find_button(table.get("_actions"), "AI 托管：关")
+	var autoplay_button := _find_button(_ui_part(table, "_actions"), "AI 托管：关")
 	_check(autoplay_button != null, "托管关闭时显示可开启按钮")
 	if autoplay_button != null:
 		autoplay_button.pressed.emit()
@@ -357,7 +357,7 @@ func _test_bidding_flow() -> void:
 		"remainingMs": 2500,
 	}
 	table.update_state(preview_state)
-	_check(bool(table.get("_preview_bar").visible), "托管预览条可见")
+	_check(bool(_ui_part(table, "_preview_bar").visible), "托管预览条可见")
 	table.queue_free()
 
 
@@ -389,7 +389,7 @@ func _test_marker_flow() -> void:
 	var table = TableScene.instantiate()
 	root.add_child(table)
 	table.update_state(State.build_state(room, pending_id))
-	_check(_child_count(table.get("_actions")) > 0, "地主阶段有操作按钮")
+	_check(_child_count(_ui_part(table, "_actions")) > 0, "地主阶段有操作按钮")
 
 	if str(room.phase) == "landlordAssignment":
 		var assign = server.handle_action({ "roomCode": code, "playerId": pending_id, "action": "assignLandlord" })
@@ -398,7 +398,7 @@ func _test_marker_flow() -> void:
 			return
 		table.update_state(State.build_state(room, pending_id))
 	_check(str(room.phase) == "landlordCardSelection", "进入挑选地主牌阶段（实际 %s）" % str(room.phase))
-	_check(bool(table.get("_group_box").visible), "地主牌组面板可见")
+	_check(bool(_ui_part(table, "_group_box").visible), "地主牌组面板可见")
 
 	var guard := 0
 	while str(room.phase) == "landlordCardSelection" and guard < 20:
@@ -470,15 +470,15 @@ func _test_open_hand_flow() -> void:
 	table.update_state(State.build_state(room, landlord_id))
 	await process_frame
 
-	var post_prompt: Label = table.get("_turn_prompt")
-	var post_seconds: Label = table.get("_turn_seconds")
+	var post_prompt: Label = _ui_part(table, "_turn_prompt")
+	var post_seconds: Label = _ui_part(table, "_turn_seconds")
 	_check(post_prompt != null and str(post_prompt.text).contains("加倍"),
 		"询问阶段倒计时提示加倍/明牌")
 	_check(post_seconds != null and post_seconds.visible and str(post_seconds.text).contains("剩余")
 			and str(post_seconds.text).contains("秒"),
 		"询问阶段明确显示剩余秒数")
-	var double_button := _find_button(table.get("_actions"), "加倍卡 ×2")
-	var open_button := _find_button(table.get("_actions"), "明牌 ×2")
+	var double_button := _find_button(_ui_part(table, "_actions"), "加倍卡 ×2")
+	var open_button := _find_button(_ui_part(table, "_actions"), "明牌 ×2")
 	_check(double_button != null, "询问阶段显示“加倍卡 ×2”按钮")
 	_check(open_button != null, "询问阶段显示“明牌 ×2”按钮")
 
@@ -498,10 +498,10 @@ func _test_open_hand_flow() -> void:
 	_check(int(room.multiplier) == 2 and room.roundScore == 20, "加倍卡后倍率与总分各翻倍")
 	table.update_state(State.build_state(room, landlord_id))
 	await process_frame
-	var doubled_button := _find_button(table.get("_actions"), "已加倍 ×2")
+	var doubled_button := _find_button(_ui_part(table, "_actions"), "已加倍 ×2")
 	_check(doubled_button != null and doubled_button.disabled, "已加倍后按钮显示已加倍并禁用")
 
-	var open_after_double := _find_button(table.get("_actions"), "明牌 ×2")
+	var open_after_double := _find_button(_ui_part(table, "_actions"), "明牌 ×2")
 	if open_after_double != null:
 		open_after_double.pressed.emit()
 		_check(emitted.size() == 2, "点击明牌会发送动作")
@@ -516,7 +516,7 @@ func _test_open_hand_flow() -> void:
 	_check(int(room.multiplier) == 4 and room.roundScore == 40, "加倍后明牌继续叠加为 x4")
 	table.update_state(State.build_state(room, landlord_id))
 	await process_frame
-	var open_after := _find_button(table.get("_actions"), "已明牌 ×2")
+	var open_after := _find_button(_ui_part(table, "_actions"), "已明牌 ×2")
 	_check(open_after != null and open_after.disabled, "已明牌后按钮显示已明牌并禁用")
 
 	var observer_id := ""
@@ -527,7 +527,7 @@ func _test_open_hand_flow() -> void:
 	table.update_state(State.build_state(room, observer_id))
 	await process_frame
 	var open_panel: Control = null
-	for panel in table.get("_seat_layer").get_children():
+	for panel in _ui_part(table, "_seat_layer").get_children():
 		if int(panel.get_meta("seat", -1)) == int(room.seat_of(landlord_id)):
 			open_panel = panel
 			break
@@ -536,8 +536,8 @@ func _test_open_hand_flow() -> void:
 		_check(_node_text_contains(open_panel, "明"), "明牌者席位显示明牌标记")
 		_check(_node_text_contains(open_panel, "积分"), "明牌者席位仍显示积分")
 		table.call("_show_open_hand", int(room.seat_of(landlord_id)), open_panel)
-		var popup: PanelContainer = table.get("_open_hand_popup")
-		var cards_box: HBoxContainer = table.get("_open_hand_cards")
+		var popup: PanelContainer = _ui_part(table, "_open_hand_popup")
+		var cards_box: HBoxContainer = _ui_part(table, "_open_hand_cards")
 		_check(popup.visible, "悬停明牌席位时浮层可见")
 		_check(cards_box.get_child_count() == room.hands[int(room.seat_of(landlord_id))].size(),
 			"浮层渲染明牌者全部手牌")
@@ -550,7 +550,7 @@ func _test_open_hand_flow() -> void:
 
 	# 地主底色/边框必须保持地主橙色，不被明牌状态覆盖。
 	var landlord_panel: Control = null
-	for panel in table.get("_seat_layer").get_children():
+	for panel in _ui_part(table, "_seat_layer").get_children():
 		if int(panel.get_meta("seat", -1)) == int(room.seat_of(landlord_id)):
 			landlord_panel = panel
 			break
@@ -579,10 +579,10 @@ func _test_open_hand_flow() -> void:
 			root.add_child(second_table)
 			second_table.update_state(State.build_state(room, actor_id))
 			await process_frame
-			_check(_find_button(second_table.get("_actions"), "明牌 ×2") == null
-					and _find_button(second_table.get("_actions"), "已明牌 ×2") == null
-					and _find_button(second_table.get("_actions"), "加倍卡 ×2") == null
-					and _find_button(second_table.get("_actions"), "已加倍 ×2") == null,
+			_check(_find_button(_ui_part(second_table, "_actions"), "明牌 ×2") == null
+					and _find_button(_ui_part(second_table, "_actions"), "已明牌 ×2") == null
+					and _find_button(_ui_part(second_table, "_actions"), "加倍卡 ×2") == null
+					and _find_button(_ui_part(second_table, "_actions"), "已加倍 ×2") == null,
 				"本局首手打出后不再显示加倍/明牌按钮")
 			second_table.queue_free()
 
@@ -631,7 +631,7 @@ func _test_room_management_ui() -> void:
 
 	var requests: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: requests.append(body))
-	var seat_layer = table.get("_seat_layer")
+	var seat_layer = _ui_part(table, "_seat_layer")
 	_check(seat_layer != null and seat_layer.get_child_count() == 3, "房间管理 UI 渲染三个席位")
 	_check(_find_button(seat_layer, "换到空位") == null, "界面不再显示换到空位按钮")
 
@@ -668,7 +668,7 @@ func _test_room_management_ui() -> void:
 	empty_room.players.erase(bot_id)
 	table.update_state(State.build_state(empty_room, "m1"))
 	await process_frame
-	seat_layer = table.get("_seat_layer")
+	seat_layer = _ui_part(table, "_seat_layer")
 	_check(_find_button(seat_layer, "换到空位") == null, "底部不再显示旧的换到空位按钮")
 	var empty_panel: Control = null
 	for panel in seat_layer.get_children():
@@ -689,7 +689,7 @@ func _test_room_management_ui() -> void:
 	# 非房主看不到踢人按钮，但可以去空位或与已入座玩家交换。
 	table.update_state(State.build_state(room, "m2"))
 	await process_frame
-	seat_layer = table.get("_seat_layer")
+	seat_layer = _ui_part(table, "_seat_layer")
 	_check(_find_button(seat_layer, "踢") == null, "非房主看不到踢出按钮")
 	for panel in seat_layer.get_children():
 		var seat := int(panel.get_meta("seat", -1))
@@ -705,7 +705,7 @@ func _test_room_management_ui() -> void:
 	table.update_state(State.build_state(empty_room_for_guest, "m2"))
 	await process_frame
 	var guest_empty_panel: Control = null
-	for panel in table.get("_seat_layer").get_children():
+	for panel in _ui_part(table, "_seat_layer").get_children():
 		if int(panel.get_meta("seat", -1)) == 2:
 			guest_empty_panel = panel
 	_check(guest_empty_panel != null and _find_button(guest_empty_panel, "去此座") != null, "普通玩家可在空位卡片看到去此座入口")
@@ -760,15 +760,15 @@ func _test_feature_panel() -> void:
 	table.update_state(State.build_state(room, turn_id))
 	await process_frame
 
-	var rules_button: Button = table.get("_rules_button")
-	var scoreboard_button: Button = table.get("_scoreboard_button")
-	var export_button: Button = table.get("_export_button")
-	var auto_check: CheckBox = table.get("_auto_hint_check")
-	var inspect_box = table.get("_hand_inspect_box")
+	var rules_button: Button = _ui_part(table, "_rules_button")
+	var scoreboard_button: Button = _ui_part(table, "_scoreboard_button")
+	var export_button: Button = _ui_part(table, "_export_button")
+	var auto_check: CheckBox = _ui_part(table, "_auto_hint_check")
+	var inspect_box = _ui_part(table, "_hand_inspect_box")
 	_check(rules_button != null and scoreboard_button != null and export_button != null,
 		"顶栏绑定规则/计分榜/导出按钮")
 	_check(auto_check != null and inspect_box != null, "自动提示复选框与手牌一览已绑定")
-	var info_tabs = table.get("_info_tabs")
+	var info_tabs = _ui_part(table, "_info_tabs")
 	_check(info_tabs != null and int(info_tabs.get_tab_count()) == 3, "信息栏包含三个页签")
 	if info_tabs != null and int(info_tabs.get_tab_count()) == 3:
 		_check(str(info_tabs.get_tab_title(0)) == "历史记录", "第一个页签名为历史记录")
@@ -780,21 +780,21 @@ func _test_feature_panel() -> void:
 	# 规则弹窗
 	if rules_button != null:
 		rules_button.pressed.emit()
-		_check(bool(table.get("_modal_layer").visible), "点击规则打开弹窗")
-		var body = table.get("_modal_body")
+		_check(bool(_ui_part(table, "_modal_layer").visible), "点击规则打开弹窗")
+		var body = _ui_part(table, "_modal_body")
 		_check(_node_text_contains(body, "当前配置"), "规则弹窗包含当前配置")
 		_check(_node_text_contains(body, "每组地主牌：3 张"), "规则弹窗显示地主牌组大小")
 		_check(_node_text_contains(body, "出牌 · 压牌"), "规则弹窗包含出牌规则")
 		_check(_node_text_contains(body, "胜利规则"), "规则弹窗包含胜利规则")
 		table.call("_close_modal")
-		_check(not bool(table.get("_modal_layer").visible), "关闭按钮收起规则弹窗")
+		_check(not bool(_ui_part(table, "_modal_layer").visible), "关闭按钮收起规则弹窗")
 
 	# 计分榜弹窗（先请求归档，再喂回真实结构的归档）
 	var archives_requests: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: archives_requests.append(body))
 	if scoreboard_button != null:
 		scoreboard_button.pressed.emit()
-		_check(bool(table.get("_modal_layer").visible), "点击计分榜打开弹窗")
+		_check(bool(_ui_part(table, "_modal_layer").visible), "点击计分榜打开弹窗")
 		var asked := false
 		for body in archives_requests:
 			if str(body.get("action", "")) == "archives":
@@ -817,7 +817,7 @@ func _test_feature_panel() -> void:
 	}
 	table.call("handle_result", "archives", { "archives": [archive] })
 	await process_frame
-	var modal_body = table.get("_modal_body")
+	var modal_body = _ui_part(table, "_modal_body")
 	_check(_node_text_contains(modal_body, "第 1 局"), "计分榜渲染局号行")
 	_check(_node_text_contains(modal_body, "+10"), "计分榜渲染正分变化")
 	_check(_node_text_contains(modal_body, "-5"), "计分榜渲染负分变化")
@@ -939,14 +939,14 @@ func _count_action(actions: Array, action_name: String) -> int:
 
 
 func _card_count(table) -> int:
-	var hand = table.get("_hand_view")
+	var hand = _ui_part(table, "_hand_view")
 	if hand == null:
 		return 0
 	return _array_size(hand.get("_views"))
 
 
 func _landlord_seat_is_highlighted(table) -> bool:
-	var seat_layer = table.get("_seat_layer")
+	var seat_layer = _ui_part(table, "_seat_layer")
 	if seat_layer == null:
 		return false
 	var saw_landlord := false
@@ -958,7 +958,7 @@ func _landlord_seat_is_highlighted(table) -> bool:
 
 
 func _hand_ranks_descending(table) -> bool:
-	var hand = table.get("_hand_view")
+	var hand = _ui_part(table, "_hand_view")
 	if hand == null:
 		return false
 	var views: Array = hand.get("_views")
@@ -983,7 +983,7 @@ func _node_text_contains(node, needle: String) -> bool:
 
 
 func _status_lines_are_single_line(table) -> bool:
-	var lines = table.get("_status_lines")
+	var lines = _ui_part(table, "_status_lines")
 	if typeof(lines) != TYPE_ARRAY or lines.size() != 3:
 		return false
 	for line in lines:
@@ -1005,7 +1005,7 @@ func _find_button(node, prefix: String) -> Button:
 
 
 func _check_counter_remaining_explicit(table, deck_count: int, room) -> void:
-	var counter_panel = table.get("_counter_panel")
+	var counter_panel = _ui_part(table, "_counter_panel")
 	if counter_panel == null:
 		_check(false, "记牌器子场景已绑定")
 		return
@@ -1024,7 +1024,7 @@ func _check_counter_remaining_explicit(table, deck_count: int, room) -> void:
 
 
 func _check_counter_json_keys(table) -> void:
-	var counter_panel = table.get("_counter_panel")
+	var counter_panel = _ui_part(table, "_counter_panel")
 	if counter_panel == null:
 		_check(false, "JSON 记牌器回归：记牌器子场景已绑定")
 		return
@@ -1042,3 +1042,80 @@ func _join_label_text(node) -> String:
 		if child is Label:
 			parts.append(str(child.text))
 	return " ".join(parts)
+
+## 第二阶段后，牌桌节点归属于独立子场景，测试通过组合根 getter 访问。
+func _ui_part(table, name: String):
+	match name:
+		"_actions":
+			return table.get_hand_panel().get_actions()
+		"_auto_hint_check":
+			return table.get_hand_panel().get_auto_hint_check()
+		"_hand_hint":
+			return table.get_hand_panel().get_hint_label()
+		"_hand_view":
+			return table.get_hand_panel().get_hand_view()
+		"_play_button":
+			return table.get_hand_panel().get_play_button()
+		"_preview_bar":
+			return table.get_hand_panel().get_preview_bar()
+		"_tip_label":
+			return table.get_hand_panel().get_tip_label()
+		"_status_lines":
+			return table.get_top_bar().get_status_lines()
+		"_rules_button":
+			return table.get_top_bar().get_rules_button()
+		"_scoreboard_button":
+			return table.get_top_bar().get_scoreboard_button()
+		"_export_button":
+			return table.get_top_bar().get_export_button()
+		"_seat_layer":
+			return table.get_table_board().get_seat_layer()
+		"_felt_panel":
+			return table.get_table_board().get_felt_panel()
+		"_bottom_box":
+			return table.get_table_board().get_bottom_box()
+		"_bottom_toggle":
+			return table.get_table_board().get_bottom_toggle()
+		"_group_box":
+			return table.get_table_board().get_group_box()
+		"_turn_prompt":
+			return table.get_table_board().get_turn_prompt()
+		"_turn_seconds":
+			return table.get_table_board().get_turn_seconds()
+		"_turn_timer_panel":
+			return table.get_table_board().get_turn_timer_panel()
+		"_turn_timer_bar":
+			return table.get_table_board().get_turn_timer_bar()
+		"_open_hand_popup":
+			return table.get_table_board().get_open_hand_popup()
+		"_open_hand_cards":
+			return table.get_table_board().get_open_hand_cards()
+		"_counter_panel":
+			return table.get_left_rail().get_counter_panel()
+		"_left_rail":
+			return table.get_left_rail().get_left_rail()
+		"_left_rail_body":
+			return table.get_left_rail().get_left_rail_body()
+		"_left_rail_title":
+			return table.get_left_rail().get_left_rail_title()
+		"_left_rail_collapse":
+			return table.get_left_rail().get_collapse_button()
+		"_left_rail_wrapper":
+			return table.get_left_rail().get_left_rail_wrapper()
+		"_history_panel":
+			return table.get_right_rail().get_history_panel()
+		"_chat_panel":
+			return table.get_right_rail().get_chat_panel()
+		"_hand_inspect_box":
+			return table.get_right_rail().get_hand_inspect_box()
+		"_info_tabs":
+			return table.get_right_rail().get_info_tabs()
+		"_rail_title":
+			return table.get_right_rail().get_rail_title()
+		"_rail_collapse":
+			return table.get_right_rail().get_collapse_button()
+		"_right_rail":
+			return table.get_right_rail().get_right_rail()
+		"_right_rail_wrapper":
+			return table.get_right_rail().get_right_rail_wrapper()
+	return table.get(name)

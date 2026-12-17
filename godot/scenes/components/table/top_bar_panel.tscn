@@ -1,0 +1,118 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/top_bar_panel.gd" id="1_top"]
+
+[node name="TopBarPanel" type="PanelContainer"]
+custom_minimum_size = Vector2(0, 70)
+size_flags_horizontal = 3
+theme_type_variation = &"CardPanel"
+script = ExtResource("1_top")
+
+[node name="TopBarContent" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 16
+[node name="Brand" type="VBoxContainer" parent="TopBarContent"]
+layout_mode = 2
+theme_override_constants/separation = 1
+[node name="Eyebrow" type="Label" parent="TopBarContent/Brand"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_font_sizes/font_size = 10
+text = "MULTIPLAYER TABLE"
+[node name="RoomLabel" type="Label" parent="TopBarContent/Brand"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
+theme_override_font_sizes/font_size = 18
+text = "房间 ——"
+[node name="ModeLabel" type="Label" parent="TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_font_sizes/font_size = 13
+text = "模式 ——"
+[node name="OverviewPanel" type="PanelContainer" parent="TopBarContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(340, 0)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"StatusPanel"
+[node name="Overview" type="HBoxContainer" parent="TopBarContent/OverviewPanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+[node name="OverviewHeading" type="Label" parent="TopBarContent/OverviewPanel/Overview"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_font_sizes/font_size = 10
+text = "对局概览"
+vertical_alignment = 1
+[node name="OverviewLines" type="VBoxContainer" parent="TopBarContent/OverviewPanel/Overview"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 1
+[node name="StatusLine1" type="Label" parent="TopBarContent/OverviewPanel/Overview/OverviewLines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
+theme_override_font_sizes/font_size = 11
+text = "地主：未确定 · 名额 1"
+clip_text = true
+text_overrun_behavior = 3
+[node name="StatusLine2" type="Label" parent="TopBarContent/OverviewPanel/Overview/OverviewLines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_font_sizes/font_size = 11
+text = "当前：— · 地主 0/0 · 农民 0/0"
+clip_text = true
+text_overrun_behavior = 3
+[node name="StatusLine3" type="Label" parent="TopBarContent/OverviewPanel/Overview/OverviewLines"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_font_sizes/font_size = 11
+text = "总分 0 · 倍率 x1 · 炸弹 0 · 胜者 —"
+clip_text = true
+text_overrun_behavior = 3
+[node name="PhasePill" type="PanelContainer" parent="TopBarContent"]
+layout_mode = 2
+theme_type_variation = &"PillPanel"
+[node name="PhaseLabel" type="Label" parent="TopBarContent/PhasePill"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_font_sizes/font_size = 14
+text = "等待加入"
+[node name="LatencyLabel" type="Label" parent="TopBarContent"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_font_sizes/font_size = 12
+text = "延迟 --"
+[node name="RulesButton" type="Button" parent="TopBarContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(58, 34)
+layout_mode = 2
+tooltip_text = "查看当前模式规则"
+theme_type_variation = &"GhostButton"
+text = "规则"
+[node name="ScoreboardButton" type="Button" parent="TopBarContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(72, 34)
+layout_mode = 2
+tooltip_text = "历局得分一览"
+theme_type_variation = &"GhostButton"
+text = "计分榜"
+[node name="ExportButton" type="Button" parent="TopBarContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(82, 34)
+layout_mode = 2
+tooltip_text = "导出本局对局记录（Text）"
+theme_type_variation = &"GhostButton"
+text = "导出记录"
+[node name="LeaveButton" type="Button" parent="TopBarContent"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(94, 36)
+layout_mode = 2
+theme_type_variation = &"DangerButton"
+text = "退出房间"

@@ -1,0 +1,64 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/hand_panel.gd" id="1_hand"]
+[ext_resource type="Script" path="res://scripts/ui/hand_view.gd" id="2_view"]
+
+[node name="HandPanel" type="PanelContainer"]
+custom_minimum_size = Vector2(0, 224)
+size_flags_horizontal = 3
+theme_type_variation = &"CardPanel"
+script = ExtResource("1_hand")
+
+[node name="HandBox" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 5
+[node name="HandHeader" type="HBoxContainer" parent="HandBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+[node name="HandHint" type="Label" parent="HandBox/HandHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
+theme_override_font_sizes/font_size = 14
+text = "正在加入房间……"
+[node name="HeaderSpacer" type="Control" parent="HandBox/HandHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+[node name="AutoHintCheck" type="CheckBox" parent="HandBox/HandHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "轮到你出牌时自动选中推荐牌（不会自动出牌）"
+text = "自动提示"
+[node name="PreviewBar" type="HBoxContainer" parent="HandBox/HandHeader"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+[node name="PreviewLabel" type="Label" parent="HandBox/HandHeader/PreviewBar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.373, 0.78, 0.604, 1)
+theme_override_font_sizes/font_size = 12
+text = "AI 已选牌"
+[node name="CancelPreviewButton" type="Button" parent="HandBox/HandHeader/PreviewBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "取消托管"
+[node name="HandView" type="Control" parent="HandBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 104)
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("2_view")
+[node name="ActionRow" type="HFlowContainer" parent="HandBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 6
+[node name="TipLabel" type="Label" parent="HandBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_font_sizes/font_size = 12
+text = ""
+autowrap_mode = 2

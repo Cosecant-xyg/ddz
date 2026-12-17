@@ -1,98 +1,20 @@
 extends Control
-## 牌桌界面：固定结构在 table.tscn 中编辑，脚本只负责状态绑定、节点接线、动作转发与组合视图。
+## 牌桌主场景组合根：装配子场景、处理状态路由、弹窗、导出与兼容接口。
+## 具体视图由 components/table/*.tscn 子场景负责，避免在代码里堆积节点创建逻辑。
 
 signal action_requested(body: Dictionary)
 signal leave_requested
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
-const HandView = preload("res://scripts/ui/hand_view.gd")
-const RoundTableLayout = preload("res://scripts/ui/round_table_layout.gd")
-const TableActionsView = preload("res://scripts/ui/table_actions_view.gd")
-const TableChatPanel = preload("res://scripts/ui/components/chat_panel.gd")
-const TableComboChoiceView = preload("res://scripts/ui/table_combo_choice_view.gd")
-const TableTestConfigView = preload("res://scripts/ui/table_test_config_view.gd")
-const TableCounterPanel = preload("res://scripts/ui/components/counter_panel.gd")
-const TableStatusView = preload("res://scripts/ui/table_status_view.gd")
-const TableCountdownView = preload("res://scripts/ui/table_countdown_view.gd")
-const TableCenterView = preload("res://scripts/ui/table_center_view.gd")
-const TableHandInfoView = preload("res://scripts/ui/table_hand_info_view.gd")
-const TableHistoryPanel = preload("res://scripts/ui/components/history_panel.gd")
-const TableRailView = preload("res://scripts/ui/table_rail_view.gd")
-const TableRoundView = preload("res://scripts/ui/table_round_view.gd")
-const TableOpenHandView = preload("res://scripts/ui/table_open_hand_view.gd")
+const TableBoard = preload("res://scripts/ui/components/table_board.gd")
 const TableHintController = preload("res://scripts/ui/table_hint_controller.gd")
 const Util = preload("res://scripts/core/util.gd")
-
-const TURN_TIMEOUT_MS := 30000
 
 var state: Dictionary = {}
 var _selected_ids: Array = []
 var _pending_play_ids: Array = []
-var _play_button: Button = null
-var _preview_deadline := 0
-var _preview_server_deadline := 0
-var _preview_base_text := ""
-var _turn_client_deadline := 0
-var _turn_server_deadline := 0
 var _hint_controller := TableHintController.new()
 
-@onready var _room_label: Label = %RoomLabel
-@onready var _mode_label: Label = %ModeLabel
-@onready var _phase_label: Label = %PhaseLabel
-@onready var _latency_label: Label = %LatencyLabel
-@onready var _table_area: Control = %TableArea
-@onready var _table_ring: Control = %TableRing
-@onready var _seat_layer: Control = %SeatLayer
-@onready var _felt_panel: PanelContainer = %FeltPanel
-@onready var _open_hand_popup: PanelContainer = %OpenHandPopup
-@onready var _open_hand_title: Label = %OpenHandTitle
-@onready var _open_hand_cards: HBoxContainer = %OpenHandCards
-@onready var _counter_panel: TableCounterPanel = %CounterPanel
-@onready var _left_rail_wrapper: HBoxContainer = %LeftRailWrapper
-@onready var _left_rail: VBoxContainer = %LeftRail
-@onready var _left_rail_body: VBoxContainer = %LeftBody
-@onready var _left_rail_title: Label = %LeftRailTitle
-@onready var _left_rail_collapse: Button = %LeftRailCollapseButton
-@onready var _right_rail_wrapper: HBoxContainer = %RightRailWrapper
-@onready var _right_rail: VBoxContainer = %RightRail
-@onready var _info_tabs: TabContainer = %InfoTabs
-@onready var _rail_title: Label = %RailTitle
-@onready var _rail_collapse: Button = %RailCollapseButton
-@onready var _status_lines: Array = [%StatusLine1, %StatusLine2, %StatusLine3]
-@onready var _bottom_row: HBoxContainer = %BottomRow
-@onready var _bottom_box: ScrollContainer = %BottomBox
-@onready var _bottom_toggle: Button = %BottomToggleButton
-@onready var _played_name: Label = %PlayedName
-@onready var _played_row: HBoxContainer = %PlayedRow
-@onready var _played_combo: Label = %PlayedCombo
-@onready var _turn_timer_panel: PanelContainer = %TurnTimerPanel
-@onready var _turn_prompt: Label = %TurnPrompt
-@onready var _turn_seconds: Label = %TurnSeconds
-@onready var _turn_timer_bar: ProgressBar = %TurnTimerBar
-@onready var _group_box: VBoxContainer = %GroupBox
-@onready var _settlement_box: VBoxContainer = %SettlementBox
-@onready var _combo_box: VBoxContainer = %ComboBox
-@onready var _history_panel: TableHistoryPanel = %HistoryPanel
-@onready var _chat_panel: TableChatPanel = %ChatPanel
-@onready var _hand_view: HandView = %HandView
-@onready var _hand_hint: Label = %HandHint
-@onready var _preview_bar: HBoxContainer = %PreviewBar
-@onready var _preview_label: Label = %PreviewLabel
-@onready var _cancel_preview_btn: Button = %CancelPreviewButton
-@onready var _actions: HFlowContainer = %ActionRow
-@onready var _tip_label: Label = %TipLabel
-@onready var _test_box: VBoxContainer = %TestBox
-@onready var _test_panel: PanelContainer = %TestPanel
-@onready var _leave_button: Button = %LeaveButton
-@onready var _rules_button: Button = %RulesButton
-@onready var _scoreboard_button: Button = %ScoreboardButton
-@onready var _export_button: Button = %ExportButton
-@onready var _auto_hint_check: CheckBox = %AutoHintCheck
-@onready var _hand_inspect_box: VBoxContainer = %HandInspectBox
-
-var _test_built := false
-var _test_controls: Dictionary = {}
-var _bottom_expanded := false
 var _modal_layer: Control = null
 var _modal_panel: PanelContainer = null
 var _modal_title: Label = null
@@ -102,81 +24,71 @@ var _archives: Array = []
 var _archives_loaded := false
 var _archives_count := -1
 var _export_dialog: FileDialog = null
-var _fx_layer: Control = null
-var _last_bomb_signature := ""
-var _dealt_round := -1
-var _has_rendered_state := false
 var _auto_hint_sent_key := ""
+
+@onready var _top_bar = %TopBar
+@onready var _table_board = %TableBoard
+@onready var _left_rail = %LeftRail
+@onready var _right_rail = %RightRail
+@onready var _hand_panel = %HandPanel
 
 
 func _ready() -> void:
-	# 子场景实例名用于代码接线；TabContainer 的页签标题保持玩家可读的中文。
-	if _info_tabs.get_tab_count() >= 2:
-		_info_tabs.set_tab_title(0, "历史记录")
-		_info_tabs.set_tab_title(1, "聊天")
-	_leave_button.pressed.connect(func() -> void: leave_requested.emit())
-	_rules_button.pressed.connect(_open_rules)
-	_scoreboard_button.pressed.connect(_open_scoreboard)
-	_export_button.pressed.connect(_open_export_dialog)
-	_auto_hint_check.toggled.connect(_on_auto_hint_toggled)
-	_left_rail_collapse.pressed.connect(_toggle_left_rail)
-	_rail_collapse.pressed.connect(_toggle_info_rail)
-	_bottom_toggle.pressed.connect(_toggle_bottom_cards)
-	_chat_panel.message_submitted.connect(_on_chat_message_submitted)
-	_cancel_preview_btn.pressed.connect(func() -> void: _send({ "action": "toggleAutoPlay", "enabled": false }))
-	_hand_view.selection_changed.connect(_on_selection_changed)
-	_table_area.resized.connect(_layout_round_seats)
-	_table_ring.draw.connect(_draw_table_ring)
-	# 开局只保留两条窄折叠把手，把横向空间还给牌桌。
-	_set_left_rail_expanded(false)
-	_set_info_rail_expanded(false)
-	_set_bottom_cards_expanded(false)
-	_build_fx_layer()
+	_top_bar.rules_requested.connect(_open_rules)
+	_top_bar.scoreboard_requested.connect(_open_scoreboard)
+	_top_bar.export_requested.connect(_open_export_dialog)
+	_top_bar.leave_requested.connect(func() -> void: leave_requested.emit())
+
+	_left_rail.test_config_submitted.connect(func(config: Dictionary) -> void:
+		_send({ "action": "setTestConfig", "config": config }))
+
+	_right_rail.chat_message_submitted.connect(_on_chat_message_submitted)
+
+	_hand_panel.selection_changed.connect(_on_selection_changed)
+	_hand_panel.auto_hint_toggled.connect(_on_auto_hint_toggled)
+	_hand_panel.preview_cancel_requested.connect(
+		func() -> void: _send({ "action": "toggleAutoPlay", "enabled": false })
+	)
+
+	_table_board.action_requested.connect(_send)
+	_table_board.group_claim_requested.connect(func(group_id: String) -> void:
+		_send({ "action": "claimLandlordGroup", "groupId": group_id }))
+	_table_board.combo_choice_requested.connect(_send_play_with_key)
+
 	_build_modal()
-	_layout_round_seats.call_deferred()
 	set_process(true)
 
 
 # ---------------------------------------------------------------------------
-# 状态刷新
+# 状态刷新与动作路由
 # ---------------------------------------------------------------------------
 
 func update_state(new_state: Dictionary) -> void:
 	state = new_state
-	_hide_open_hand()
+	_table_board.hide_open_hand()
 	if bool(state.get("historyReset", false)):
-		_history_panel.reset()
-	_history_panel.append_entries(state.get("history", []))
+		_right_rail.reset_history()
+	_right_rail.append_history(state.get("history", []))
+
 	_refresh_topbar()
 	_refresh_counter()
-	_refresh_opponents()
-	_refresh_status()
-	_refresh_bottom_and_groups()
-	_refresh_played()
-	_refresh_settlement()
+	_table_board.render_state(state, _seat_name, _player_name_by_id, _format_score)
 	_refresh_hand()
 	_refresh_chat()
+	_refresh_hand_inspect()
 	_refresh_test_panel()
 	_refresh_preview()
 	_refresh_actions()
 	_refresh_export_button()
-	_refresh_hand_inspect()
-	_update_bomb_detection()
-	_update_deal_animation()
 	_maybe_auto_hint()
-	_has_rendered_state = true
 
 
 func set_latency(ms: int) -> void:
-	if _latency_label != null:
-		_latency_label.text = "延迟 %d ms" % ms if ms >= 0 else "延迟 --"
+	_top_bar.set_latency(ms)
 
 
 func set_status_line(text: String, is_error: bool = false) -> void:
-	if _tip_label == null:
-		return
-	_tip_label.text = text
-	_tip_label.add_theme_color_override("font_color", UiTheme.DANGER if is_error else UiTheme.MUTED)
+	_hand_panel.set_tip(text, is_error)
 
 
 func handle_result(action: String, data: Dictionary) -> void:
@@ -186,7 +98,7 @@ func handle_result(action: String, data: Dictionary) -> void:
 		set_status_line("已添加 %d 个 AI" % int(data.get("added", 0)))
 	elif action == "setTestConfig":
 		set_status_line("测试配置已更新")
-		_test_built = false
+		_left_rail.invalidate_test_panel()
 	elif action == "archives":
 		var received = data.get("archives")
 		_archives = received if typeof(received) == TYPE_ARRAY else []
@@ -203,6 +115,10 @@ func handle_error(action: String, message: String, details: Dictionary) -> void:
 		_show_combo_choices(details["combos"])
 
 
+func _send(body: Dictionary) -> void:
+	action_requested.emit(body)
+
+
 func _send_hint() -> void:
 	_hint_controller.reset_if_context_changed(state)
 	_send({ "action": "recommend", "hintIndex": _hint_controller.next_index })
@@ -213,9 +129,9 @@ func _apply_hint(hint) -> int:
 	var result := _hint_controller.apply(hint)
 	match str(result.get("selection", "none")):
 		"select":
-			_hand_view.set_selection(result.get("cardIds", []))
+			_hand_panel.set_selection(result.get("cardIds", []))
 		"clear":
-			_hand_view.clear_selection()
+			_hand_panel.clear_selection()
 	set_status_line(str(result.get("message", "")), bool(result.get("isError", false)))
 	return int(result.get("appliedIndex", -1))
 
@@ -233,187 +149,69 @@ func _hint_key() -> String:
 	]
 
 
-func _refresh_opponents() -> void:
-	TableRoundView.render(_seat_layer, _table_area, _felt_panel, state, _send, _show_open_hand, _hide_open_hand)
-
-
 func _show_open_hand(seat: int, seat_panel: Control) -> void:
-	TableOpenHandView.show_for_seat(
-		_open_hand_popup,
-		_open_hand_title,
-		_open_hand_cards,
-		_table_area,
-		seat_panel,
-		seat,
-		state
-	)
+	_table_board.show_open_hand(seat, seat_panel)
 
 
 func _hide_open_hand() -> void:
-	TableOpenHandView.hide(_open_hand_popup, _open_hand_cards)
+	_table_board.hide_open_hand()
 
-
-func _active_action_seat():
-	return TableRoundView.active_action_seat(state)
-
-
-func _layout_round_seats() -> void:
-	TableRoundView.layout(_seat_layer, _table_area, _felt_panel, state)
-	_queue_table_ring_redraw()
-
-
-func _queue_table_ring_redraw() -> void:
-	if _table_ring != null:
-		_table_ring.queue_redraw()
-
-
-func _draw_table_ring() -> void:
-	TableRoundView.draw(_table_ring, _seat_layer, _table_area, state)
 
 func _refresh_topbar() -> void:
-	TableStatusView.render_topbar(_room_label, _mode_label, _phase_label, state)
+	_top_bar.render_state(state, _seat_name, _format_score)
 
 
 func _refresh_counter() -> void:
-	if _counter_panel == null:
-		return
 	var decks := int((state.get("mode", {}) as Dictionary).get("deckCount", 1))
-	_counter_panel.render_counts(state.get("playedCounts", {}), decks)
+	_left_rail.render_counter(state.get("playedCounts", {}), decks)
 
-
-func _refresh_status() -> void:
-	TableStatusView.render_overview(_status_lines, state, _seat_name, _format_score)
-
-func _refresh_bottom_and_groups() -> void:
-	_bottom_expanded = TableCenterView.render_bottom_cards(
-		_bottom_box,
-		_bottom_toggle,
-		_bottom_row,
-		state.get("bottomCards", []),
-		_bottom_expanded
-	)
-	TableCenterView.render_groups(
-		_group_box,
-		state,
-		_seat_name,
-		func(group_id: String) -> void:
-			_send({ "action": "claimLandlordGroup", "groupId": group_id })
-	)
-
-func _refresh_played() -> void:
-	TableCenterView.render_played(
-		_played_name,
-		_played_row,
-		_played_combo,
-		state,
-		_seat_name
-	)
-	_sync_turn_countdown()
-
-func _sync_turn_countdown() -> void:
-	var result := TableCountdownView.sync_turn(
-		_turn_timer_panel,
-		_turn_prompt,
-		_turn_seconds,
-		_turn_timer_bar,
-		int(state.get("phaseTimeoutMs", 0)) if int(state.get("phaseTimeoutMs", 0)) > 0 else TURN_TIMEOUT_MS,
-		state,
-		_seat_name,
-		_turn_client_deadline,
-		_turn_server_deadline
-	)
-	_turn_client_deadline = int(result["clientDeadline"])
-	_turn_server_deadline = int(result["serverDeadline"])
-
-func _update_turn_countdown() -> void:
-	var phase_timeout := int(state.get("phaseTimeoutMs", 0))
-	TableCountdownView.update_turn(
-		_turn_prompt,
-		_turn_seconds,
-		_turn_timer_bar,
-		phase_timeout if phase_timeout > 0 else TURN_TIMEOUT_MS,
-		state,
-		_seat_name,
-		_turn_client_deadline
-	)
-
-func _refresh_settlement() -> void:
-	TableCenterView.render_settlement(
-		_settlement_box,
-		state,
-		_player_name_by_id,
-		_format_score
-	)
 
 func _refresh_hand() -> void:
 	var hand: Array = state.get("yourHand", [])
-	var my_turn: bool = state.get("turnSeat") != null and int(state.get("turnSeat", -1)) == int(state.get("viewerSeat", -1))
-	_hand_view.set_cards(hand, my_turn and str(state.get("phase", "")) == "playing")
+	var my_turn: bool = state.get("turnSeat") != null \
+		and int(state.get("turnSeat", -1)) == int(state.get("viewerSeat", -1))
+	_hand_panel.set_cards(
+		hand,
+		my_turn and str(state.get("phase", "")) == "playing"
+	)
 	_refresh_hand_hint()
 
 
 func _refresh_hand_hint() -> void:
-	TableHandInfoView.render(_hand_hint, state, _selected_ids.size(), _format_score)
+	_hand_panel.render_hint(state, _selected_ids.size(), _format_score)
+
 
 func _refresh_chat() -> void:
-	if _chat_panel != null:
-		_chat_panel.render_messages(state.get("chatMessages", []))
+	_right_rail.render_chat(state.get("chatMessages", []))
+
+
+func _refresh_hand_inspect() -> void:
+	_right_rail.render_hand_inspect(hand_inspect_entries(state))
+
 
 func _refresh_test_panel() -> void:
-	var editable := bool(state.get("canEditTestConfig", false))
-	_test_panel.visible = editable
-	if not editable or _test_built:
-		return
-	_test_built = true
-	TableTestConfigView.render(
-		_test_panel,
-		_test_box,
-		state,
-		_test_controls,
-		_apply_test_config
-	)
+	_left_rail.render_test_panel(state)
 
-func _apply_test_config() -> void:
-	_send({
-		"action": "setTestConfig",
-		"config": TableTestConfigView.payload(_test_controls),
-	})
 
 func _refresh_preview() -> void:
-	var result := TableCountdownView.sync_preview(
-		_preview_bar,
-		_preview_label,
-		state,
-		_preview_server_deadline,
-		_preview_deadline
-	)
-	_preview_deadline = int(result["clientDeadline"])
-	_preview_server_deadline = int(result["serverDeadline"])
-	_preview_base_text = str(result["baseText"])
+	_hand_panel.sync_preview(state)
 
-func _update_preview_countdown() -> void:
-	TableCountdownView.update_preview(
-		_preview_label,
-		_preview_bar,
-		_preview_base_text,
-		_preview_deadline
-	)
 
 func _refresh_actions() -> void:
-	_play_button = TableActionsView.build(
-		_actions,
+	_hand_panel.render_actions(
 		state,
 		_selected_ids,
 		_seat_name,
 		_send,
 		_send_hint,
 		_send_play,
-		func() -> void: _hand_view.clear_selection(),
+		func() -> void: _hand_panel.clear_selection(),
 		_toggle_button
 	)
 
+
 func _show_combo_choices(combos: Array) -> void:
-	TableComboChoiceView.render(_combo_box, combos, _send_play_with_key)
+	_table_board.show_combo_choices(combos)
 
 
 func _send_play() -> void:
@@ -430,7 +228,7 @@ func _send_play_with_key(key: String) -> void:
 
 
 func _combo_box_clear() -> void:
-	TableComboChoiceView.clear(_combo_box)
+	_table_board.clear_combo_choices()
 
 
 func _on_chat_message_submitted(text: String) -> void:
@@ -441,73 +239,20 @@ func _on_selection_changed(ids: Array) -> void:
 	_selected_ids = ids
 	if state.has("yourHand"):
 		_refresh_hand_hint()
-	_refresh_play_button()
-
-
-func _refresh_play_button() -> void:
-	if is_instance_valid(_play_button):
-		_play_button.disabled = _selected_ids.is_empty()
+	_hand_panel.refresh_play_button(_selected_ids)
 
 
 func _process(_delta: float) -> void:
-	_update_preview_countdown()
-	_update_turn_countdown()
-
-
-# ---------------------------------------------------------------------------
-# 小工具
-# ---------------------------------------------------------------------------
-
-func _send(body: Dictionary) -> void:
-	action_requested.emit(body)
-
-
-func _toggle_left_rail() -> void:
-	_set_left_rail_expanded(not _left_rail_body.visible)
-
-
-func _set_left_rail_expanded(expanded: bool) -> void:
-	TableRailView.set_left_expanded(
-		_left_rail_wrapper,
-		_left_rail_body,
-		_left_rail_title,
-		_left_rail_collapse,
-		expanded
-	)
-	_layout_round_seats.call_deferred()
-
-
-func _toggle_info_rail() -> void:
-	_set_info_rail_expanded(not _info_tabs.visible)
-
-
-func _set_info_rail_expanded(expanded: bool) -> void:
-	TableRailView.set_info_expanded(
-		_right_rail_wrapper,
-		_info_tabs,
-		_rail_title,
-		_rail_collapse,
-		expanded
-	)
-	_layout_round_seats.call_deferred()
-
-
-func _toggle_bottom_cards() -> void:
-	_set_bottom_cards_expanded(not _bottom_expanded)
-
-
-func _set_bottom_cards_expanded(expanded: bool) -> void:
-	_bottom_expanded = expanded
-	TableCenterView.set_bottom_expanded(_bottom_box, _bottom_toggle, expanded)
-	_layout_round_seats.call_deferred()
-
+	if _hand_panel != null:
+		_hand_panel.update_preview_countdown()
+	if _table_board != null:
+		_table_board.update_countdowns()
 
 
 func _toggle_button(title: String, is_on: bool, action: String) -> Button:
 	var button := UiTheme.make_button("%s：%s" % [title, "开" if is_on else "关"], is_on)
 	button.pressed.connect(func() -> void: _send({ "action": action, "enabled": not is_on }))
 	return button
-
 
 
 func _seat_name(seat: int) -> String:
@@ -538,8 +283,32 @@ func _spacer() -> Control:
 
 
 # ---------------------------------------------------------------------------
-# 弹窗骨架（规则 / 计分榜）
+# 兼容接口（测试与旧调用方）
 # ---------------------------------------------------------------------------
+
+func get_top_bar():
+	return _top_bar
+
+
+func get_table_board():
+	return _table_board
+
+
+func get_left_rail():
+	return _left_rail
+
+
+func get_right_rail():
+	return _right_rail
+
+
+func get_hand_panel():
+	return _hand_panel
+
+
+static func bomb_signature_of(room_state: Dictionary) -> String:
+	return TableBoard.bomb_signature_of(room_state)
+
 
 func _build_modal() -> void:
 	_modal_layer = Control.new()
@@ -1080,7 +849,7 @@ static func export_round_events(room_state: Dictionary) -> Array:
 
 ## state.history 只是增量游标，导出必须使用界面自己累积的完整事件流。
 func _current_export_events() -> Array:
-	var entries: Array = _history_panel.get_entries()
+	var entries: Array = _right_rail.get_history_entries()
 	if entries.is_empty():
 		entries = state.get("history", [])
 	var result: Array = []
@@ -1204,46 +973,6 @@ static func _suit_order_of(card) -> int:
 	return 99
 
 
-# ---------------------------------------------------------------------------
-# 手牌一览（第三人称剩余手牌）
-# ---------------------------------------------------------------------------
-
-func _refresh_hand_inspect() -> void:
-	if _hand_inspect_box == null:
-		return
-	_clear_container(_hand_inspect_box)
-	var entries := hand_inspect_entries(state)
-	if entries.is_empty():
-		_hand_inspect_box.add_child(UiTheme.make_label("暂无玩家信息", 13, UiTheme.MUTED))
-		return
-	_hand_inspect_box.add_child(UiTheme.make_label("各玩家手牌一览", 13, UiTheme.ACCENT))
-	for entry in entries:
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 2)
-		var head := HBoxContainer.new()
-		head.add_theme_constant_override("separation", 6)
-		head.add_child(UiTheme.make_label(
-			"%d · %s（%s）" % [int(entry["seat"]) + 1, str(entry["name"]), str(entry["role"])],
-			13,
-			UiTheme.LANDLORD if str(entry["role"]) == "地主" else UiTheme.TEXT
-		))
-		head.add_child(_spacer())
-		head.add_child(UiTheme.make_label(
-			"剩 %d 张" % int(entry["count"]), 12,
-			UiTheme.ACCENT_2 if entry["cards"] != null else UiTheme.MUTED
-		))
-		box.add_child(head)
-		if entry["cards"] != null:
-			var cards_label := UiTheme.make_label(str(entry["cards_text"]), 11, UiTheme.MUTED)
-			cards_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			box.add_child(cards_label)
-		else:
-			var hidden := UiTheme.make_label("牌面不可见（调试身份可查看 AI 手牌）", 10, UiTheme.MUTED.darkened(0.2))
-			hidden.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			box.add_child(hidden)
-		_hand_inspect_box.add_child(box)
-
-
 static func hand_inspect_entries(room_state: Dictionary) -> Array:
 	var viewer_seat := int(room_state.get("viewerSeat", -1))
 	var by_seat: Dictionary = {}
@@ -1279,17 +1008,13 @@ static func hand_inspect_entries(room_state: Dictionary) -> Array:
 	return result
 
 
-# ---------------------------------------------------------------------------
-# 自动提示
-# ---------------------------------------------------------------------------
-
 func _on_auto_hint_toggled(pressed: bool) -> void:
 	if pressed:
 		_maybe_auto_hint()
 
 
 func _maybe_auto_hint() -> void:
-	if _auto_hint_check == null or not _auto_hint_check.button_pressed:
+	if _hand_panel == null or not _hand_panel.is_auto_hint_enabled():
 		return
 	if str(state.get("phase", "")) != "playing":
 		return
@@ -1304,147 +1029,10 @@ func _maybe_auto_hint() -> void:
 	_send_hint()
 
 
-# ---------------------------------------------------------------------------
-# 炸弹 / 发牌动画（对齐网页版 app.js）
-# ---------------------------------------------------------------------------
-
-func _build_fx_layer() -> void:
-	_fx_layer = Control.new()
-	_fx_layer.name = "FxLayer"
-	_fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_table_area.add_child(_fx_layer)
-
-
-static func bomb_signature_of(room_state: Dictionary) -> String:
-	var combo = room_state.get("currentCombo")
-	if typeof(combo) != TYPE_DICTIONARY:
-		return ""
-	var data: Dictionary = combo
-	if str(data.get("type", "")) != "bomb":
-		return ""
-	return "%s:%s:%s:%s:%s:%s:%s:%s:%s" % [
-		str(room_state.get("round", "")),
-		str(room_state.get("lastPlaySeat", "")),
-		str(data.get("key", "")),
-		str(data.get("bombKind", "")),
-		str(data.get("n", "")),
-		str(data.get("m", "")),
-		str(data.get("mainRank", "")),
-		str(data.get("cardCount", "")),
-		str(data.get("bigCount", "")),
-	]
-
-
-func _update_bomb_detection() -> void:
-	var signature := bomb_signature_of(state)
-	if signature == "":
-		_last_bomb_signature = ""
-		return
-	if not _has_rendered_state or signature == _last_bomb_signature:
-		_last_bomb_signature = signature
-		return
-	_last_bomb_signature = signature
-	var combo = state.get("currentCombo")
-	_play_bomb_animation(combo if typeof(combo) == TYPE_DICTIONARY else {})
-
-
-func _play_bomb_animation(combo: Dictionary) -> void:
-	if _fx_layer == null or DisplayServer.get_name() == "headless":
-		return
-	var is_king := str(combo.get("bombKind", "")) == "king"
-	var core_text := str(combo.get("label", ""))
-	if core_text == "":
-		core_text = "王炸" if is_king else "炸弹"
-	var duration := 1.1 if is_king else 0.92
-	var flash := ColorRect.new()
-	flash.color = Color(1.0, 0.66, 0.2, 0.34) if is_king else Color(1.0, 0.4, 0.32, 0.3)
-	flash.size = _fx_layer.size
-	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fx_layer.add_child(flash)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fx_layer.add_child(center)
-	var core := UiTheme.make_label(core_text, 44, UiTheme.ACCENT if is_king else UiTheme.LANDLORD)
-	core.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
-	core.add_theme_constant_override("outline_size", 6)
-	core.modulate.a = 0.0
-	center.add_child(core)
-	var tween := create_tween()
-	tween.tween_property(core, "modulate:a", 1.0, 0.12)
-	tween.parallel().tween_property(flash, "color:a", 0.0, duration * 0.6)
-	tween.tween_interval(duration * 0.3)
-	tween.tween_property(core, "modulate:a", 0.0, 0.25)
-	tween.tween_callback(func() -> void:
-		_fx_layer.remove_child(flash)
-		flash.queue_free()
-		_fx_layer.remove_child(center)
-		center.queue_free())
-
-
-func _update_deal_animation() -> void:
-	var round_value := int(state.get("round", 0))
-	var phase := str(state.get("phase", ""))
-	var deal_phase := phase == "bidding" or phase == "landlordAssignment" \
-		or phase == "landlordCardSelection" or phase == "postLandlordDecision" \
-		or phase == "firstPlayerSelection" or phase == "playing"
-	var should := _has_rendered_state and round_value > 0 and round_value != _dealt_round and deal_phase
-	_dealt_round = round_value
-	if should:
-		_play_deal_animation.call_deferred()
-
-
-func _play_deal_animation() -> void:
-	if _fx_layer == null or DisplayServer.get_name() == "headless":
-		return
-	var area_size := _table_area.size
-	if area_size.x < 160.0 or area_size.y < 120.0:
-		return
-	var start := area_size * 0.5
-	var targets: Array = []
-	for panel in _seat_layer.get_children():
-		var control := panel as Control
-		if control == null or control.size.x < 1.0:
-			continue
-		targets.append(control.position + control.size * 0.5)
-	targets.append(Vector2(area_size.x * 0.5, area_size.y - 12.0))
-	if targets.is_empty():
-		return
-	var total_cards := maxi(42, targets.size() * 10)
-	var duration := 0.62
-	var gap := 0.032
-	var dealt: Array = []
-	dealt.resize(targets.size())
-	dealt.fill(0)
-	for index in total_cards:
-		var target_index := index % targets.size()
-		var target: Vector2 = targets[target_index]
-		var slot := int(dealt[target_index])
-		dealt[target_index] = slot + 1
-		var card := ColorRect.new()
-		card.color = Color(0.96, 0.92, 0.84, 0.92)
-		card.size = Vector2(22, 30)
-		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		card.position = start - card.size * 0.5
-		_fx_layer.add_child(card)
-		var jitter := Vector2((slot % 5 - 2) * 10.0, (int(slot / 5) - 1) * 6.0)
-		var target_pos: Vector2 = target + jitter - card.size * 0.5
-		var card_tween := create_tween()
-		card_tween.tween_interval(index * gap)
-		card_tween.tween_property(card, "position", target_pos, duration) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		card_tween.parallel().tween_property(card, "modulate:a", 0.12, duration)
-		card_tween.tween_callback(func() -> void:
-			_fx_layer.remove_child(card)
-			card.queue_free())
-
-
 func _refresh_export_button() -> void:
-	if _export_button == null:
-		return
-	var ended := str(state.get("phase", "")) == "ended" and typeof(state.get("settlement")) == TYPE_DICTIONARY
-	_export_button.disabled = not ended
+	var ended := str(state.get("phase", "")) == "ended" \
+		and typeof(state.get("settlement")) == TYPE_DICTIONARY
+	_top_bar.set_export_enabled(ended)
 
 
 func _clear_container(container: Node) -> void:

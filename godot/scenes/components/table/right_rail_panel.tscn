@@ -1,0 +1,63 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/right_rail_panel.gd" id="1_right"]
+[ext_resource type="PackedScene" path="res://scenes/components/table/history_panel.tscn" id="2_history"]
+[ext_resource type="PackedScene" path="res://scenes/components/table/chat_panel.tscn" id="3_chat"]
+
+[node name="RightRailPanel" type="HBoxContainer"]
+custom_minimum_size = Vector2(34, 0)
+size_flags_vertical = 3
+theme_override_constants/separation = 4
+script = ExtResource("1_right")
+
+[node name="RightRail" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+layout_mode = 2
+theme_override_constants/separation = 10
+[node name="InfoHeader" type="HBoxContainer" parent="RightRail"]
+layout_mode = 2
+theme_override_constants/separation = 6
+[node name="RailTitle" type="Label" parent="RightRail/InfoHeader"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_font_sizes/font_size = 15
+text = "牌局记录"
+[node name="InfoHeaderSpacer" type="Control" parent="RightRail/InfoHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+[node name="RailCollapseButton" type="Button" parent="RightRail/InfoHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 34)
+layout_mode = 2
+tooltip_text = "展开历史记录和聊天"
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 15
+text = "<"
+[node name="InfoTabs" type="TabContainer" parent="RightRail"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+[node name="HistoryPanel" parent="RightRail/InfoTabs" instance=ExtResource("2_history")]
+unique_name_in_owner = true
+layout_mode = 2
+[node name="ChatPanel" parent="RightRail/InfoTabs" instance=ExtResource("3_chat")]
+unique_name_in_owner = true
+layout_mode = 2
+[node name="手牌一览" type="MarginContainer" parent="RightRail/InfoTabs"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+[node name="InspectScroll" type="ScrollContainer" parent="RightRail/InfoTabs/手牌一览"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+[node name="HandInspectBox" type="VBoxContainer" parent="RightRail/InfoTabs/手牌一览/InspectScroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
