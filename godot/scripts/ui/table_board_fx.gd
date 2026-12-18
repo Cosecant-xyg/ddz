@@ -2,8 +2,10 @@ extends RefCounted
 ## 中央牌桌轻量特效：管理 FxLayer、炸弹提示动画和每局发牌动画。
 ## 首帧不触发动画；headless 环境直接跳过视觉演出。
 
+const TableGiftFx = preload("res://scripts/ui/table_gift_fx.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
+var gifts: TableGiftFx
 var fx_layer: Control = null
 var last_bomb_signature := ""
 var dealt_round := -1
@@ -21,6 +23,9 @@ func build_fx_layer(table_area: Control) -> void:
 	fx_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	table_area.add_child(fx_layer)
+	gifts = TableGiftFx.new()
+	gifts.name = "GiftFx"
+	fx_layer.add_child(gifts)
 
 
 static func bomb_signature_of(room_state: Dictionary) -> String:

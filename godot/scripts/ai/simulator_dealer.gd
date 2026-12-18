@@ -166,6 +166,7 @@ static func deal_mode(seed_value: int, mode_id: String = "six3") -> Dictionary:
 		"entitlements": entitlements,
 		"markerCounts": marker_counts,
 		"landlordGroups": groups,
+		"claimedGroups": claimed,
 		"landlordMarkerTotal": landlord_marker_total,
 		"landlordWinNeed": int(landlord_win_need),
 		"farmerWinNeed": int(farmer_win_need),

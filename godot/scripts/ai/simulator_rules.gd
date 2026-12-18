@@ -2,6 +2,8 @@ extends RefCounted
 ## 模拟器牌局规则：只处理观察、合法动作与单个动作的状态推进。
 
 const Combo = preload("res://scripts/core/combo.gd")
+const FinishTrick = preload("res://scripts/core/finish_trick.gd")
+const TurnFlow = preload("res://scripts/game/turn_flow_planner.gd")
 const Util = preload("res://scripts/core/util.gd")
 const Movegen = preload("res://scripts/ai/movegen.gd")
 
@@ -48,7 +50,17 @@ static func observe(state: Dictionary, seat: int) -> Dictionary:
 			"markerCount": int(state["markerCounts"][index]),
 		})
 	var group_cards: Array = []
+	var known := {}
 	if state.get("landlordCardsVisible", true) != false:
+		# 只向观测提供公开、尚未打出的组牌，实际房间使用 Agent.known_hands。
+		for other in state.get("claimedGroups", {}):
+			if other == seat:
+				continue
+			for card in state.claimedGroups[other]:
+				if hands[other].has(card):
+					if not known.has(other):
+						known[other] = []
+					known[other].append(card)
 		for group in state.get("landlordGroups", []):
 			if group is Array:
 				group_cards.append_array(group)
@@ -65,6 +77,7 @@ static func observe(state: Dictionary, seat: int) -> Dictionary:
 		"landlordGroupSizes": state.get("landlordGroupSizes", [state["landlordGroupSize"]]).duplicate(),
 		"landlordGroupCount": state["landlordGroupCount"],
 		"landlordGroupCards": group_cards,
+		"knownHands": known,
 		"landlordCardsVisible": state.get("landlordCardsVisible", true) != false,
 		"hand": hands[seat].duplicate(),
 		"players": players,
@@ -94,34 +107,45 @@ static func legal_moves(state: Dictionary, seat: int) -> Array:
 	if current == null or (current is Dictionary and current.is_empty()):
 		return moves
 	var result: Array = []
+	var owner = state["lastPlaySeat"]
+	var finished: bool = owner != null and state["finished"][owner]
 	for move in moves:
-		if Combo.can_beat(move["combo"], current):
+		var beats := FinishTrick.can_beat_finished_play(move.combo, current, Combo.can_beat) if finished \
+			else Combo.can_beat(move.combo, current)
+		if beats:
 			result.append(move)
 	return result
 
 
 static func finish_player(state: Dictionary, seat: int) -> void:
-	state["finished"][seat] = true
-	state["finishedOrder"].append(seat)
-
-	if state["roles"][seat] == "landlord":
-		state["landlordFinishedMarkers"] = int(state["landlordFinishedMarkers"]) + int(state["entitlements"][seat])
-	else:
-		state["farmerFinishedCount"] = int(state["farmerFinishedCount"]) + 1
-
-	var landlord_won: bool = int(state["landlordFinishedMarkers"]) >= int(state["landlordWinNeed"])
-	var farmer_won: bool = int(state["farmerFinishedCount"]) >= int(state["farmerWinNeed"])
-	state["currentCombo"] = null
-	state["currentCards"] = []
-	state["lastPlaySeat"] = null
-	if landlord_won or farmer_won:
-		state["winnerCamp"] = "landlord" if landlord_won else "farmer"
-		state["winnerSeat"] = seat
-		state["turnSeat"] = null
-		return
-
-	state["passCount"] = 0
-	state["turnSeat"] = next_unfinished(state, seat)
+	# 与 Room 共用出完判定。未达胜场门槛时保留桌面终手，允许其余座位正常跟牌。
+	var plan := TurnFlow.plan_finish({
+		"hands": state.hands,
+		"seat": seat,
+		"finishedSeats": state.finishedOrder,
+		"finishedOrder": state.finishedOrder,
+		"landlordSeats": state.landlordSeats,
+		"landlordEntitlements": state.entitlements,
+		"landlordFinishedMarkers": state.landlordFinishedMarkers,
+		"farmerFinishedCount": state.farmerFinishedCount,
+		"landlordWinNeed": state.landlordWinNeed,
+		"farmerWinNeed": state.farmerWinNeed,
+		"modeId": state.modeId,
+		"keepLastPlay": FinishTrick.FINISH_TRICK_POLICY.keepLastPlay,
+	})
+	state.finished[seat] = true
+	state.finishedOrder = plan.finishedOrder
+	state.landlordFinishedMarkers = plan.landlordFinishedMarkers
+	state.farmerFinishedCount = plan.farmerFinishedCount
+	state.passCount = 0
+	state.turnSeat = plan.turnSeat
+	if plan.roundWon or plan.clearTable:
+		state.currentCombo = null
+		state.currentCards = []
+		state.lastPlaySeat = null
+	if plan.roundWon:
+		state.winnerCamp = plan.winnerCamp
+		state.winnerSeat = seat
 
 
 static func apply_move(state: Dictionary, seat: int, move: Dictionary) -> bool:
@@ -168,16 +192,13 @@ static func apply_pass(state: Dictionary, seat: int) -> bool:
 	var current = state["currentCombo"]
 	if current == null or (current is Dictionary and current.is_empty()):
 		return false
-	state["passCount"] = int(state["passCount"]) + 1
+	var plan := TurnFlow.plan_pass(state.hands, seat, state.passCount, state.lastPlaySeat)
+	state.passCount = plan.nextPassCount
+	state.turnSeat = plan.nextSeat
 	state["history"].append({ "seat": seat, "type": "pass" })
 	state["turns"] = int(state["turns"]) + 1
-	var required := maxi(1, active_count(state) - 1)
-	if int(state["passCount"]) >= required:
-		state["currentCombo"] = null
-		state["currentCards"] = []
-		state["turnSeat"] = state["lastPlaySeat"]
-		state["lastPlaySeat"] = null
-		state["passCount"] = 0
-	else:
-		state["turnSeat"] = next_unfinished(state, seat)
+	if plan.trickEnded:
+		state.currentCombo = null
+		state.currentCards = []
+		state.lastPlaySeat = null
 	return true

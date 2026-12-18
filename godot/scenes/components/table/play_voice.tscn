@@ -1,6 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/play_voice.gd" id="1_voice"]
+
+[ext_resource type="Script" path="res://scripts/ui/components/table_sounds.gd" id="2_sounds"]
 
 [node name="PlayVoice" type="Node"]
 script = ExtResource("1_voice")
@@ -8,3 +10,7 @@ script = ExtResource("1_voice")
 [node name="Player" type="AudioStreamPlayer" parent="."]
 unique_name_in_owner = true
 volume_db = -2.0
+
+[node name="TableSounds" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("2_sounds")

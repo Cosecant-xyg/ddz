@@ -118,6 +118,26 @@ func _initialize() -> void:
 	_check(not b_errors.is_empty() and int(b_errors[0]["code"]) == 400, "错误状态码为 400")
 	_check(not b_errors.is_empty() and str(b_errors[0]["action"]) == "chat", "错误回包带动作名")
 
+	# 由会话校验房主，不能通过操作载荷绕过。改名后的快照及回执分别验证。
+	a.send_action({ "action": "addBots", "aiLevel": "advanced" })
+	_check(_pump([a, b], 3000, func() -> bool: return b.state.players[2].get("isBot", false)), "B 收到 AI 补位")
+	var bot_id := str(b.state.players[2].get("id", ""))
+	var rename := { "action": "renameBot", "targetId": bot_id, "name": "战神" }
+	var renamed: Array = []
+	a.action_result.connect(func(action: String, result: Dictionary) -> void:
+		if action == "renameBot":
+			renamed.append(result))
+	b.send_action(rename)
+	_check(_pump([a, b], 3000, func() -> bool: return b_errors.back().action == "renameBot" and b_errors.back().code == 403),
+		"非房主通过网络改名被拒绝")
+	a.send_action(rename)
+	_check(_pump([a, b], 3000, func() -> bool:
+		return not renamed.is_empty() and b.state.players[2].get("name") == "战神" and a.state.players[2].get("name") == "战神"),
+		"改名回执与两端快照同步")
+	_check(not renamed.is_empty() and renamed[0].get("targetId") == bot_id, "回执对应正确的 AI")
+	a.send_action({ "action": "adminKick", "seat": 2 })
+	_check(_pump([a, b], 3000, func() -> bool: return b.state.players[2].get("empty", false)), "改名后仍可踢出 AI")
+
 	# 6. 第三名玩家加入后掉线：服务器标记断线并广播
 	var c = _make_client()
 	var c_joined: Array = []
@@ -245,6 +265,41 @@ func _run_bidding_test() -> void:
 	_check(_history_has_text(bid_client.state.get("history", []), "选择了 3 分"), "叫分历史随状态广播到达客户端")
 	_check(clients_errors.is_empty(), "叫分没有收到服务端错误")
 
+	# 补完叫分，直接结束询问。用真实 ENet 验证游戏中送礼，发送者也只收到一次动画事件。
+	for offset in [1, 2]:
+		var next_id := str(room.seats[(bid_seat + offset) % 3])
+		server.game.handle_action({ "roomCode": room_code, "playerId": next_id, "action": "bid", "score": 0 })
+	room.finish_post_landlord_decision()
+	_check(room.phase == "playing", "送礼测试进入出牌阶段")
+	var gift_events := [[], [], []]
+	for index in 3:
+		clients[index].event_received.connect(func(event: String, data: Dictionary) -> void:
+			if event == "gift":
+				gift_events[index].append(data))
+	var original_turn: int = room.turnSeat
+	clients[0].send_action({ "action": "gift", "targetSeat": 1, "itemId": "egg" })
+	clients[1].send_action({ "action": "gift", "targetSeat": 2, "itemId": "flower" })
+	_check(_pump(clients, 3000, func() -> bool:
+		return gift_events.all(func(events): return events.size() >= 2)), "三端收到鸡蛋和鲜花")
+	for events in gift_events:
+		_check(events.size() == 2 and events.any(func(e): return e.itemId == "flower" and e.fromSeat == 1 and e.toSeat == 2)
+			and events.any(func(e): return e.itemId == "egg" and e.fromSeat == 0 and e.toSeat == 1),
+			"礼物按目标各广播一次")
+	_check(room.turnSeat == original_turn and clients[0].state.players[2].score == 200, "送礼同步积分且不改变行动座位")
+
+	# 测试房间临时赋分以覆盖高价礼物，核对事件名称、顺序和积分守恒。
+	var extra_items := ["tomato", "silver", "gold", "diamond"]
+	room.players["bid-p1"].score = 1001001010
+	for item_id in extra_items:
+		clients[0].send_action({ "action": "gift", "targetSeat": 2, "itemId": item_id })
+	_check(_pump(clients, 3000, func() -> bool:
+		return gift_events.all(func(events): return events.size() >= 6)), "三端均收到另外四种礼物")
+	for events in gift_events:
+		var received: Array = events.slice(2).map(func(e): return e.itemId)
+		_check(received == extra_items, "番茄、白银、黄金、钻石按顺序各到达一次")
+	_check(room.players["bid-p1"].score == 0 and room.players["bid-p3"].score == 1001001210,
+		"四种礼物沿用现有定价，积分转移正确")
+
 	# 更新序号被人为打乱后，客户端应自动 resync 换全量并恢复状态
 	clients[1]._state_seq = -99
 	clients[0].send_action({ "action": "chat", "text": "同步测试" })
@@ -272,6 +327,8 @@ func _run_bidding_test() -> void:
 	_check(_pump(clients, 3000, func() -> bool:
 		var current_room = server.game.rooms.get(room_code)
 		return current_room != null and bool(current_room.players["bid-p2"]["connected"])), "服务器把重连玩家标记为在线")
+
+	_check(gift_events[1].size() == 6, "断档同步和重连不会补播旧礼物")
 
 	# 房间不存在时，重连应停止并回调失败（而不是凭空建房）
 	var missing_failures: Array = []

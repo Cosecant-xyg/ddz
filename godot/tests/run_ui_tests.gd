@@ -30,12 +30,49 @@ func _initialize() -> void:
 	await _test_feature_panel()
 	await _test_hand_hover_animation()
 	await _test_play_voice()
+	await _test_advanced_job()
 	if failures.is_empty():
 		print("ALL UI TESTS PASSED")
 		quit(0)
 	else:
 		printerr("UI TESTS FAILED: %d" % failures.size())
 		quit(1)
+
+
+func _test_advanced_job() -> void:
+	var server = GameServer.new()
+	var room = server.get_or_create_room("SMART", "classic3")
+	room.add_simulated_users("advanced")
+	room.phase = "playing"
+	room.turnSeat = 0
+	room.set_landlord_seats([0])
+	room.landlordEntitlements = [1, 0, 0]
+	room.landlordWinNeed = 1
+	room.farmerWinNeed = 1
+	var deck := Cards.create_deck()
+	room.hands = [[deck[0], deck[8], deck[52]], [deck[1], deck[3], deck[5]], [deck[9], deck[10]]]
+	for card in deck:
+		if not room.hands.any(func(hand): return hand.has(card)):
+			room.playedCards.append(card)
+	server.set_scheduling_measurement_now(1000)
+	server.schedule_bot_turn(room)
+	var runtime: Dictionary = server._runtime(room)
+	var job = runtime.get("botJob")
+	_check(job != null, "战术AI 出牌前提前计算")
+	if job == null:
+		return
+	var actor: Dictionary = room.players[room.seats[0]]
+	var until := Time.get_ticks_msec() + 5000
+	while job.result(room, actor).is_empty() and Time.get_ticks_msec() < until:
+		await process_frame
+	var decision: Dictionary = job.result(room, actor)
+	_check(decision.get("action") == "play" and room.playedCards.size() == 46, "后台任务只返回计划，不提前打牌")
+	server.tick(2499)
+	_check(room.turnSeat == 0, "未到 1.5 秒不行动")
+	room.players[room.seats[1]].isBot = false
+	server.tick(2500)
+	_check(room.turnSeat == 1 and room.playedCards.size() > 46, "到时执行计算好的合法出牌")
+	_check(job.result(room, actor).is_empty(), "旧回合的计划不会跨回合复用")
 
 
 func _test_main_scene() -> void:
@@ -701,7 +738,7 @@ func _test_room_management_ui() -> void:
 		_check(requests.size() == 2 and str(requests[1].get("action", "")) == "adminKick" \
 				and int(requests[1].get("seat", -1)) == 1, "点击踢出会发送目标座位踢人动作")
 
-	# 空位卡片同时提供“去此座”和主机“添加 AI”入口。
+	# 空位卡片同时提供“去此座”和主机“添加经典AI”入口。
 	var empty_room = server.rooms[code]
 	var bot_id = str(empty_room.seats[2])
 	var bot_player: Dictionary = empty_room.players[bot_id].duplicate(true)
@@ -716,6 +753,12 @@ func _test_room_management_ui() -> void:
 		if int(panel.get_meta("seat", -1)) == 2:
 			empty_panel = panel
 	_check(empty_panel != null and _find_button(empty_panel, "去此座") != null, "空位卡片显示去此座按钮")
+	var advanced := _find_button(_ui_part(table, "_actions"), "添加战术AI")
+	_check(advanced != null and _find_button(_ui_part(table, "_actions"), "添加经典AI") != null,
+		"房主可分别添加经典AI和战术AI")
+	if advanced != null:
+		advanced.pressed.emit()
+		_check(requests.back() == { "action": "addBots", "aiLevel": "advanced" }, "战术AI 按钮提交正确等级")
 	var before_requests := requests.size()
 	var empty_switch := _find_button(empty_panel, "去此座")
 	if empty_switch != null:
@@ -727,10 +770,32 @@ func _test_room_management_ui() -> void:
 	empty_room.seats[2] = bot_id
 	empty_room.players[bot_id] = bot_player
 
+	table.update_state(State.build_state(room, "m1"))
+	await process_frame
+	var bot_card: Control = table.get_table_board().get_seat_panel(2)
+	var left := InputEventMouseButton.new()
+	left.button_index = MOUSE_BUTTON_LEFT
+	left.pressed = true
+	bot_card.gui_input.emit(left)
+	var rename_layer = table.get("_modal_component")
+	_check(rename_layer.get_mode() == "renameBot", "房主左键 AI 卡片打开改名")
+	var name_input := rename_layer.get_body().find_child("BotNameInput", true, false) as LineEdit
+	if name_input != null:
+		_check(name_input.text == bot_player.name, "改名初始化当前名字")
+		name_input.text = "战神"
+		name_input.text_submitted.emit("战神")
+		_check(requests.back() == { "action": "renameBot", "targetId": bot_id, "name": "战神" }, "回车提交对应 AI 的新名字")
+		table.handle_result("renameBot", { "targetId": bot_id, "name": "战神" })
+		_check(not rename_layer.is_open(), "收到改名成功回执后关闭弹窗")
+	else:
+		_check(false, "改名输入框可用")
+
 	# 非房主看不到踢人按钮，但可以去空位或与已入座玩家交换。
 	table.update_state(State.build_state(room, "m2"))
 	await process_frame
 	seat_layer = _ui_part(table, "_seat_layer")
+	table.get_table_board().get_seat_panel(2).gui_input.emit(left)
+	_check(not rename_layer.is_open(), "非房主点击 AI 不能改名")
 	_check(_find_button(seat_layer, "踢") == null, "非房主看不到踢出按钮")
 	for panel in seat_layer.get_children():
 		var seat := int(panel.get_meta("seat", -1))
@@ -847,6 +912,18 @@ func _test_feature_panel() -> void:
 			volume_slider.value = 0.0
 			_check(absf(float(table.get_play_voice().get_volume_db()) + 80.0) < 0.01,
 				"音量拖到 0% 时播放器进入静音")
+		var effects_slider := settings_body.find_child("EffectsSlider", true, false) as HSlider
+		var effects = table.get_play_voice().effects
+		var old_effects: int = effects.volume_percent
+		_check(effects_slider != null and effects_slider.value == old_effects, "音效滑块独立初始化")
+		if effects_slider != null:
+			effects_slider.value = 42
+			_check(effects.volume_percent == 42 and table.get_play_voice().get_volume_percent() == 0, "调节音效不覆盖语音静音")
+			effects_slider.value = 0
+			effects.reset()
+			effects.play_effect("egg")
+			_check(effects._channels[1].stream == null and effects._channels[1].volume_db == -80, "音效静音不启动播放器")
+			effects_slider.value = old_effects
 		table.call("_close_modal")
 		_check(not bool(_ui_part(table, "_modal_layer").visible), "关闭设置弹窗后遮罩收起")
 		table.get_play_voice().set_volume_percent(initial_volume)
@@ -961,6 +1038,7 @@ func _test_feature_panel() -> void:
 		if close_button != null:
 			close_button.pressed.emit()
 		_check(not bool(_ui_part(table, "_modal_layer").visible), "送礼不再打开大弹窗")
+	_test_gift_fx(table, room, turn_id, target_seat)
 	# 规则弹窗
 	if rules_button != null:
 		rules_button.pressed.emit()
@@ -1193,7 +1271,9 @@ func _test_play_voice() -> void:
 			{ "id": "v-1" }, { "id": "v-2" }, { "id": "v-3" }, { "id": "v-4" }, { "id": "v-5" },
 		],
 	}
+	voice.effects._apply(55)
 	voice.sync_state(base)
+	_check(voice.effects._channels[0].stream == null, "首次同步不补落牌声")
 	_check(voice.get_announcement_count() == 0, "首次同步快照不补播已有出牌")
 	var bomb_state := base.duplicate(true)
 	bomb_state["round"] = 2
@@ -1211,6 +1291,8 @@ func _test_play_voice() -> void:
 	_check(voice.get_announcement_count() == 1, "出现新出牌时触发一次语音")
 	_check(voice.get_last_plan() == ["number_4", "rank_3", "bomb_cry"],
 		"四星炸按“四个三，炸弹！”顺序播放")
+	_check(voice.effects._channels[0].stream == voice.effects.CLIPS.card, "出牌播落牌声")
+	voice.effects.reset()
 	voice.sync_state(bomb_state.duplicate(true))
 	_check(voice.get_announcement_count() == 1, "相同出牌状态刷新不会重复播报")
 	var pass_state := bomb_state.duplicate(true)
@@ -1220,6 +1302,7 @@ func _test_play_voice() -> void:
 	pass_state["currentCards"] = []
 	pass_state["lastPlaySeat"] = null
 	voice.sync_state(pass_state)
+	_check(voice.effects._channels[0].stream == null, "重复状态和不要不播落牌声")
 	_check(voice.get_announcement_count() == 2, "不要动作触发一次语音")
 	_check(voice.get_last_plan() == ["pass"], "不要动作播放“不要”")
 	voice.sync_state(pass_state.duplicate(true))
@@ -1394,6 +1477,57 @@ func _find_button(node, prefix: String) -> Button:
 	return null
 
 
+func _test_gift_fx(table, room, turn_id: String, target: int) -> void:
+	var board = table.get_table_board()
+	var layer = board.get_table_area().get_node("FxLayer/GiftFx")
+	var source := int(room.turnSeat)
+	var before: Control = board.get_seat_panel(target)
+	var first_id = room.hands[source][0].id
+	table.get_hand_panel().set_selection([first_id])
+	var deadline: int = room.turnDeadline
+	var sent := Actions.handle(room, turn_id, { "action": "gift", "itemId": "egg", "targetSeat": target })
+	table.update_state(State.build_state(room, turn_id))
+	_check(sent.ok and room.turnDeadline == deadline and room.turnSeat == source, "出牌中送礼不改变计时和行动权")
+	_check(board.get_seat_panel(target) == before and before.tooltip_text.contains("积分 101"), "送礼原地更新积分和悬停文字")
+	_check(table.get_hand_panel().get_hint_label().text.contains("积分 99"), "送礼同步本家手牌区积分")
+	_check(table.get_hand_panel().get_selected_ids().has(first_id), "送礼保留已选手牌")
+	_check(layer._active.is_empty(), "快照及历史不补播礼物")
+	table.handle_event("gift", sent.gift)
+	table.handle_event("gift", sent.gift)
+	_check(layer._active.size() == 1 and layer.is_processing(), "鸡蛋只飞一次")
+	var sound = table.get_play_voice().effects
+	var original_percent: int = sound.volume_percent
+	sound._apply(55)
+	sound.reset()
+	var impacts := []
+	layer.impact.connect(func(item: String) -> void: impacts.append(item))
+	layer._process(0.40)
+	_check(impacts.is_empty(), "礼物飞行时尚未命中")
+	layer._process(0.10)
+	_check(impacts == ["egg"] and sound._channels[1].stream == sound.CLIPS.egg, "命中时触发一次鸡蛋碎裂声")
+	var flower := { "id": "flower-1", "fromSeat": target, "toSeat": source, "itemId": "flower" }
+	table.handle_event("gift", flower)
+	_check(layer._active.size() == 2 and layer._active.back().item == "flower", "鲜花和鸡蛋可同时播放")
+	layer._process(0.49)
+	_check(impacts == ["egg", "flower"] and sound._channels[2].stream == sound.CLIPS.flower, "鲜花命中时播放和弦")
+	sound._apply(original_percent)
+	for item in ["tomato", "silver", "gold", "diamond"]:
+		var event := { "id": "test-" + item, "fromSeat": source, "toSeat": target, "itemId": item }
+		table.handle_event("gift", event)
+		table.handle_event("gift", event)
+		_check(layer._active.back().item == item, "正确匹配礼物特效 " + item)
+	table.handle_event("gift", { "id": "unknown", "fromSeat": source, "toSeat": target, "itemId": "other" })
+	_check(layer._active.size() == 6, "六种礼物各播放一次，重复和未知事件忽略")
+	_check(layer.mouse_filter == Control.MOUSE_FILTER_IGNORE, "动画不遮挡鼠标操作")
+	for index in 40:
+		flower.id = "spam-%d" % index
+		table.handle_event("gift", flower)
+	_check(layer._active.size() == layer.MAX_ACTIVE, "突发送礼有并发上限")
+	layer._process(1.1)
+	_check(layer._active.is_empty() and not layer.is_processing(), "动画结束停止更新")
+	table.get_hand_panel().clear_selection()
+
+
 func _check_counter_remaining_explicit(table, deck_count: int, room) -> void:
 	var counter_panel = _ui_part(table, "_counter_panel")
 	if counter_panel == null:
@@ -1403,14 +1537,19 @@ func _check_counter_remaining_explicit(table, deck_count: int, room) -> void:
 	if counter_grid == null or counter_grid.get_child_count() != 15:
 		_check(false, "记牌器包含 15 个点数")
 		return
-	var big_text := "%s " % Cards.rank_label(17) + _join_label_text(counter_grid.get_child(0))
-	var normal_text := "%s " % Cards.rank_label(3) + _join_label_text(counter_grid.get_child(14))
-	var expected_big := deck_count
-	var expected_normal := deck_count * 4
-	_check(big_text.contains("0 /") and big_text.contains(str(expected_big)),
-		"记牌器按已出 / 剩余显示（大王 0 / %d）" % expected_big)
-	_check(normal_text.contains("0 /") and normal_text.contains(str(expected_normal)),
-		"记牌器按已出 / 剩余显示（3：0 / %d）" % expected_normal)
+	var seat := int(table.state["viewerSeat"])
+	for index in 15:
+		var rank := 17 - index
+		var expected := deck_count if rank >= 16 else deck_count * 4
+		for card in room.hands[seat]:
+			if card.rank == rank:
+				expected -= 1
+		for card in room.playedCards:
+			if card.rank == rank:
+				expected -= 1
+		var number := counter_grid.get_child(index).get_child(1) as Label
+		_check(number.text == str(expected), "记牌器只显示 %s 外部剩余 %d 张" % [
+			Cards.rank_label(rank), expected])
 
 
 func _check_counter_json_keys(table) -> void:
@@ -1422,8 +1561,8 @@ func _check_counter_json_keys(table) -> void:
 	if counter_grid == null or counter_grid.get_child_count() != 15:
 		_check(false, "JSON 记牌器回归：记牌器包含 15 个点数")
 		return
-	var k_text := _join_label_text(counter_grid.get_child(4))
-	_check(k_text.contains("2 /\n2"), "JSON 字符串键能正确显示 K：已出 2 / 剩余 2")
+	var number := counter_grid.get_child(4).get_child(1) as Label
+	_check(number.text == "2", "JSON 字符串键能正确显示 K 剩余 2 张")
 
 
 func _join_label_text(node) -> String:

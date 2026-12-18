@@ -99,10 +99,43 @@ func show_scoreboard_loading() -> void:
 	var board := preload("res://scenes/components/table/scoreboard_modal.tscn").instantiate()
 	_body.add_child(board)
 	board.render_loading()
-func show_settings(volume_percent: int) -> Control:
+
+
+func show_bot_name(player: Dictionary, send_action: Callable) -> void:
+	open("修改 AI 名字", "renameBot")
+	_panel.custom_minimum_size = Vector2(426, 246)
+	var form := preload("res://scenes/components/table/bot_name_modal.tscn").instantiate()
+	_body.add_child(form)
+	form.cancelled.connect(close)
+	form.submitted.connect(send_action)
+	form.render(player)
+
+
+func sync_bot_name(state: Dictionary) -> void:
+	if _mode != "renameBot":
+		return
+	var form = _body.get_child(0)
+	if state.get("isHost", false):
+		for player in state.get("players", []):
+			if player.get("isBot", false) and player.id == form.target_id:
+				return
+	close()
+
+
+func bot_name_result(data: Dictionary, message: String = "") -> void:
+	if _mode != "renameBot":
+		return
+	var form = _body.get_child(0)
+	if message != "":
+		form.show_error(message)
+	elif data.get("targetId") == form.target_id:
+		close()
+
+
+func show_settings(volume_percent: int, effects_percent: int) -> Control:
 	open("设置", "settings")
-	_panel.custom_minimum_size = Vector2(460, 250)
+	_panel.custom_minimum_size = Vector2(460, 316)
 	var settings := preload("res://scenes/components/table/settings_modal.tscn").instantiate()
 	_body.add_child(settings)
-	settings.render(volume_percent)
+	settings.render(volume_percent, effects_percent)
 	return settings

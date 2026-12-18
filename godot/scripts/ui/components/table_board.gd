@@ -2,10 +2,13 @@ extends VBoxContainer
 ## 中央圆桌牌区子场景根脚本：管理席位布局、底牌、出牌区、结算、倒计时与轻量动画。
 
 signal action_requested(body: Dictionary)
+signal gift_impact(item: String)
+signal bot_rename_requested(player: Dictionary)
 signal group_claim_requested(group_id: String)
 signal combo_choice_requested(key: String)
 signal seat_right_clicked(seat: int, anchor: Vector2)
 
+const SeatPanelFactory = preload("res://scripts/ui/seat_panel_factory.gd")
 const TableBoardFx = preload("res://scripts/ui/table_board_fx.gd")
 const TableBoardInteraction = preload("res://scripts/ui/table_board_interaction.gd")
 const TableCountdownController = preload("res://scripts/ui/table_countdown_controller.gd")
@@ -52,6 +55,10 @@ func _ready() -> void:
 	_table_ring.draw.connect(_draw_table_ring)
 	_set_bottom_cards_expanded(false)
 	_fx_controller.build_fx_layer(_table_area)
+	_fx_controller.gifts.impact.connect(gift_impact.emit)
+	visibility_changed.connect(func() -> void:
+		if not is_visible_in_tree():
+			_fx_controller.gifts.reset())
 	_layout_round_seats.call_deferred()
 
 
@@ -61,6 +68,8 @@ func render_state(
 	player_name_by_id: Callable,
 	format_score: Callable
 ) -> void:
+	if state.get("roomCode") != _state.get("roomCode") or state.get("round") != _state.get("round"):
+		_fx_controller.gifts.reset()
 	_state = state
 	_hide_open_hand()
 	TableRoundView.render(
@@ -71,7 +80,8 @@ func render_state(
 		_emit_action,
 		_show_open_hand,
 		_hide_open_hand,
-		_emit_seat_right_clicked
+		_emit_seat_right_clicked,
+		bot_rename_requested.emit
 	)
 	_refresh_bottom_and_groups(seat_name)
 	_refresh_played(seat_name)
@@ -80,6 +90,21 @@ func render_state(
 	_fx_controller.update_deal_animation(_state, self, _table_area, _seat_layer)
 	_fx_controller.has_rendered_state = true
 	_layout_round_seats.call_deferred()
+
+
+func refresh_scores(state: Dictionary) -> void:
+	_state = state
+	for player in state["players"]:
+		if not player.get("empty", false):
+			var panel := get_seat_panel(int(player["seat"]))
+			if panel:
+				SeatPanelFactory.update_score(panel, player, int(state["viewerSeat"]))
+
+
+func play_gift(data: Dictionary) -> void:
+	var source := get_seat_panel(int(data.get("fromSeat", -1)))
+	var target := get_seat_panel(int(data.get("toSeat", -1)))
+	_fx_controller.gifts.launch(data, source, target)
 
 
 func update_countdowns() -> void:

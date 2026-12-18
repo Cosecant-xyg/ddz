@@ -13,7 +13,8 @@ static func render(
 	send_action: Callable,
 	show_open_hand: Callable,
 	hide_open_hand: Callable,
-	seat_right_clicked: Callable = func(_seat: int, _anchor: Vector2) -> void: pass
+	seat_right_clicked: Callable = func(_seat: int, _anchor: Vector2) -> void: pass,
+	rename_bot: Callable = Callable()
 ) -> void:
 	clear(seat_layer)
 	var can_manage := bool(state.get("canManageRoom", false))
@@ -54,7 +55,8 @@ static func render(
 				func(target_seat: int) -> void:
 					send_action.call({ "action": "moveSeat", "targetSeat": target_seat }),
 				func(target_seat: int) -> void:
-					send_action.call({ "action": "adminKick", "seat": target_seat })
+					send_action.call({ "action": "adminKick", "seat": target_seat }),
+				rename_bot if state.get("isHost", false) else Callable()
 			)
 		panel.set_meta("seat", seat)
 		seat_layer.add_child(panel)

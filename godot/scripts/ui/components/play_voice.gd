@@ -6,6 +6,7 @@ const PlayVoiceModel = preload("res://scripts/ui/play_voice_model.gd")
 const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
 const VOICE_DIR := "res://audio/voice/"
 
+@onready var effects = %TableSounds
 @onready var _player: AudioStreamPlayer = %Player
 
 var _room_code := ""
@@ -33,6 +34,7 @@ func reset_session() -> void:
 	_current_plan.clear()
 	_pending_clips.clear()
 	_announcement_count = 0
+	effects.reset()
 	if _player != null:
 		_player.stop()
 		_player.stream = null
@@ -57,6 +59,9 @@ func sync_state(state: Dictionary) -> void:
 	if signature == _last_signature:
 		return
 	_last_signature = signature
+	var action = state.get("lastAction")
+	if (action is Dictionary and action.get("type") == "play") or (not action is Dictionary and state.get("currentCombo") != null):
+		effects.play_effect("card")
 	_current_plan = PlayVoiceModel.clip_plan(state)
 	if _current_plan.is_empty():
 		return

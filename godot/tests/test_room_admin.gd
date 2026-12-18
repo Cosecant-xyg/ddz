@@ -34,6 +34,7 @@ static func run(t) -> bool:
 	_admin_move_and_kick(t)
 	_test_config(t)
 	_add_bots(t)
+	_rename_bot(t)
 	_start_round(t)
 	return true
 
@@ -128,6 +129,28 @@ static func _add_bots(t) -> void:
 	room.phase = "playing"
 	var busy := RoomAdmin.add_bots(room)
 	t.eq(busy["statusCode"], 409, "对局中不能补 AI")
+
+
+static func _rename_bot(t) -> void:
+	var room := _room()
+	var body := { "targetId": "p1", "name": "  战神  " }
+	room.players.p2.isBot = false
+	t.eq(RoomAdmin.rename_bot(room, "p2", body).statusCode, 403, "非房主不能改名")
+	t.eq(RoomAdmin.rename_bot(room, "p0", { "targetId": "p2", "name": "战神" }).statusCode, 403, "不能修改真人名字")
+	for invalid in ["   ", "战\n神", "一".repeat(17), 3]:
+		t.eq(RoomAdmin.rename_bot(room, "p0", { "targetId": "p1", "name": invalid }).ok, false, "拒绝非法名字")
+	room.players.p1.aiLevel = "advanced"
+	RoomAdmin.move_seat(room, "p0", { "fromSeat": 1, "targetSeat": 2, "swap": true })
+	room.phase = "playing"
+	room.turnSeat = 2
+	room.turnDeadline = 8899
+	t.ok(RoomAdmin.rename_bot(room, "p0", body).ok, "换座后按机器人 ID 修改名字")
+	t.eq(room.players[room.seats[2]].name, "战神", "名字去除两端空白")
+	t.eq(room.players.p1.aiLevel, "advanced", "改名不影响策略")
+	t.eq([room.turnSeat, room.turnDeadline, room.players.p1.score], [2, 8899, 100], "改名不影响牌权、计时和分数")
+	room.phase = "ended"
+	RoomAdmin.kick(room, "p0", 0, { "seat": 2 })
+	t.eq(RoomAdmin.rename_bot(room, "p0", body).statusCode, 404, "机器人离开后不能改名")
 
 
 static func _start_round(t) -> void:

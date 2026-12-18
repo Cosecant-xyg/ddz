@@ -1,0 +1,44 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/bot_name_modal.gd" id="1_name"]
+
+[node name="BotNameModal" type="VBoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+script = ExtResource("1_name")
+
+[node name="BotNameInput" type="LineEdit" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+placeholder_text = "输入名字，例如战神"
+max_length = 16
+clear_button_enabled = true
+
+[node name="NameHint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_font_sizes/font_size = 13
+text = "最多 16 个字符，房间内所有人都能看到。"
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="."]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 10
+
+[node name="Cancel" type="Button" parent="Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 36)
+layout_mode = 2
+theme_type_variation = &"GhostButton"
+text = "取消"
+
+[node name="SaveName" type="Button" parent="Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(108, 36)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "保存名字"

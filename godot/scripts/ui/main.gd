@@ -40,6 +40,7 @@ func _ready() -> void:
 	client.disconnected_from_server.connect(_on_disconnected)
 	client.joined.connect(_on_joined)
 	client.state_updated.connect(_on_state)
+	client.event_received.connect(table_screen.handle_event)
 	client.action_result.connect(_on_action_result)
 	client.action_error.connect(_on_action_error)
 	client.kicked.connect(_on_kicked)

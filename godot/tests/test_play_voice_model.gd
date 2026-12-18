@@ -148,6 +148,14 @@ static func run(t) -> bool:
 	_assert(t, PlayVoiceModel.clip_plan(pair_k) == ["pair_rank_13"], "对 K 映射为“对K”语音")
 	_assert(t, PlayVoiceModel.announcement_text(pair_k) == "对K", "对子文本为“对K”")
 
+	var cleaned := ["pass", "plane", "bid_pass", "bid_1", "bid_2", "bid_3", "double_card", "open_hand"]
+	for rank in range(3, 18):
+		cleaned.append("single_rank_%d" % rank)
+	for key in cleaned:
+		var stream := load("res://audio/voice/%s.wav" % key) as AudioStream
+		_assert(t, stream != null and stream.get_length() > 0.15 and stream.get_length() < 0.8,
+			"%s 导入后语音时长正常，无长尾空白" % key)
+
 	_assert(t, FileAccess.file_exists("res://audio/voice/single_rank_13.wav"), "存在单张 K 男声语音资源")
 	_assert(t, FileAccess.file_exists("res://audio/voice/single_rank_15.wav"), "存在单张 2 男声语音资源")
 	_assert(t, FileAccess.file_exists("res://audio/voice/pass.wav"), "存在“不要”男声语音资源")
@@ -169,7 +177,17 @@ static func run(t) -> bool:
 		"音量百分比超过 100 时会被钳制")
 
 	var test_config := "user://mfl_audio_settings_test.cfg"
+	var legacy := ConfigFile.new()
+	legacy.set_value("audio", "voiceVolumePercent", 0)
+	legacy.save(test_config)
+	_assert(t, AudioSettingsStore.load_effects_percent(test_config) == 0, "旧版静音设置迁移后音效也为静音")
+	AudioSettingsStore.save_effects_percent(64, test_config)
+	_assert(t, AudioSettingsStore.load_percent(test_config) == 0, "保存音效不改动语音")
 	AudioSettingsStore.save_percent(37, test_config)
+	_assert(t, AudioSettingsStore.load_effects_percent(test_config) == 64, "保存语音不改动音效")
+	for item in ["card", "egg", "flower", "tomato", "silver", "gold", "diamond"]:
+		var clip = load("res://audio/effects/%s.wav" % item)
+		_assert(t, clip is AudioStreamWAV and clip.get_length() > 0.1 and clip.get_length() < 1, "有效短音效 " + item)
 	_assert(t, AudioSettingsStore.load_percent(test_config) == 37, "出牌提示音音量可保存并读回")
 	AudioSettingsStore.save_percent(140, test_config)
 	_assert(t, AudioSettingsStore.load_percent(test_config) == 100, "保存音量时自动钳制到 100%")

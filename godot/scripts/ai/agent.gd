@@ -1,12 +1,13 @@
 extends RefCounted
 ## AI 入口：把房间状态转成观测，再交给策略。对应网页版 ai/agent.js。
-## 通用动作模型（universal-*）尚未移植，这里始终走启发式 + 价值模型 + PIMC。
+## 经典 AI 保留启发式 + 价值模型 + PIMC，战术AI 复用原评分并评估下家可能的回应。
 
 const Room = preload("res://scripts/room/room.gd")
 const Util = preload("res://scripts/core/util.gd")
 const Modes = preload("res://scripts/core/modes.gd")
 const Movegen = preload("res://scripts/ai/movegen.gd")
 const Evaluate = preload("res://scripts/ai/evaluate.gd")
+const AdvancedPolicy = preload("res://scripts/ai/advanced_policy.gd")
 const HeuristicPolicy = preload("res://scripts/ai/heuristic_policy.gd")
 
 static var _policies: Dictionary = {}
@@ -149,12 +150,46 @@ static func build_observation(room: Room, seat: int) -> Dictionary:
 	}
 
 
-static func choose_bot_action(room: Room, seat: int):
+## 仅使用公开明牌和已认领、尚未打出的可见底牌。调试手牌不参与推断。
+static func known_hands(room: Room, seat: int) -> Dictionary:
+	var known := {}
+	for other in room.openHandSeats:
+		if other != seat:
+			known[other] = room.hands[other].duplicate()
+	if not room.cards_visible():
+		return known
+	var played := {}
+	for card in room.playedCards:
+		played[card.id] = true
+	for group in room.landlordGroups:
+		var other = group.claimedBy
+		if other == null or other == seat or room.openHandSeats.has(other):
+			continue
+		for card in group.cards:
+			if not played.has(card.id):
+				if not known.has(other):
+					known[other] = []
+				known[other].append(card)
+	return known
+
+
+static func advanced_observation(room: Room, seat: int) -> Dictionary:
 	var observation := build_observation(room, seat)
+	observation["knownHands"] = known_hands(room, seat)
+	observation["hasOpenHands"] = not room.openHandSeats.is_empty()
+	return observation
+
+
+static func choose_bot_action(room: Room, seat: int, level: String = "classic"):
+	var advanced := level == "advanced"
+	var observation := advanced_observation(room, seat) if advanced else build_observation(room, seat)
 	if observation["legalMoves"].is_empty():
 		var has_combo: bool = room.currentCombo != null and not room.currentCombo.is_empty()
 		return { "action": "pass" } if has_combo else null
 	var policy = get_policy(observation["modeId"])
+	if advanced:
+		# 直接调用或后台推演未及时完成时，主线程只运行快速战术评估。
+		policy = AdvancedPolicy.new(policy, false)
 	var action: Dictionary = policy.choose_action(observation, func() -> float: return randf())
 	if action.get("action") == "play" and action.get("move") != null:
 		return action

@@ -44,10 +44,11 @@ static func run(rooms: Dictionary, scheduler, base_now: int, broadcast: Callable
 		var guard := 0
 		while bool(due["bot"]) and int(runtime["botAt"]) > 0 and int(runtime["botAt"]) <= current \
 				and guard < int(due["maxBotSteps"]):
+			var job = runtime.get("botJob")
 			scheduler.clear_bot_timer(room)
 			guard += 1
 			stats["botSteps"] += 1
-			BotTurnController.execute_step(room)
+			BotTurnController.execute_step(room, job)
 			# 每一手机器人动作都立即广播，确保客户端能看清出牌过程。
 			broadcast.call(room)
 			scheduler.schedule_bot_turn(room, current)

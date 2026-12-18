@@ -14,8 +14,8 @@ func _ready() -> void:
 	_apply_expanded(true)
 
 
-func render_counts(played_counts, decks: int) -> void:
-	TableCounterView.render(_counter_grid, played_counts, decks)
+func render_counts(played_counts, decks: int, hand: Array) -> void:
+	TableCounterView.render(_counter_grid, played_counts, decks, hand)
 
 
 func set_expanded(expanded: bool) -> void:

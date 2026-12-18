@@ -50,7 +50,7 @@ static func unseen_cards(observation: Dictionary) -> Array:
 	return result
 
 
-static func build_world(observation: Dictionary, unseen: Array, seed_value: int):
+static func build_world(observation: Dictionary, unseen: Array, seed_value: int, pinned: Dictionary = {}):
 	var rng := Simulator.make_rng(seed_value)
 	var players: Array = observation["players"]
 	var seat := int(observation["seat"])
@@ -70,9 +70,18 @@ static func build_world(observation: Dictionary, unseen: Array, seed_value: int)
 	var known_ids: Dictionary = {}
 	for card in visible_groups:
 		known_ids[card.id] = true
+	# 只在调用者提供归属时固定明牌及已认领的底牌，旧策略仍按原有方式采样。
+	var fixed_ids := {}
+	for owner in pinned:
+		for card in pinned[owner]:
+			if fixed_ids.has(card.id):
+				return null
+			fixed_ids[card.id] = true
 	var known_source: Array = []
 	var other_source: Array = []
 	for card in unseen:
+		if fixed_ids.has(card.id):
+			continue
 		if known_ids.has(card.id):
 			known_source.append(card)
 		else:
@@ -84,7 +93,7 @@ static func build_world(observation: Dictionary, unseen: Array, seed_value: int)
 	for player in others:
 		if player["role"] == "landlord":
 			landlord_others.append(player)
-			landlord_capacity += int(player["count"])
+			landlord_capacity += int(player["count"]) - pinned.get(player.seat, []).size()
 	if known_pool.size() > landlord_capacity:
 		return null
 
@@ -94,15 +103,19 @@ static func build_world(observation: Dictionary, unseen: Array, seed_value: int)
 	hands[seat] = observation["hand"].duplicate()
 	var remaining: Dictionary = {}
 	for player in others:
-		remaining[int(player["seat"])] = int(player["count"])
+		var index := int(player["seat"])
+		hands[index] = pinned.get(index, []).duplicate()
+		remaining[index] = int(player["count"]) - hands[index].size()
+		if remaining[index] < 0:
+			return null
 
-	# 组牌先在仍存活的地主之间随机分配（具体哪名地主拿哪组不是公开信息）。
+	# 未指定归属的公开组牌只分给仍在场的地主。
 	for player in Simulator.shuffle(landlord_others, rng):
 		if known_pool.is_empty():
 			break
 		var player_seat := int(player["seat"])
 		var take := mini(int(remaining[player_seat]), known_pool.size())
-		hands[player_seat] = known_pool.slice(0, take)
+		hands[player_seat].append_array(known_pool.slice(0, take))
 		known_pool = known_pool.slice(take, known_pool.size())
 		remaining[player_seat] = int(remaining[player_seat]) - take
 
@@ -180,8 +193,10 @@ static func clone_world(world: Dictionary) -> Dictionary:
 	return copy
 
 
-static func rollout(world: Dictionary, policy, my_role: String) -> float:
+static func rollout(world: Dictionary, policy, my_role: String, deadline: int = 0) -> float:
 	while world["winnerCamp"] == null and int(world["turns"]) < MAX_ROLLOUT_TURNS:
+		if deadline > 0 and Time.get_ticks_msec() >= deadline:
+			return NAN
 		if world["turnSeat"] == null:
 			break
 		var seat := int(world["turnSeat"])
@@ -216,37 +231,42 @@ static func evaluate_candidates(options: Dictionary):
 	var unseen := unseen_cards(observation)
 	var seed_value = options.get("seed")
 	var base_seed: int = hash_observation(observation) if seed_value == null else (int(seed_value) & 0xFFFFFFFF)
-	var sampled: Array = []
-	for index in worlds:
-		var world = build_world(observation, unseen, (base_seed + index * 7919) & 0xFFFFFFFF)
-		if world == null:
-			return null
-		sampled.append(world)
-
+	# 实战中按整组采样，只有所有候选（包括过牌）都推演完才计入该局。
+	# 默认不设截止时间，离线对照与原始策略仍评估全部样本。
+	var deadline := int(options.get("deadline", 0))
 	var my_role: String = observation["role"]
 	var seat := int(observation["seat"])
+	var actions := candidates.size() + int(pass_allowed)
+	var totals := PackedFloat64Array()
+	totals.resize(actions)
+	var completed := 0
+	for index in worlds:
+		if deadline > 0 and Time.get_ticks_msec() >= deadline:
+			break
+		var world = build_world(observation, unseen, (base_seed + index * 7919) & 0xFFFFFFFF,
+			options.get("pinned", {}))
+		if world == null:
+			return null
+		var values := PackedFloat64Array()
+		for i in actions:
+			var copy := clone_world(world)
+			var applied := Simulator.apply_pass(copy, seat) if i == candidates.size() \
+				else Simulator.apply_move(copy, seat, candidates[i])
+			var value := rollout(copy, rollout_policy, my_role, deadline) if applied else -2.0
+			if is_nan(value):
+				break
+			values.append(value)
+		if values.size() != actions:
+			break
+		for i in actions:
+			totals[i] += values[i]
+		completed += 1
+	if completed == 0:
+		return null
 	var results: Array = []
-	for move in candidates:
-		var total := 0.0
-		for world in sampled:
-			var copy := clone_world(world)
-			if not Simulator.apply_move(copy, seat, move):
-				total -= 2.0
-				continue
-			total += rollout(copy, rollout_policy, my_role)
-		results.append({ "move": move, "value": total / float(sampled.size()) })
-
-	var pass_value = null
-	if pass_allowed:
-		var pass_total := 0.0
-		for world in sampled:
-			var copy := clone_world(world)
-			if not Simulator.apply_pass(copy, seat):
-				pass_total -= 2.0
-				continue
-			pass_total += rollout(copy, rollout_policy, my_role)
-		pass_value = pass_total / float(sampled.size())
-
+	for i in candidates.size():
+		results.append({ "move": candidates[i], "value": totals[i] / completed })
+	var pass_value = totals[candidates.size()] / completed if pass_allowed else null
 	return { "results": results, "passValue": pass_value }
 
 

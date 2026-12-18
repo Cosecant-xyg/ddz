@@ -166,11 +166,17 @@ static func build(
 		))
 
 	if (phase == "waiting" or phase == "ended") and bool(state.get("canManageRoom", false)):
-		var add_ai := UiTheme.make_button("添加 AI")
+		var add_ai := UiTheme.make_button("添加经典AI")
+		add_ai.tooltip_text = "用原始策略补齐空位，点击 AI 席位可改名"
 		add_ai.theme_type_variation = &"GhostButton"
 		add_ai.pressed.connect(func() -> void:
 			send_action.call({ "action": "addBots" }))
 		actions.add_child(add_ai)
+		var advanced := UiTheme.make_button("添加战术AI")
+		advanced.tooltip_text = "用配合策略补齐空位，结合余牌推演、拦截和让牌"
+		advanced.pressed.connect(func() -> void:
+			send_action.call({ "action": "addBots", "aiLevel": "advanced" }))
+		actions.add_child(advanced)
 	if phase == "ended":
 		if bool(state.get("canRestart", false)):
 			var restart := UiTheme.make_button("开始下一局", true)

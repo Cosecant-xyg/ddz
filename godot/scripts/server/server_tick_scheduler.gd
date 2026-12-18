@@ -4,6 +4,7 @@ extends RefCounted
 ## 本模块持有每房间的 runtime、测试时钟和任务截止时间，但不执行机器人、
 ## 托管动作或广播。ServerTickController 从到期快照中取出任务并负责真正的业务执行。
 
+const AdvancedBotJob = preload("res://scripts/server/advanced_bot_job.gd")
 const Room = preload("res://scripts/room/room.gd")
 const BotTurnController = preload("res://scripts/server/bot_turn_controller.gd")
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
@@ -101,6 +102,12 @@ func schedule_bot_turn(room: Room, base_now: int = -1) -> bool:
 	if deadline <= 0:
 		return false
 	runtime_state["botAt"] = deadline
+	if room.phase == "playing":
+		var player = BotTurnController.current_player(room)
+		if player != null and player.get("aiLevel") == "advanced":
+			var job := AdvancedBotJob.new()
+			runtime_state["botJob"] = job
+			job.start(room, player)
 	return true
 
 
@@ -135,6 +142,7 @@ func schedule_auto_restart(room: Room, base_now: int = -1) -> bool:
 
 func clear_bot_timer(room: Room) -> void:
 	runtime(room)["botAt"] = 0
+	runtime(room).erase("botJob")
 
 
 func clear_auto_play_timer(room: Room) -> void:

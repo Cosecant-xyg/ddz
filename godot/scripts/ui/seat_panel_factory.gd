@@ -15,8 +15,10 @@ static func occupied(
 	viewer_seat: int,
 	bids: Array,
 	on_swap_seat: Callable,
-	on_admin_kick: Callable
+	on_admin_kick: Callable,
+	on_rename: Callable = Callable()
 ) -> Control:
+	var rename := on_rename.is_valid() and bool(player.get("isBot", false))
 	var is_active: bool = active_seat != null and int(active_seat) == seat
 	var connected := bool(player.get("connected", true))
 	var is_landlord := bool(player.get("isLandlord", false))
@@ -38,6 +40,13 @@ static func occupied(
 	style.content_margin_bottom = 6.0
 	var panel := UiTheme.make_panel(style)
 	panel.clip_contents = true
+	if rename:
+		panel.set_meta("can_rename", true)
+		panel.mouse_filter = Control.MOUSE_FILTER_STOP
+		panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		panel.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+				on_rename.call(player))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	panel.add_child(box)
@@ -55,24 +64,38 @@ static func occupied(
 	head.add_child(name_label)
 	if seat == viewer_seat:
 		head.add_child(UiTheme.make_label("我", 10, UiTheme.ACCENT))
-	if bool(player.get("isBot", false)):
-		head.add_child(UiTheme.make_label("AI", 10, UiTheme.MUTED))
+	var short_default := compact and (str(player.get("name", "")).begins_with("经典AI") or str(player.get("name", "")).begins_with("战术AI"))
+	if bool(player.get("isBot", false)) and not short_default:
+		head.add_child(UiTheme.make_label("AI 改名" if rename and not compact and phase not in ["waiting", "ended"] else "AI", 10,
+			UiTheme.ACCENT if rename else UiTheme.MUTED))
 	if bool(player.get("isDoubleCard", false)):
 		head.add_child(UiTheme.make_label("加", 10, UiTheme.LANDLORD))
 	if bool(player.get("isOpenHand", false)):
 		head.add_child(UiTheme.make_label("明", 10, UiTheme.ACCENT))
 	var can_edit := phase == "waiting" or phase == "ended"
+	# 操作排在卡片底部，中心与名字都可点，避免点到踢出。
+	var separate := can_edit and bool(player.get("isBot", false)) and (can_switch or can_manage)
+	var manage_row := HBoxContainer.new() if separate else head
+	if separate:
+		manage_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		manage_row.add_theme_constant_override("separation", 2)
 	if seat != viewer_seat and can_edit:
 		if can_switch:
 			var swap := _make_seat_action("换" if compact else "换位", false, compact)
 			swap.tooltip_text = "与 %s 交换座位" % str(player.get("name", "?"))
 			swap.pressed.connect(func() -> void: on_swap_seat.call(seat))
-			head.add_child(swap)
+			manage_row.add_child(swap)
+		if rename:
+			var edit_name := _make_seat_action("改名", false, compact)
+			edit_name.tooltip_text = "修改 AI 名字"
+			edit_name.add_theme_color_override("font_color", UiTheme.ACCENT)
+			edit_name.pressed.connect(func() -> void: on_rename.call(player))
+			manage_row.add_child(edit_name)
 		if can_manage:
 			var kick := _make_seat_action("踢" if compact else "踢出", true, compact)
 			kick.tooltip_text = "将 %s 移出房间" % str(player.get("name", "?"))
 			kick.pressed.connect(func() -> void: on_admin_kick.call(seat))
-			head.add_child(kick)
+			manage_row.add_child(kick)
 	box.add_child(head)
 
 	var stats := HBoxContainer.new()
@@ -88,12 +111,12 @@ static func occupied(
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stats.add_child(spacer)
-	stats.add_child(UiTheme.make_label(
-		"积分 %s" % _format_score(player.get("score", 0)),
-		11 if compact else 13,
-		UiTheme.ACCENT
-	))
+	var score_label := UiTheme.make_label("", 11 if compact else 13, UiTheme.ACCENT)
+	stats.add_child(score_label)
+	panel.set_meta("score_label", score_label)
 	box.add_child(stats)
+	if separate:
+		box.add_child(manage_row)
 
 	var extras: PackedStringArray = []
 	if not connected:
@@ -120,6 +143,16 @@ static func occupied(
 		detail.clip_text = true
 		detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		box.add_child(detail)
+	update_score(panel, player, viewer_seat)
+	_ignore_passive_mouse(panel)
+	return panel
+
+
+static func update_score(panel: Control, player: Dictionary, viewer_seat: int) -> void:
+	var seat := int(player["seat"])
+	var role := "地主" if player.get("isLandlord", false) else "农民"
+	var label: Label = panel.get_meta("score_label")
+	label.text = "积分 %s" % _format_score(player.get("score", 0))
 	var tooltip := "%d · %s\n%s · 剩余 %d 张 · 积分 %s" % [
 		seat + 1,
 		str(player.get("name", "?")),
@@ -131,11 +164,11 @@ static func occupied(
 		tooltip += "\n已加倍 · 本局倍率 ×2"
 	if bool(player.get("isOpenHand", false)) and seat != viewer_seat:
 		tooltip += "\n已明牌 · 悬停查看手牌"
+	if panel.has_meta("can_rename"):
+		tooltip += "\n左键修改 AI 名字"
 	if seat != viewer_seat:
 		tooltip += "\n右键送礼"
 	panel.tooltip_text = tooltip
-	_ignore_passive_mouse(panel)
-	return panel
 
 
 static func _make_seat_action(text: String, danger: bool, compact: bool) -> Button:
@@ -202,12 +235,12 @@ static func empty(
 		switch_seat.pressed.connect(func() -> void: on_switch_seat.call(seat))
 		box.add_child(switch_seat)
 	if can_manage:
-		var add_bot := UiTheme.make_button("添加 AI")
+		var add_bot := UiTheme.make_button("添加经典AI")
 		add_bot.theme_type_variation = &"GhostButton"
 		add_bot.add_theme_font_size_override("font_size", 9 if compact else 10)
 		add_bot.pressed.connect(func() -> void: on_add_bot.call())
 		box.add_child(add_bot)
-	panel.tooltip_text = "座位 %d 为空，可移动到此座位或添加 AI" % (seat + 1)
+	panel.tooltip_text = "座位 %d 为空，可移动到此座位或添加经典AI" % (seat + 1)
 	_ignore_passive_mouse(panel)
 	return panel
 

@@ -58,10 +58,15 @@ func _ready() -> void:
 	)
 
 	_table_board.action_requested.connect(_send)
+	_table_board.gift_impact.connect(_play_voice.effects.play_effect)
 	_table_board.group_claim_requested.connect(func(group_id: String) -> void:
 		_send({ "action": "claimLandlordGroup", "groupId": group_id }))
 	_table_board.combo_choice_requested.connect(_send_play_with_key)
 	_table_board.seat_right_clicked.connect(_on_seat_right_clicked)
+	_table_board.bot_rename_requested.connect(func(player: Dictionary) -> void:
+		if state.get("isHost", false) and player.get("isBot", false):
+			_gift_popup.hide_popup()
+			_modal_component.show_bot_name(player, _send))
 	_gift_popup.gift_selected.connect(_on_gift_selected)
 
 	_modal_layer = _modal_component.get_layer()
@@ -80,12 +85,19 @@ func _ready() -> void:
 # ---------------------------------------------------------------------------
 
 func update_state(new_state: Dictionary) -> void:
-	state = new_state
-	_table_board.hide_open_hand()
+	var scores_only := TableGiftController.scores_only(state, new_state)
+	# GameClient 原地合并顶层补丁，保留上一帧的顶层引用供下次比较。
+	state = new_state.duplicate()
 	_close_gift_if_invalid()
+	_modal_component.sync_bot_name(state)
 	if bool(state.get("historyReset", false)):
 		_right_rail.reset_history()
 	_right_rail.append_history(state.get("history", []))
+	if scores_only:
+		_table_board.refresh_scores(state)
+		_refresh_hand_hint()
+		return
+	_table_board.hide_open_hand()
 
 	_refresh_topbar()
 	_refresh_counter()
@@ -109,9 +121,17 @@ func set_status_line(text: String, is_error: bool = false) -> void:
 	_hand_panel.set_tip(text, is_error)
 
 
+func handle_event(event: String, data: Dictionary) -> void:
+	if event == "gift" and is_visible_in_tree():
+		_table_board.play_gift(data)
+
+
 func handle_result(action: String, data: Dictionary) -> void:
 	if action == "recommend":
 		_apply_hint(data.get("recommendation"))
+	elif action == "renameBot":
+		_modal_component.bot_name_result(data)
+		set_status_line("AI 已改名为「%s」" % str(data.get("name", "")))
 	elif action == "addBots":
 		set_status_line("已添加 %d 个 AI" % int(data.get("added", 0)))
 	elif action == "setTestConfig":
@@ -123,6 +143,8 @@ func handle_result(action: String, data: Dictionary) -> void:
 
 func handle_error(action: String, message: String, details: Dictionary) -> void:
 	set_status_line(message, true)
+	if action == "renameBot":
+		_modal_component.bot_name_result(details, message)
 	if action == "play" and details.has("combos"):
 		var combos: Array = _play_controller.recover_combo_choices(details, _hand_panel)
 		_sync_play_mirror()
@@ -174,7 +196,7 @@ func _refresh_topbar() -> void:
 
 func _refresh_counter() -> void:
 	var decks := int((state.get("mode", {}) as Dictionary).get("deckCount", 1))
-	_left_rail.render_counter(state.get("playedCounts", {}), decks)
+	_left_rail.render_counter(state.get("playedCounts", {}), decks, state.get("yourHand", []))
 
 
 func _refresh_hand() -> void:

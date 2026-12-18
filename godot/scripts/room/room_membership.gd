@@ -41,14 +41,13 @@ static func set_landlord_seats(room, new_seats: Array) -> void:
 	room.landlordSeat = unique[0] if unique.size() > 0 else null
 
 
-static func add_simulated_users(room) -> int:
+static func add_simulated_users(room, level: String = "classic") -> int:
 	var added := 0
 	var seat := 0
 	while seat < room.seats.size() and player_count(room) < int(room.mode_of()["playerCount"]):
 		if room.seats[seat] == null or room.seats[seat] == "":
 			room.botSerial += 1
-			# 统一为“模拟用户 1/2/...”，序列只增不减，避免同名。
-			var name := "模拟用户 %d" % room.botSerial
+			var name := ("战术AI·%d" if level == "advanced" else "经典AI·%d") % room.botSerial
 			var id := "bot-%s-%d" % [room.code, room.botSerial]
 			room.seats[seat] = id
 			room.players[id] = {
@@ -57,6 +56,7 @@ static func add_simulated_users(room) -> int:
 				"seat": seat,
 				"connected": true,
 				"isBot": true,
+				"aiLevel": level,
 				"score": room.INITIAL_SCORE,
 				"joinedAt": room.now_ms(),
 			}

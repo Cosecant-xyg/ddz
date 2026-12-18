@@ -214,8 +214,8 @@ func push_history(text: String, event = null) -> void:
 	RoomEventLog.push_history(self, text, event)
 
 
-func add_simulated_users() -> int:
-	return RoomMembership.add_simulated_users(self)
+func add_simulated_users(level: String = "classic") -> int:
+	return RoomMembership.add_simulated_users(self, level)
 
 
 func prune_chat_messages() -> void:

@@ -53,6 +53,8 @@ const MODULES: Array = [
 	preload("res://tests/test_actions.gd"),
 	preload("res://tests/test_movegen.gd"),
 	preload("res://tests/test_ai.gd"),
+	preload("res://tests/test_advanced_policy.gd"),
+	preload("res://tests/test_finished_trick_policy.gd"),
 	preload("res://tests/test_server.gd"),
 	preload("res://tests/test_replay_regression.gd"),
 ]

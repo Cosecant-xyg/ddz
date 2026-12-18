@@ -1,5 +1,5 @@
 extends RefCounted
-## 记牌器视图：按牌副数计算每个点数的已出/剩余数量，并构建紧凑网格。
+## 外部余牌 = 全部牌 - 全桌已出 - 当前手牌。自己出牌时后两项一增一减，重连也无需回放。
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const Cards = preload("res://scripts/core/cards.gd")
@@ -7,40 +7,42 @@ const Cards = preload("res://scripts/core/cards.gd")
 const RANK_ORDER: Array = [17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3]
 
 
-static func render(grid: GridContainer, played_counts, decks: int) -> void:
+static func render(grid: GridContainer, played_counts, decks: int, hand: Array = []) -> void:
 	if grid == null:
 		return
-	var cells := build_cells(played_counts, decks)
-	if cells.size() == grid.get_child_count() and grid.get_meta("key", 0) == str(cells):
-		return
-	grid.set_meta("key", str(cells))
-	for child in grid.get_children():
-		child.queue_free()
-	for cell in cells:
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 0)
-		var total: int = cell[1]
-		var played: int = cell[2]
+	var cells := build_cells(played_counts, decks, hand)
+	for index in cells.size():
+		var cell: Array = cells[index]
+		var rank := Cards.rank_label(cell[0])
 		var left: int = cell[3]
-		var color: Color = UiTheme.ACCENT_2 if left == 0 else UiTheme.TEXT
-		var rank_label := UiTheme.make_label(Cards.rank_label(cell[0]), 12, UiTheme.MUTED)
-		box.add_child(rank_label)
-		var value := UiTheme.make_label("%d /\n%d" % [played, left], 12, color)
-		value.tooltip_text = "%s：已出 %d 张，剩余 %d 张" % [
-			Cards.rank_label(cell[0]),
-			played,
-			left,
-		]
-		box.add_child(value)
-		grid.add_child(box)
+		if index >= grid.get_child_count():
+			var box := VBoxContainer.new()
+			box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			box.add_theme_constant_override("separation", 0)
+			var label := UiTheme.make_label(rank, 12, UiTheme.MUTED)
+			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			box.add_child(label)
+			var number := UiTheme.make_label("", 15, UiTheme.TEXT)
+			number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			box.add_child(number)
+			grid.add_child(box)
+		var value := grid.get_child(index).get_child(1) as Label
+		if value.text != str(left):
+			value.text = str(left)
+			value.tooltip_text = "%s：外面还剩 %d 张" % [rank, left]
+			value.add_theme_color_override("font_color", UiTheme.MUTED if left == 0 else UiTheme.TEXT)
 
 
-static func build_cells(played_counts, decks: int) -> Array:
+static func build_cells(played_counts, decks: int, hand: Array = []) -> Array:
+	var held := {}
+	for card in hand:
+		var rank := int(card.rank)
+		held[rank] = int(held.get(rank, 0)) + 1
 	var counts: Dictionary = played_counts if typeof(played_counts) == TYPE_DICTIONARY else {}
 	var cells: Array = []
 	for rank in RANK_ORDER:
 		var total: int = decks if int(rank) >= 16 else decks * 4
 		var played := int(counts.get(str(rank), counts.get(rank, 0)))
-		var left: int = maxi(0, total - played)
+		var left: int = clampi(total - played - int(held.get(rank, 0)), 0, total)
 		cells.append([int(rank), total, played, left])
 	return cells

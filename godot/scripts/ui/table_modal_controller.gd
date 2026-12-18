@@ -54,12 +54,12 @@ func render_scoreboard(room_state: Dictionary) -> void:
 func open_settings() -> void:
 	if _modal_component == null:
 		return
-	var volume := 80
-	if _play_voice != null:
-		volume = int(_play_voice.get_volume_percent())
-	var settings = _modal_component.show_settings(volume)
-	if settings != null and settings.has_signal("volume_changed") and _play_voice != null:
-		settings.connect("volume_changed", Callable(_play_voice, "set_volume_percent"))
+	if _play_voice == null:
+		return
+	var effects = _play_voice.effects
+	var settings = _modal_component.show_settings(_play_voice.get_volume_percent(), effects.volume_percent)
+	settings.volume_changed.connect(_play_voice.set_volume_percent)
+	settings.effects_changed.connect(effects.set_volume_percent)
 
 
 func open_export_dialog(room_state: Dictionary, report_error: Callable) -> void:

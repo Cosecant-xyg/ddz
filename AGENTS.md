@@ -1,9 +1,9 @@
 # AGENTS.md — MFL 多人斗地主 · Godot 工程大纲
 
-**仓库根目录**：`D:\software\Godot\doudizhu\ddz-main`
+**仓库根目录**：`H:\Downloads\ddz-main`（当前工作副本）
 **唯一主工程**：`godot/`
 **引擎版本**：Godot 4.5.1（Forward Plus / GL Compatibility）
-**最近更新**：2026-12-18（完成 `room.gd` 与牌桌七步深度拆分：`room.gd` 新增六个职责模块并收敛至 402 行；`table.gd` / `table_board.gd` 新增 `table_modal_controller.gd`、`table_gift_controller.gd`、`table_hand_inspect_model.gd`、`table_play_controller.gd`、`table_board_fx.gd`、`table_board_interaction.gd`、`table_countdown_controller.gd` 七个模块，分别收敛至 497 行和 339 行。每一步均执行核心、UI、联机三套无头测试，最终三套全部通过；叫分/加倍/明牌语音、动作事件源、音量设置和牌桌组件子场景化均保留）
+**最近更新**：2026-12-18（语音与音效独立调节，新增落牌及六种礼物音效。房主可点 AI 改名。战术AI 加入短手拆牌和六人残局推演。640 局同牌换边领先 5.31 个百分点，界面采用经典AI、战术AI。核心、UI、联机测试通过。）
 **维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
 
 ---
@@ -43,6 +43,11 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 
 - 经典叫分与多地主标记流程。
 - 多人数发牌、牌型判断、跨序列炸弹比较、边打边算计分和动态胜利判定。炸弹与带牌规则：纯 4 张及以上同点数牌只能作为星炸，不能拆成三张、四带零或把同点余牌当带牌；带牌必须包含异点牌，四张及以上星炸带牌固定带二单或二对（如 `3333+5+6`、`33333+6` 可作四带二单），不支持四带一。同形态的带单/带对牌先比较主牌张数，主牌张数多者更大；张数相同再比较主牌点数，因此五带二可压四带二。计分时 n 星炸将本局总分和倍率 ×n，n 王炸将本局总分和倍率 ×(2×n)，后续结构分仍会在当前总分上累加。
+- 对局中可右键其他玩家或 AI，选择臭鸡蛋、烂番茄、鲜花、白银、黄金或钻石。服务器校验并转移积分后，全房可见礼物沿弧线飞到对应席位。鸡蛋溅出蛋黄，番茄溅出果汁和籽，鲜花绽放，金银元宝弹起散出硬币，钻石闪光并散出碎晶。沿用原有价格和积分规则。
+- 房主可选“添加经典AI”或“添加战术AI”补齐空位。经典AI 保留原出牌策略与权重。战术AI 结合下家阵营、公开余牌及接完概率拦截或让牌，并规划短手、推演三人和六人残局。空位卡片、托管、提示和超时保持原策略。
+- 参考 [PerfectDou](https://proceedings.neurips.cc/paper_files/paper/2022/file/e26f31de8b13ec569bf507e6ae2cd952-Paper-Conference.pdf) 的剩余手数和阵营协作、[DeltaDou](https://www.ijcai.org/Proceedings/2019/0176.pdf) 的未知手牌推断与前瞻、[DouZero+](https://arxiv.org/abs/2204.02558) 的对手建模。以项目原有候选、评分和采样推演实现，未下载模型或复现论文训练。
+- 房主左键点击 AI 席位可改名，等待或结算时另有“改名”按钮。限 1～16 个字符，可按回车或“保存名字”。名字随 AI 身份在本房间跨局、换座保留，历史按当时名字记录，已归档的牌局保持原样。
+- 多人局有人出完但尚未分胜负时，其他人可以接最后一手。全过后，出完者之后第一位仍有手牌的人先出。战术AI 优先自己接完。六人双地主、农民须走两家时，首个农民走完，紧接的地主一般过牌等领出。若先手会交给另一名农民，地主优先用普通牌抢回，临近输牌才考虑交炸或拆炸。农民会让有利的先手留在己方，也可接已走队友的牌阻止地主先出。胜利门槛按本局名额判断。
 - AI 机器人、AI 托管、出牌提示和跨局保留托管；提示按正常斗地主语义判断当前手牌能否压过桌面牌，能压时自动选出一组合法牌，要不起时清空选牌并显示“提示：要不起”，不会被 AI 的战略性过牌影响。连续点击“提示”会在服务端排好序的全部合法候选间循环，文案显示“提示 1/N”并提示可继续切换。三张领出时优先带最小的附件，按附件点数从小到大轮换；同一点数可成对时优先三带对，否则提示三带一，只有没有可带牌时才提示三不带。领出时优先完整牌组和自然结构，拆三张、拆炸弹会被显著惩罚。托管开关会发送明确的目标状态。机器人每手动作默认间隔 1.5 秒，且一次 tick 不会连续推进多手，便于玩家看清出牌。
 - 服务端权威 30 秒出牌限时：真人进入出牌回合后开始计时；跟牌超时自动“不要”，首家超时自动打出一手合法牌，并复用提示候选的同套排序，避免超时自动拆掉完整三张或炸弹。聊天、广播、提示、托管预览和重连都不会重置当前回合倒计时；只有实际行动座位变化才重新获得完整 30 秒。AI 机器人仍按 1.5 秒节奏行动，不占用真人超时窗口。
 - 加倍/明牌询问：发完地主牌后进入 `postLandlordDecision` 阶段并限时 5 秒。真人可独立选择使用加倍卡（本局总分与倍率各 ×2）和明牌（本局总分与倍率各 ×2），两项可叠加为 ×4；AI 不主动使用加倍卡。超时或阶段结束时未选择玩家默认不加倍、不明牌，已选择结果保留。重复请求或非本阶段请求会被服务端拒绝；明牌不会改变当前行动座位或回合计时。明牌者席位显示“明 / 已明牌”，其他玩家把鼠标移到其席位可悬停查看当前剩余手牌；若该玩家是地主，橙色地主边框优先保留。
@@ -50,14 +55,15 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 - 创建/加入房间、本机开服、房间码、换座、移出玩家、添加 AI。等待或结束后，普通真人可移动到空位，也可与任意已入座玩家（含 AI）交换座位；机器人不能自主换位。房主可踢出其他真人或 AI，不能踢自己；被踢真人加入该房间禁入名单，不能重新加入。换座和踢人操作位于圆桌席位卡片上，普通玩家看到“去此座 / 换位”，房主额外看到“踢出”，自己的席位不显示操作按钮。
 - 测试模式配置：农民手牌数、地主胜场名额、农民胜场条件和地主牌可见性。
 - 聊天记录保留至退出房间：不再按 10 秒时间过期，跨牌局保留（清空聊天仅由用户主动操作），单房间最多保留最近 500 条；聊天面板使用 `ScrollContainer` 全量渲染并自动滚动到最新一条。
-- 牌局历史、聊天、记牌器、结算展示和当前回合提示；左侧“牌局工具”栏和右侧历史/聊天栏默认收起，只保留窄折叠把手，中央牌桌优先占用横向空间。动态重复内容由独立 UI 视图模块构建，`table.gd` 保留状态接线与动作转发；历史记录、聊天和记牌器已拆为独立 `.tscn` 子场景实例，由各自组件脚本封装输入、事件流和折叠状态。展开后左侧按钮显示 `<`、右侧按钮显示 `>`，收起时分别显示 `>`、`<`；记牌器在展开的左侧栏内使用 `▾` / `▸` 独立折叠。地主底牌默认只显示顶部的“地主牌 ▸”紧凑入口，点击后才展开小尺寸底牌，再次点击即可收起。记牌器不再显示多余标题文字，每个点数紧凑显示“已出 / 剩余”（例如 `0 /` 换行 `6`），并兼容网络状态同步后 `playedCounts` 的字符串点数键。出牌阶段在公共牌区顶部显示独立倒计时面板：主提示为“轮到你了”或“等待某某”，右侧大字写明“剩余 N 秒”，下方进度条同步缩短，最后 10 秒整体变红，到点显示“超时处理中”和“剩余 0 秒”。
+- 牌局历史、聊天、记牌器、结算展示和当前回合提示；左侧“牌局工具”栏和右侧历史/聊天栏默认收起，只保留窄折叠把手，中央牌桌优先占用横向空间。动态重复内容由独立 UI 视图模块构建，`table.gd` 保留状态接线与动作转发；历史记录、聊天和记牌器已拆为独立 `.tscn` 子场景实例，由各自组件脚本封装输入、事件流和折叠状态。展开后左侧按钮显示 `<`、右侧按钮显示 `>`，收起时分别显示 `>`、`<`；记牌器在展开的左侧栏内使用 `▾` / `▸` 独立折叠。地主底牌默认只显示顶部的“地主牌 ▸”紧凑入口，点击后才展开小尺寸底牌，再次点击即可收起。记牌器按点数只显示外部余牌。每副普通点数 4 张、大小王各 1 张，分别扣除本家当前手牌与全桌累计已出牌。自己出牌两项抵消，别人出牌按张扣减，地主领取的底牌同步扣除，重连直接依据快照恢复。出牌阶段在公共牌区顶部显示独立倒计时面板：主提示为“轮到你了”或“等待某某”，右侧大字写明“剩余 N 秒”，下方进度条同步缩短，最后 10 秒整体变红，到点显示“超时处理中”和“剩余 0 秒”。
 - 修复 `toggleAutoPlay` / `toggleKeepAutoPlay` 缺少 `enabled` 字段时服务端始终按关闭处理的问题；预览条“取消托管”也会显式发送关闭状态。
 - 重写炸弹计分倍率：`n` 星炸 ×`n`，`n` 王炸 ×`2n`（例如 4 星炸 ×4、2 王炸 ×4、3 王炸 ×6），倍率与总分同步累计。
 - 修复带二牌型跨主牌张数无法比较的问题：同形态（同为带单或同为带对）且附件组数相同时，先比较主牌张数，五带二可压四带二，主牌张数相同再比较点数；带单与带对仍不能互压。`Combo.can_beat()` 是房间校验、AI 与提示共用的唯一比较入口。
 - 修复 ENet 叫分无响应：服务端兼容 `3.0` 这类整值浮点数并继续拒绝 `2.5`；同时在客户端连接信号回调内主动断线时避免继续访问已销毁的 connection。
 - 修复出牌按钮未随选牌状态刷新：现在每次选牌/清空选择都会同步更新按钮可用状态。
 - 出牌语音提示：牌桌监听权威快照中的最新动作，按动作与牌型自动播报本地男声语音。单张只读点数本身（例如单张 2 播报“2”、单张 K 播报“K”、小王播报“小王”、大王播报“大王”），普通对子动态播报具体点数（如“对三”“对K”）；顺子、连对、三带一/三带二、四带二单/二对使用对应固定语音；所有飞机（不带、带单、带对）统一播报“飞机”；“不要”播报“不要”；n 星炸依次播报“n 个主牌点数 + 炸弹！”，例如四张 3 播报“四个三，炸弹！”；n 王炸直接播报“n王炸”，例如两大王一小王播报“三王炸”。语音片段由纯模型 `scripts/ui/play_voice_model.gd` 映射，`scripts/ui/components/play_voice.gd` 只负责缓存、顺序播放与去重；Room 通过 `record_last_action()` 统一写入 `lastActionSeq` 与 `lastAction`，`commit_play()` / `commit_pass()` / `use_double_card()` / `declare_open_hand()` 以及 `landlord_phase_actions.gd` 的叫分入口共同复用，State 随快照下发，区分真实动作与新局/结算清空；首次收到快照不补播，同一动作签名不重播，离开房间重置会话。叫分（不叫/1分/2分/3分）、加倍、明牌分别播报“不叫”“1分”“2分”“3分”“加倍”“明牌”。当前 99 段 WAV 使用本机离线中文 TTS（Microsoft Kangkang 男声）生成，包含 `single_rank_3`～`single_rank_17`、`pair_rank_3`～`pair_rank_15`、`pass`、`plane` 与 `bid_pass`、`bid_1`～`bid_3`、`double_card`、`open_hand` 等片段；不直接使用商业游戏版权音频，后续可替换为自录、授权配音或其他合法 TTS 资源。
-- 提示音设置：牌桌顶栏右侧齿轮按钮（`SettingsButton` / `⚙`）打开设置弹窗，`SettingsModal` 提供 0～100 的提示音音量滑块和实时百分比显示。滑块通过 `volume_changed` 信号立即设置 `PlayVoice` 的播放音量，并持久化到 `user://mfl_audio_settings.cfg`；0% 映射为 -80 dB 静音。设置弹窗复用 `ModalLayer` 遮罩/标题/关闭流程，`audio_settings_store.gd` 封装读取、保存与 dB 换算。
+- 音源优化：在保留原男声、动作映射和播放组件的基础上，处理 15 段单张、不要、飞机、4 段叫分、加倍、明牌共 23 段 WAV。裁短首尾静音，保留语音边缘和短淡入淡出，按有效片段均方根音量调增益并限制峰值，时长约 0.23～0.68 秒，PCM 数据减少 414624 字节。
+- 顶栏齿轮进入设置，分开调节“叫分和出牌语音”（默认 80%）和“落牌和礼物音效”（默认 55%）。两项均为 0～100%，0% 静音。实时应用，自动保存在 `user://mfl_audio_settings.cfg`。旧配置首次加载时，音效音量取旧语音值与 55% 的较小值，保留静音和低音量偏好。
 - ENet 客户端/服务器联机，默认端口 `27960`；服务器按会话缓存状态序号和上次快照，只广播变化的顶层字段，客户端发现序号断档会自动请求全量 `resync`。连接中断后按 1.2/2.5/4 秒重试，每次 6 秒超时，并以同一身份回到原房间和座位。`ping/pong` 走不可靠通道，状态与动作走可靠通道。
 
 ### 当前 UI 状态
@@ -80,7 +86,7 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 1. 使用 Godot 4.5.1 打开 `godot/project.godot`。
 2. 按 F5 运行主场景。
 3. 大厅中点击“本机开服并加入”即可单机开房。
-4. 等待阶段可点击“添加 AI”补齐人数，再点击“开始游戏”。
+4. 等待阶段在底部点击“添加经典AI”或“添加战术AI”补齐人数，左键点击 AI 可改名，再点击“开始游戏”。进入对局后右键其他席位可送礼，左侧 `>` 展开记牌器。
 
 ### 局域网联机
 
@@ -112,9 +118,10 @@ ddz-main/
 │  │  ├─ room/                      # 房间、状态快照、玩家动作
 │  │  ├─ server/                    # 房间调度、AI 回合与托管
 │  │  ├─ net/                       # ENet 传输、协议、客户端
-│  │  ├─ ai/                        # 启发式、PIMC、价值模型
+│  │  ├─ ai/                        # 经典 AI、高级战术与领出规划、PIMC、价值模型
 │  │  └─ ui/                        # 场景绑定、组合视图、主题、牌面与手牌
 │  ├─ data/                         # AI 权重和价值模型
+│  ├─ audio/effects/                # 7 段自行合成的落牌及礼物 WAV 和 Godot .import 资源
 │  ├─ audio/voice/                  # 叫分/加倍/明牌/出牌提示音 99 段男声 WAV 与 Godot .import 资源
 │  └─ tests/                        # 无头规则、UI、网络测试与固定种子 fixtures
 ├─ scripts/start-godot.ps1          # Godot 一键开服/加入/专用服务器启动脚本
@@ -148,6 +155,12 @@ ddz-main/
 - `scripts/server/turn_timer_planner.gd`：纯计时规划；判断阶段限时（`phaseTimeout`）、回合计时、到期任务和执行顺序，不修改 Room 或 runtime。
 - `scripts/server/bot_turn_planner.gd`：纯机器人回合规划；判断当前机器人行动者并选择兜底牌，不写牌局。
 - `scripts/server/bot_turn_controller.gd`：串联机器人行动者判定、动作规划和执行，不持有服务器计时器、不广播。
+- `scripts/ai/agent.gd` 生成观测。高级策略额外读取对局公开的明牌及可见、已认领且尚未打出的地主牌，排除调试手牌和隐藏牌。原有 `heuristic_policy.gd` 和权重不变。
+- `scripts/ai/advanced_policy.gd` 评估候选与让牌时机。`next_reply_model.gd` 对下家仅剩一张的局面按未知牌池计算概率，剩 2～6 张时对未知部分无放回采样 16 次，已知整手直接计算。所有候选共用样本，以 `Combo.can_beat()` 比较。超过 6 张时仅估算单张接牌机会。
+- `scripts/ai/finished_trick_policy.gd` 处理出完者仍留在桌面的最后一手，结合全过后的领出方、剩余表态机会、胜利门槛及下家接完风险决定是否压牌。`scripts/ai/simulator_rules.gd` 复用 `TurnFlowPlanner.plan_finish()`、`plan_pass()` 与 `FinishTrick.can_beat_finished_play()`，对局模拟和残局采样遵守房间的出完与全过规则。
+- `scripts/ai/advanced_lead_planner.gd` 对三人单副牌常规领出进行按点数分组的记忆化搜索，上限 2000 个状态。新增 `scripts/ai/hand_distance.gd` 在本家不超过 10 张时，根据生成器的可选牌组计算出牌后剩余最少手数，同点数组合只计一次。
+- `scripts/ai/advanced_endgame.gd` 在三人本家不超过 8 张时最多选 4 手、采样 10 局，六人本家不超过 7 张且全桌不超过 48 张时最多选 3 手、采样 6 局。另按牌权和威胁情况决定是否考虑过牌。`pimc.gd` 按已知归属固定明牌和公开底牌，再分配其余未知牌。原始策略沿用原采样规则。`simulator_dealer.gd` 与 `simulator_rules.gd` 同步公开且尚未打出的已认领底牌。
+- `scripts/server/advanced_bot_job.gd` 使用 WorkerThreadPool 在机器人原有 1.5 秒等待时间内预先计算。战术AI 的实时推演设置 1100 ms 预算，按相同样本比较所有候选，丢弃没算完的一组，无完整样本时沿用战术排序。调度器保存任务，执行前核对局号、动作序号、行动座位和玩家。未及时完成时走快速战术决策，过期结果不写回房间。
 - `scripts/server/bot_action_planner.gd`：把机器人当前阶段转换为可执行动作，不修改 Room。
 - `scripts/server/bot_action_executor.gd`：把机器人决策安全写入 Room，不安排计时、不广播。
 - `scripts/server/auto_play_planner.gd`：生成各阶段 AI 托管预览，只读取牌局并复用机器人动作策略。
@@ -174,6 +187,7 @@ ddz-main/
 - `scripts/ui/components/counter_panel.gd`：记牌器子场景根脚本；渲染点数计数并在组件内部管理展开/折叠，只调用视图模块。
 - `scripts/ui/components/top_bar_panel.gd`：顶栏子场景根脚本；渲染房间、模式、阶段、对局概览和延迟，向父场景发出规则/计分榜/导出/退房意图信号。
 - `scripts/ui/components/table_board.gd`：中央圆桌子场景根脚本与组合门面；负责席位布局、子视图装配和兼容接口，炸弹/发牌特效、结算显隐状态与回合倒计时委托给专职控制器。
+- `scripts/ui/table_gift_fx.gd` 按 `itemId` 绘制六种礼物，共用 0.48 秒弧线飞行、拖尾与 0.52 秒落点动画。单个鼠标穿透绘制层最多同时处理 12 个礼物，空闲时关闭逐帧处理，换房或换局清空。
 - `scripts/ui/table_board_fx.gd`：牌桌轻量特效控制器；管理 `FxLayer`、炸弹提示动画和每局发牌动画，首帧不触发且 headless 模式直接跳过视觉演出。
 - `scripts/ui/table_board_interaction.gd`：中央牌桌交互状态控制器；维护结算面板关闭记忆，确保同一结算不重复弹出、下一局重新显示，内容渲染仍委托 `TableCenterView`。
 - `scripts/ui/table_countdown_controller.gd`：牌桌回合倒计时控制器；持有本地/服务端 deadline 并同步/更新回合倒计时，渲染委托 `TableCountdownView`，不改变手牌区预览倒计时静态 API。
@@ -182,6 +196,8 @@ ddz-main/
 - `scripts/ui/components/hand_panel.gd`：手牌区子场景根脚本；封装手牌选牌、操作按钮、提示文案、自动提示与托管预览倒计时。
 - `scripts/ui/components/modal_layer.gd`：弹窗壳子场景根脚本；管理遮罩、居中面板、标题、关闭按钮、滚动正文和 ESC/遮罩关闭，并向牌桌暴露 `open()`、`close()`、`is_open()`、`get_body()` 等稳定接口。
 - `scripts/ui/components/gift_popup.gd` + `scenes/components/table/gift_popup.tscn`：席位右键送礼浮层组件；固定布局为 236px 紧凑双列面板，只把礼物 `id/name/price` 目录渲染为按钮，通过 `gift_selected(target_seat, item_id)` 回传选择。`gift_popup` 根节点 `MOUSE_FILTER_IGNORE`，仅内部 `Panel` 接收输入；礼物列表必须 `duplicate(true)`，`hide_popup()` 不得清空状态共享数组。席位卡片设置 `seat` 元数据，`table_board.gd` 提供 `seat_at_global_point()` / `get_seat_panel()`，统一由 `table.gd` 的 `_input()` 命中席位右键、切换目标并打开浮层；不在底部操作区占位，也不走 `ModalLayer`。
+- `scripts/ui/components/table_sounds.gd` 预载 `audio/effects/` 的 7 段 WAV。落牌独占一路，礼物共用三路，70 ms 内同款命中合并。出牌与语音共用去重签名，礼物由 `table_gift_fx.gd` 的 `impact` 触发，飞行及重复消息不播放。切换房间清空播放器。
+- `scripts/ui/components/bot_name_modal.gd` 与 `scenes/components/table/bot_name_modal.tscn` 提供改名输入、回车、取消和保存，复用 `ModalLayer`。房主失去资格或目标消失时关闭。服务端使用 `scripts/server/room_admin.gd` 的 `rename_bot()` 更新 AI 名字。
 - `scripts/ui/play_voice_model.gd` + `scripts/ui/components/play_voice.gd` + `scenes/components/table/play_voice.tscn`：动作语音纯模型、播放组件与子场景。模型根据权威快照的 `lastAction`（叫分/加倍/明牌/出牌/不要）和 `currentCombo` 生成去重签名和有序语音片段（叫分 0～3 分、加倍、明牌、三带二、n 星炸“四个三，炸弹！”、n 王炸“三王炸”等），不依赖场景节点；组件缓存并顺序播放 `res://audio/voice/*.wav`，处理首次快照基线、重复广播去重与 `reset_session()`。
 - `scripts/ui/components/rules_modal.gd` + `scripts/ui/rules_modal_model.gd`：规则说明内容组件与纯模型；模型把模式与状态映射为分组规则文本，组件只负责把文本渲染到 `rules_modal.tscn` 中。
 - `scripts/ui/components/scoreboard_modal.gd` + `scripts/ui/scoreboard_model.gd`：计分榜内容组件与纯模型；模型汇总归档玩家、胜率、累计分与单局变化，组件渲染汇总卡片和逐局分数矩阵。
@@ -189,9 +205,9 @@ ddz-main/
 - `scripts/ui/table_number_format.gd`：牌桌数值格式模块；统一整数和一位小数展示，供规则说明、计分榜与导出模型复用。
 - `scripts/ui/table_hint_controller.gd`：提示交互状态机；只维护候选游标、局面变化重置和提示结果规范化，不访问节点、不发网络请求；`table.gd` 仅应用选牌与文案。
 - `scripts/ui/round_table_layout.gd`：纯圆桌几何计算；输出席位尺寸/位置、视角旋转、椭圆采样和中央公共区尺寸，不依赖节点。
-- `scripts/ui/seat_panel_factory.gd`：构建真人、AI、空位和地主席位卡片，显示积分、身份、行动、叫分、离线和管理状态；按状态快照显示席位操作，其他已入座席位显示“换位”及房主“踢出”，空位卡片显示“去此座”及房主“添加 AI”；非本家席位提示“右键送礼”，卡片被动子控件忽略鼠标，使牌桌根节点可直接按坐标命中席位。`scripts/ui/table_round_view.gd`：只负责席位工厂节点的生成与圆桌布局，把席位动作 Callable 接到 `moveSeat` / `adminKick` / `addBots`，不再重复连接席位右键事件。
+- `scripts/ui/seat_panel_factory.gd`：构建真人、AI、空位和地主席位卡片，显示积分、身份、行动、叫分、离线和管理状态；按状态快照显示席位操作，其他已入座席位显示“换位”及房主“踢出”，空位卡片显示“去此座”及房主“添加经典AI”；非本家席位提示“右键送礼”，卡片被动子控件忽略鼠标，使牌桌根节点可直接按坐标命中席位。`scripts/ui/table_round_view.gd`：只负责席位工厂节点的生成与圆桌布局，把席位动作 Callable 接到 `moveSeat` / `adminKick` / `addBots`，不再重复连接席位右键事件。
 - `scripts/ui/table_actions_view.gd`：按阶段构建叫分、明牌、出牌、不要、提示、托管、地主指定、先手和房间操作按钮；送礼不再占用底部操作区。
-- `scripts/ui/table_counter_view.gd`：构建 15 点记牌器，兼容 JSON 字符串键并显示“已出 / 剩余”。
+- `scripts/ui/table_counter_view.gd`：构建 15 点记牌器，兼容整数及 JSON 字符串点数键，只显示外部剩余张数并复用格子。
 - `scripts/ui/table_status_view.gd`：渲染顶栏、阶段提示与三条对局概览。
 - `scripts/ui/table_countdown_view.gd`：渲染真人回合计时和托管动作预览倒计时，只换算本地显示时间。
 - `scripts/ui/table_center_view.gd`：构建地主底牌、地主牌组、当前出牌和结算摘要。
@@ -238,6 +254,9 @@ ddz-main/
 
 - 传输：Godot `ENetConnection` / `ENetPacketPeer`。
 - 报文：Godot 原生 Variant 二进制 Dictionary，编解码见 `scripts/net/protocol.gd`（`var_to_bytes` / `bytes_to_var`）。协议与 Godot 版本绑定，不兼容旧 JSON 客户端；状态消息使用 `seq/base/patch/full`，客户端按序号合并顶层字段，断档时发送 `resync` 获取全量。
+- 六种礼物共用原有 `gift` 动作。ENet 通过 `event_received("gift", data)` 将服务器确认的事件发给全房，含 `id/fromSeat/toSeat/itemId`。客户端按事件 ID 去重，不从动作回执、历史、重连或重同步快照补播。
+- `addBots` 的 `aiLevel` 保留 `classic`（经典AI，默认）和 `advanced`（战术AI）以兼容协议，未知策略返回 400。策略与显示名独立。
+- 新增 `renameBot` 动作，参数为 `targetId` 和 `name`。服务器以当前连接核对房主，拒绝真人目标、失效 ID 及空白、超长和控制字符。修改玩家名称、追加历史，经原有快照广播并回传目标 ID 和名字。对局中不改变牌权、计时或积分。
 - 客户端入口：`scripts/ui/main.gd` 创建 `GameClient`，连接后可加入房间。
 - 本机开服：`main.gd` 创建 `EnetServer` 并监听大厅填写的端口；专用服务器可用 `--server[=端口]` 启动。常用参数另有 `--host[=端口]`、`--join=地址[:端口]`、`--room`、`--name`、`--mode`、`--account`、`--test`、`--debug`。
 - 默认端口：`27960`。
@@ -258,22 +277,26 @@ ddz-main/
 - 弹窗和系统对话框同样按场景拆分：`modal_layer.tscn` 固定遮罩/面板/标题/滚动区，规则与计分榜使用独立内容 `.tscn`（`rules_modal.tscn` / `scoreboard_modal.tscn`），导出使用 `export_dialog.tscn`；送礼使用独立的 `gift_popup.tscn` 紧凑浮层，由右键其他玩家席位触发，禁止放回底部操作区或改为全屏大弹窗，面板位置需按席位锚点避让并 clamp 到视口内。`gift_popup` 根节点必须 `MOUSE_FILTER_IGNORE`，仅内部 `Panel` 接收鼠标，关闭/送出后再次右键必须能重新打开，浮层打开时右键另一席位必须直接切换目标。席位右键统一由 `table.gd` 的 `_input()` 命中，不能依赖席位子按钮事件冒泡或席位本地 `gui_input`；浮层打开时右键空白处收起，右键另一席位直接切换目标；状态刷新仅在目标离开/换人时关闭浮层，正常刷新不得误关。新增弹窗不得在 `table.gd` 中重新拼节点，纯展示数据放对应模型脚本。
 - 游戏默认以最大化窗口启动，缩放模式为 `canvas_items` + `expand`，所有页面根节点必须保持全屏锚点。修改左右栏宽度和手牌区高度后，至少检查 1280×800、1366×768、1600×900 和最大化窗口。
 - 聊天面板的 `ChatScroll` 必须保留为 `ScrollContainer`，`ChatLog` 全量渲染房间消息（`limit <= 0`），状态未变化时不重建节点；消息更新后等待布局并自动滚到底部。
+- 右键送礼继续使用双列弹层，确认事件对应的六种动画均在 `FxLayer/GiftFx` 内绘制，未知类型与重复事件直接忽略。仅礼物积分变化时原地刷新历史、席位和本家手牌区积分，不重建手牌与席位。弹层复用相同目录的按钮，记牌器通过 `yourHand` 与 `playedCounts` 重算各点数余量。房主在底部选择经典AI或战术AI。左键 AI 席位打开改名弹窗，右键仍为送礼。等待和结算时 AI 管理按钮放在卡片下方。
 - 明牌席位使用“明”徽标和“已明牌”状态文案；悬停浮层只读、不接收鼠标事件，避免鼠标移入浮层后触发席位 `mouse_exited` 造成闪烁。地主边框优先于明牌样式，不得用明牌颜色覆盖橙色地主标记。
 - 手牌悬停/选中上浮使用 `hand_view.gd` 的目标高度 + 逐帧指数插值，不要用 `Tween` 重建整排牌；任何阶段悬停均可上浮（点击选牌仍受 `selectable` 限制），悬停牌的 `z_index` 临时置顶，鼠标离开时用原位与上浮位的命中矩形并集避免底边抖动。出牌或“不要”后必须立即调用 `clear_selection()`，不可让选中牌保持上浮；不可选牌阶段刷新手牌必须清掉旧选牌；多牌型错误返回时若选牌已清空，用 `_pending_play_ids` 恢复选择后再展示牌型按钮。
 - 出牌语音素材统一放在 `res://audio/voice/`，文件名必须与 `play_voice_model.gd` 输出的片段 key 一一对应；不要从欢乐斗地主等商业游戏直接提取原版音频。牌型到语音只由纯模型 `scripts/ui/play_voice_model.gd` 决定，`scripts/ui/components/play_voice.gd` 只缓存、顺序播放和去重；单张使用 `single_rank_<rank>.wav`（3～17，内容只读点数本身，例如 `single_rank_13.wav` = “K”、`single_rank_15.wav` = “2”），对子使用 `pair_rank_<rank>.wav`（3～15，例如 `pair_rank_3.wav` = “对三”），不要使用 `pass.wav`（“不要”），所有飞机使用 `plane.wav`（“飞机”）；叫分/加倍/明牌使用 `bid_pass.wav`、`bid_1.wav`～`bid_3.wav`、`double_card.wav`、`open_hand.wav`。
 - 出牌语音同步约定：`table.gd` 在每次权威快照刷新末尾调用 `_play_voice.sync_state(state)`；首次快照只建立基线不补播，同一动作签名不重播。Room 的 `lastAction`（`type=play/pass/bid/doubleCard/openHand` + `seq` + `seat` + `round`，叫分额外携带 `score`）是统一语音事件源：出牌按牌型映射，不要固定映射 `pass.wav`；叫分按 `score` 映射 0/1/2/3，`doubleCard`/`openHand` 各自使用独立签名；新局/结算只清空 `lastAction` 不触发“不要”。离开或切换房间调用 `reset_session()`。新增牌型先扩展纯模型和 `test_play_voice_model.gd`，再接入对应语音资源。
-- 提示音设置约定：设置入口固定在顶栏右侧（`top_bar_panel.tscn` 的 `SettingsButton`），通过 `settings_requested` 信号由 `table.gd` 调用 `ModalLayer.show_settings()`；不得把设置内容重新写进 `table.gd` 或顶栏脚本。设置内容固定为 `settings_modal.tscn`，`volume_changed` 连接 `PlayVoice.set_volume_percent()`；音量设置在 `user://mfl_audio_settings.cfg` 自动保存，默认 80%，0% 必须输出 -80 dB 静音。
+- 顶栏 `SettingsButton` 打开 `settings_modal.tscn`，`volume_changed` 连接 `PlayVoice.set_volume_percent()`，`effects_changed` 连接 `TableSounds.set_volume_percent()`。`audio_settings_store.gd` 分别读写 `voiceVolumePercent` 与 `effectsVolumePercent`，保留同一配置文件的其他字段。
 
 ## 7. 测试与验收
 
 所有命令在仓库根目录执行。PowerShell 无头测试模板：
 
 ```powershell
-$env:APPDATA='D:\software\Godot\doudizhu\ddz-main\.godot-test-run\appdata'
-$env:LOCALAPPDATA='D:\software\Godot\doudizhu\ddz-main\.godot-test-run\localappdata'
-$env:TEMP='D:\software\Godot\doudizhu\ddz-main\.godot-test-run\temp'
-$env:TMP=$env:TEMP
-& 'D:\software\Godot\Godot_v4.5.1-stable_win64_console.exe' --headless --path 'D:\software\Godot\doudizhu\ddz-main\godot' --script res://tests/run_ui_tests.gd
+$cache = Join-Path (Get-Location) '.godot-test-run'
+$env:APPDATA = Join-Path $cache 'appdata'
+$env:LOCALAPPDATA = Join-Path $cache 'localappdata'
+$env:TEMP = Join-Path $cache 'temp'
+$env:TMP = $env:TEMP
+New-Item -ItemType Directory -Force $env:APPDATA,$env:LOCALAPPDATA,$env:TEMP | Out-Null
+$godot = 'H:\Downloads\Godot_v4.5.1-stable_win64.exe\Godot_v4.5.1-stable_win64_console.exe'
+& $godot --headless --path godot --script res://tests/run_ui_tests.gd
 ```
 
 本地测试缓存统一放在 `.godot-test-run*` 目录；这些目录与 Godot 导入缓存均已由 `.gitignore` 排除，不得提交。
@@ -286,7 +309,29 @@ GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 pus
 - `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、历史/聊天/记牌器子场景实例化与聊天提交/滚动全量渲染回归、聊天保留至退出房间回归、手牌悬停平滑上浮/回落及选中保持回归、手牌和牌桌状态刷新，并覆盖询问阶段倒计时提示、加倍卡/明牌按钮叠加与已选禁用态、席位标记、悬停手牌浮层、地主橙色边框、右键席位送礼（底部无送礼按钮、紧凑浮层、根节点鼠标穿透、连续重开、切换目标、状态礼物列表不被清空、动作载荷与关闭）、出牌/不要后清空手牌选中、规则说明、计分榜、对局导出、手牌一览、自动提示、居中可关闭的本局结算面板（含关闭后同局不重弹、下一局重显与紧凑宽度断言），以及房间管理 UI：普通玩家/房主视角下的“去此座 / 换位 / 踢出”入口与动作载荷，以及动作语音组件回归（男声与单张 K“K”、单张 2“2”、对三“对三”、四星炸与三王炸片段顺序、所有飞机统一“飞机”、不要动作播“不要”、不叫/三分/加倍/明牌播报，首次快照不补播、重复动作不重播、明牌重复不重播、不要后可再次出牌），并覆盖顶栏齿轮打开设置、音量滑块即时应用/0% 静音/持久化读写回归。
 - `res://tests/run_net_tests.gd`：ENet 加入、广播、动作、错误、主机踢人（含被踢者收到通知与禁止重入）、退房、历史广播、增量状态、断档 `resync`、自动重连与归档传输。
 
-本轮本地无头测试结果（2026-12-18）：核心测试 `ALL TESTS PASSED`（`test_play_voice_model.gd` 覆盖单张 K“K”、单张 2“2”、不要签名与 `pass` 片段、不叫/三分/加倍/明牌签名与片段、所有飞机统一 `plane`、99 段音频资源存在性、音量 dB/持久化，以及 `lastAction` 的 type/score/seat 字段）；UI 回归 `ALL UI TESTS PASSED`（覆盖不要播报与去重、单张 K、所有飞机统一、连续不要、出牌后恢复，及既有设置/结算/送礼/选牌回归）；联机测试 `ALL NET TESTS PASSED`。
+- `res://tests/test_advanced_policy.gd` 随核心套件执行，覆盖默认等级、高级补位、拦截报单、队友让牌、明暗牌约束、底牌去重、跳过已出完座位和保留炸弹领出顺子。`res://tests/benchmark_advanced_ai.gd` 是可单独运行的三人局同牌换边对照入口。
+- `res://tests/test_finished_trick_policy.gd` 覆盖六人双地主的终手轮转、跳过已走者、接完取胜、农民让牌和反抢、地主保炸和紧急夺权。`res://tests/benchmark_six_trick.gd` 可独立执行六人同牌换边对照。
+
+本轮验收（2026-12-18，Godot 4.5.1）
+
+- 核心、UI、ENet 均通过。新增覆盖短手拆牌、公开底牌归属与 162 张牌守恒、推演超时、命名、改名权限和网络回执、音量迁移和持久化、落牌去重及礼物命中时机。
+- GL Compatibility 图形窗口验证 1600×900 六人桌与 1280×800 十二人桌。鼠标左键点击 AI 席位，改名为“战神”并验证设置界面。使用 `AudioEffectCapture` 检查混音，落牌、鸡蛋和鲜花有非零输出，音效静音后峰值为零。未通过物理扬声器试听。
+- 3～12 人各 3 局模拟自对弈均结束。实际服务器在模拟时钟下运行三人、六人、十二人各一局，增加预算后 32、98、444 次后台任务均在 1.5 秒内完成，最长分别约 1117、22、20 ms。不同硬件仍可能触发备用决策。
+- 比较战术AI与经典AI，同一副牌两阵营交换。三人 203/384 对 181/384，领先 5.73 个百分点。六人双地主、农民走两家时 134/256 对 122/256，领先 4.69 个百分点。按局合计 337/640 对 303/640，领先 5.31 个百分点，未达 10 个百分点。结果只适用于本次离线出牌对照，不含真人叫分、明牌或实时时限。
+- 复测入口为 `& $godot --headless --path godot --script res://tests/benchmark_advanced_ai.gd -- 145 96`，再从 401、501、601、701 各运行 24 组。六人使用 `res://tests/benchmark_six_trick.gd`，末尾参数分别为 `1 12 classic`、`101 12 classic`、`201 20 classic`、`301 20 classic`，再从 401、501、601、701 各运行 16 组，跳过农民须走三家的牌组。上一轮的相同牌组中，三人胜局从 97/192 变为 98/192，六人从 60/128 变为 63/128。
+
+此前版本的验收记录（保留当时名称与数据）
+
+- 导入成功。核心 `ALL TESTS PASSED`，UI `ALL UI TESTS PASSED`，联机 `ALL NET TESTS PASSED`。检查日志无脚本错误。新增覆盖 15 点数、自己出牌不重复扣减、23 段导入语音时长、三端送礼与重连不重播、并发上限、积分与选牌保持、后台任务准时执行与过期失效。
+- GL Compatibility 图形窗口检查三人桌，覆盖最大化 1920×991、1280×800、1366×768 和 1600×900。RTX 4050 Laptop GPU 限帧 60，12 个并发礼物的 90 帧绘制间隔中位数约 16.6 ms，95 分位约 18.1 ms。该样本只测绘制，不能代表所有机器或网络延迟。
+- 3～12 人每个模式 3 局高级 AI 自对弈，全部结束。实际服务端调度在模拟时钟下跑完 3、6、12 人各一局，552 次后台任务均在 1.5 秒内完成。
+- 同牌换边可用 `& $godot --headless --path godot --script res://tests/benchmark_advanced_ai.gd -- 145 96` 复测。当时的策略在 145～240 共 96 个种子、192 局中作为地主赢 52 局、作为农民赢 45 局，合计 97/192。三人模拟器直接比较出牌策略，未模拟叫分、明牌和实际计算时限。胜率接近五成，未证明高级 AI 稳定强于经典 AI。
+
+- 补充验收再次通过核心、UI 和 ENet 三套测试。模拟器原先在首名农民走完后提前清桌，已按房间规则保留终手。用真实 Room 核对 `six3` 种子 1 的 54 个动作和胜者，更新 `simulator_six3_seed_1.json`，原始 AI 评分、权重和正式房间规则保留。
+- 六人双地主、农民走两家，同一组牌各打一次地主和农民。运行 `& $godot --headless --path godot --script res://tests/benchmark_six_trick.gd -- 1 256 previous`。两边使用相同的终手轮转，对照仅关闭新终手策略。新版地主赢 163 局，农民赢 97 局，共 260/512（50.78%）。紧接出完农民且可压但无法直接出完的地主，前版压 23/27 次，新版压 0/27 次。
+- 与原始 AI 对照时将末尾三项分别换成 `1 12 classic`、`101 12 classic`、`201 20 classic` 和 `301 20 classic`。新版地主赢 35 局、农民赢 25 局，共 60/128（46.88%），原始 AI 赢 68 局。仅比较出牌，跳过农民须走三家的局，不模拟叫分、明牌和实时计算时限。终手行为有改变，样本未证明总体胜率领先。
+- 另取前版高级 AI 自对弈的 256 局（起始种子 1，末个种子 304），同一局面分别询问两版地主。排除直接接完和无牌可压的情况。地主紧随已走农民，压牌由 23/27 次降为 0/27 次。若全过将由另一位农民领出，有普通牌且无需拆炸时由 15/16 次变为 16/16 次，只有交炸或拆炸才能压时由 48/54 次变为 0/54 次。紧急交炸另有定向测试。这些是决策次数，不能推断该手必胜。
+- 三端验证六种礼物按序各到达一次、积分转移和重连去重。GL Compatibility 图形窗口在 1600×900 七人桌检查六种礼物同时飞行和命中。RTX 4050 Laptop GPU 限帧 60，混合 12 个并发礼物的 90 帧绘制等待时间中位数约 16.6 ms，95 分位约 18.9 ms。
 
 当前已知限制：
 
@@ -294,7 +339,7 @@ GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 pus
 - UI 暂未加入正式响应式断点和美术资源。
 - 3～12 人模式模板及无头端到端测试已覆盖；多人数桌位的最终布局仍需针对实际屏幕尺寸调整。
 - 动作语音资源（含叫分/加倍/明牌 6 段）已通过路径加载与片段计划测试，但无头模式不能验证扬声器实际听感；男声语速、音量滑块听感和与音效的协调需在 Godot 中运行后试听微调。
-- 本轮拆分后三套无头测试全部通过，但 headless 不能替代真实窗口交互验证；后续扩展应优先新增专职模块，避免把职责重新堆回组合根。
+- 多人局策略利用有限采样估计接牌机会，除三人和六人外尚缺分模式对照。真实跨设备局域网与扬声器听感仍待验证。
 
 
 ## 8. 维护规则（强制）

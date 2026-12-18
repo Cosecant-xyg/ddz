@@ -30,12 +30,13 @@ static func schedule_deadline(room: Room, runtime: Dictionary, now_ms: int, dela
 
 
 ## 执行一个机器人动作。返回 { handled, seat }，不广播也不修改 runtime。
-static func execute_step(room: Room) -> Dictionary:
+static func execute_step(room: Room, job = null) -> Dictionary:
 	var player: Variant = current_player(room)
 	if player == null:
 		return { "handled": false, "seat": -1 }
 	var seat := int(player.get("seat", -1))
-	var plan: Variant = BotActionPlanner.plan(room, player)
+	var prepared: Dictionary = job.result(room, player) if job != null else {}
+	var plan: Variant = BotActionPlanner.plan(room, player, prepared)
 	if plan == null:
 		return { "handled": false, "seat": seat }
 	var result: Dictionary = BotActionExecutor.execute(room, player, plan)

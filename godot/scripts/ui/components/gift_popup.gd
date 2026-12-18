@@ -44,8 +44,9 @@ func _ready() -> void:
 func show_for(target_seat: int, target_name: String, items: Array, anchor_global: Vector2) -> void:
 	_target_seat = target_seat
 	_target_name = target_name
-	_items = items.duplicate(true)
-	_render_items(_items)
+	if _items != items:
+		_items = items.duplicate(true)
+		_render_items(_items)
 	_title.text = "送给 %s" % target_name
 	_opened_frame = Engine.get_process_frames()
 	visible = true
@@ -59,7 +60,6 @@ func hide_popup() -> void:
 	visible = false
 	_target_seat = -1
 	_target_name = ""
-	_items.clear()
 
 
 func is_open() -> bool:

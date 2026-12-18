@@ -13,6 +13,13 @@ static func run(t) -> bool:
 	_played_and_remaining(t)
 	_json_string_keys(t)
 	_invalid_counts(t)
+	var before := TableCounterView.build_cells({}, 1, [{ "rank": 3 }, { "rank": 3 }, { "rank": 17 }])
+	t.eq(before[14][3], 2, "扣除本家两张 3")
+	t.eq(before[0][3], 0, "大王在本家时外面没有大王")
+	var own := TableCounterView.build_cells({ 3: 1 }, 1, [{ "rank": 3 }, { "rank": 17 }])
+	t.eq(own[14][3], before[14][3], "自己出牌不重复扣减")
+	var other := TableCounterView.build_cells({ "3": 3 }, 1, [{ "rank": 3 }, { "rank": 17 }])
+	t.eq(other[14][3], 0, "他人出一对 3 后外面归零")
 	return true
 
 

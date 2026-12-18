@@ -82,6 +82,9 @@ static func handle(room: Room, player_id, body: Dictionary) -> Dictionary:
 	if action == "adminMoveSeat":
 		return _finish_action(room, player_id, RoomAdmin.move_seat(room, player_id, body))
 
+	if action == "renameBot":
+		return _finish_action(room, player_id, RoomAdmin.rename_bot(room, player_id, body))
+
 	if action == "adminKick":
 		return _finish_action(room, player_id, RoomAdmin.kick(room, player_id, seat, body))
 
@@ -89,7 +92,7 @@ static func handle(room: Room, player_id, body: Dictionary) -> Dictionary:
 		return _finish_action(room, player_id, RoomAdmin.set_test_config(room, player_id, body))
 
 	if action == "addBots":
-		return _finish_action(room, player_id, RoomAdmin.add_bots(room))
+		return _finish_action(room, player_id, RoomAdmin.add_bots(room, str(body.get("aiLevel", "classic"))))
 
 	if action == "start" or action == "restart":
 		return _finish_action(room, player_id, RoomAdmin.start_round(room, player_id, action))

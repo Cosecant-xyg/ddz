@@ -75,5 +75,34 @@ func close_if_invalid(room_state: Dictionary) -> void:
 	_gift_popup.hide_popup()
 
 
+## 收到纯送礼增量时只刷新历史、积分与提示，避免打断选牌、悬停和正在播放的特效。
+static func scores_only(previous: Dictionary, current: Dictionary) -> bool:
+	if previous.size() != current.size() or current.get("historyReset", false):
+		return false
+	var history: Array = current.get("history", [])
+	if history.is_empty() or history.back().get("event", {}).get("type") != "gift":
+		return false
+	for key in current:
+		if key in ["history", "historySeq", "historyReset", "players", "turnRemainingMs", "phaseRemainingMs"]:
+			continue
+		if previous.get(key) != current[key]:
+			return false
+	var old_players: Array = previous.get("players", [])
+	var players: Array = current.get("players", [])
+	if old_players.size() != players.size():
+		return false
+	for index in players.size():
+		var old: Dictionary = old_players[index]
+		var player: Dictionary = players[index]
+		if player == old:
+			continue
+		var updated := old.duplicate()
+		updated["score"] = player.get("score")
+		updated["roundStartScore"] = player.get("roundStartScore")
+		if updated != player:
+			return false
+	return true
+
+
 func handle_gift_selected(target_seat: int, item_id: String, send_action: Callable) -> void:
 	send_action.call({ "action": "gift", "targetSeat": target_seat, "itemId": item_id })

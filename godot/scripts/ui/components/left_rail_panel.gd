@@ -43,9 +43,9 @@ func is_expanded() -> bool:
 	return _expanded
 
 
-func render_counter(played_counts, decks: int) -> void:
+func render_counter(played_counts, decks: int, hand: Array) -> void:
 	if _counter_panel != null:
-		_counter_panel.render_counts(played_counts, decks)
+		_counter_panel.render_counts(played_counts, decks, hand)
 
 
 func render_test_panel(state: Dictionary) -> void:

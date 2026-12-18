@@ -18,7 +18,7 @@ const BotTurnPlanner = preload("res://scripts/server/bot_turn_planner.gd")
 ## - play + cards/combo
 ## - pass
 ## - null：当前无法决策
-static func plan(room: Room, player: Dictionary) -> Variant:
+static func plan(room: Room, player: Dictionary, prepared: Dictionary = {}) -> Variant:
 	var seat := int(player.get("seat", -1))
 	if seat < 0:
 		return null
@@ -51,7 +51,9 @@ static func plan(room: Room, player: Dictionary) -> Variant:
 				"score": 0 if has_positive else 1,
 			}
 		"playing":
-			var agent_action: Variant = Agent.choose_bot_action(room, seat)
+			var agent_action: Variant = prepared
+			if prepared.is_empty():
+				agent_action = Agent.choose_bot_action(room, seat, str(player.get("aiLevel", "classic")))
 			if agent_action != null and agent_action.get("action") == "play" \
 					and agent_action.get("move") != null:
 				return {
