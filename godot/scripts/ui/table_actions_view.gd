@@ -177,32 +177,82 @@ static func build(
 		advanced.pressed.connect(func() -> void:
 			send_action.call({ "action": "addBots", "aiLevel": "advanced" }))
 		actions.add_child(advanced)
-	if phase == "ended":
-		if bool(state.get("canRestart", false)):
-			var restart := UiTheme.make_button("开始下一局", true)
-			restart.pressed.connect(func() -> void:
-				send_action.call({ "action": "restart" }))
-			actions.add_child(restart)
+	if phase == "waiting" or phase == "ended":
+		var host_view := bool(state.get("canManageRoom", false))
+		if not host_view and bool(state.get("canToggleReady", false)):
+			var ready := bool(state.get("yourReady", false))
+			var ready_button := UiTheme.make_button("取消准备" if ready else "准备", not ready)
+			if ready:
+				ready_button.theme_type_variation = &"GhostButton"
+			ready_button.tooltip_text = "准备后房主才能开始；点击可切换状态"
+			ready_button.pressed.connect(func() -> void:
+				send_action.call({ "action": "setReady", "ready": not ready }))
+			actions.add_child(ready_button)
+		elif phase == "ended":
+			if bool(state.get("canRestart", false)):
+				var restart := UiTheme.make_button("开始下一局", true)
+				restart.pressed.connect(func() -> void:
+					send_action.call({ "action": "restart" }))
+				actions.add_child(restart)
+			elif host_view:
+				var mode: Dictionary = state.get("mode", {})
+				var required := int(mode.get("playerCount", 0))
+				var online := 0
+				for player in state.get("players", []):
+					if not bool(player.get("empty", false)):
+						online += 1
+				if online < required:
+					actions.add_child(UiTheme.make_label(
+						"等待玩家：%d / %d" % [online, required],
+						14,
+						UiTheme.MUTED
+					))
+				else:
+					actions.add_child(UiTheme.make_label(
+						"等待其他玩家准备（%d/%d）" % [
+							int(state.get("readyCount", 0)),
+							int(state.get("readyRequired", maxi(0, required - 1))),
+						],
+						14,
+						UiTheme.MUTED
+					))
+			else:
+				actions.add_child(UiTheme.make_label(
+					"等待主机开始下一局……",
+					14,
+					UiTheme.MUTED
+				))
+		elif bool(state.get("canStart", false)):
+			var start := UiTheme.make_button("开始游戏", true)
+			start.pressed.connect(func() -> void:
+				send_action.call({ "action": "start" }))
+			actions.add_child(start)
+		elif host_view:
+			var mode: Dictionary = state.get("mode", {})
+			var required := int(mode.get("playerCount", 0))
+			var online := 0
+			for player in state.get("players", []):
+				if not bool(player.get("empty", false)):
+					online += 1
+			if online < required:
+				actions.add_child(UiTheme.make_label(
+					"等待玩家：%d / %d" % [online, required],
+					14,
+					UiTheme.MUTED
+				))
+			else:
+				actions.add_child(UiTheme.make_label(
+					"等待其他玩家准备（%d/%d）" % [
+						int(state.get("readyCount", 0)),
+						int(state.get("readyRequired", maxi(0, required - 1))),
+					],
+					14,
+					UiTheme.MUTED
+				))
 		else:
 			actions.add_child(UiTheme.make_label(
-				"等待主机开始下一局……",
+				"等待房主开始游戏……",
 				14,
 				UiTheme.MUTED
 			))
-	elif phase == "waiting" and bool(state.get("canStart", false)):
-		var start := UiTheme.make_button("开始游戏", true)
-		start.pressed.connect(func() -> void:
-			send_action.call({ "action": "start" }))
-		actions.add_child(start)
-	elif phase == "waiting":
-		var mode: Dictionary = state.get("mode", {})
-		var online := 0
-		for player in state.get("players", []):
-			if not bool(player.get("empty", false)):
-				online += 1
-		actions.add_child(UiTheme.make_label(
-			"等待玩家：%d / %d" % [online, int(mode.get("playerCount", 0))],
-			14,
-			UiTheme.MUTED
-		))
 	return play_button

@@ -14,7 +14,7 @@ const PetalModel = preload("res://scripts/ui/background_petal_model.gd")
 ## 整个花絮层的额外透明度倍率。
 @export_range(0.0, 1.5, 0.05) var opacity_scale := 0.88
 ## 绘制轮廓的细分段数；越高越圆滑，但只建议在 8～16 之间微调。
-@export_range(6, 18, 1) var outline_segments := 10
+@export_range(6, 24, 1) var outline_segments := 10
 ## 固定为 0 时每次启动随机取种；调试观感时可填写固定整数。
 @export var random_seed := 0
 
@@ -111,58 +111,71 @@ func _draw() -> void:
 		draw_color.a = clampf(float(pose.get("alpha", 0.0)) * opacity_scale, 0.0, 1.0)
 		if draw_color.a <= 0.004:
 			continue
-		var local_points := _petal_polygon(
-			float(petal.get("length", 20.0)),
-			float(petal.get("width", 3.0)),
-			float(petal.get("curvature", 0.0)),
-			float(petal.get("shapePower", 1.8)))
-		var world_points := PackedVector2Array()
+		var geometry := PetalModel.shape_geometry(petal, outline_segments)
 		var origin: Vector2 = pose.get("position", Vector2.ZERO)
 		var rotation := float(pose.get("rotation", 0.0))
-		var cosine := cos(rotation)
-		var sine := sin(rotation)
-		for local in local_points:
-			world_points.append(Vector2(
-				local.x * cosine - local.y * sine + origin.x,
-				local.x * sine + local.y * cosine + origin.y))
-		draw_colored_polygon(world_points, draw_color)
-		_draw_petal_highlight(world_points, draw_color, local_points.size())
+		var stroke_width := maxf(float(geometry.get("strokeWidth", 1.0)), 0.55)
+		for polygon in geometry.get("polygons", []):
+			var world_points := _transform_points(polygon, origin, rotation)
+			_fill_polygon(world_points, draw_color)
+		for line in geometry.get("lines", []):
+			var world_line := _transform_points(line, origin, rotation)
+			if world_line.size() >= 2:
+				draw_polyline(world_line, draw_color, stroke_width, true)
+		var highlight_color := draw_color
+		highlight_color.a = minf(draw_color.a * 0.34, 0.28)
+		for highlight in geometry.get("highlights", []):
+			var world_highlight := _transform_points(highlight, origin, rotation)
+			if world_highlight.size() >= 2:
+				draw_polyline(world_highlight, highlight_color, 0.8, true)
 
 
-func _petal_polygon(length: float, width: float, curvature: float, shape_power: float) -> PackedVector2Array:
-	var segments := maxi(outline_segments, 6)
-	var half_length := length * 0.5
-	var bend := curvature * width * 2.5
-	var top_edge := PackedVector2Array()
-	var bottom_edge := PackedVector2Array()
-	for step in range(segments + 1):
-		var t := float(step) / float(segments)
-		var taper := pow(maxf(sin(PI * t), 0.0), maxf(shape_power, 0.1))
-		var half_width := width * 0.5 * taper
-		var x := lerpf(-half_length, half_length, t)
-		var center_y := sin(PI * t) * bend
-		top_edge.append(Vector2(x, center_y - half_width))
-		bottom_edge.append(Vector2(x, center_y + half_width))
-	var polygon := PackedVector2Array()
-	for point in top_edge:
-		polygon.append(point)
-	for index in range(bottom_edge.size() - 1, -1, -1):
-		polygon.append(bottom_edge[index])
-	return polygon
+func _transform_points(points: PackedVector2Array, origin: Vector2, rotation: float) -> PackedVector2Array:
+	var transformed := PackedVector2Array()
+	var cosine := cos(rotation)
+	var sine := sin(rotation)
+	for point in points:
+		transformed.append(Vector2(
+			point.x * cosine - point.y * sine + origin.x,
+			point.x * sine + point.y * cosine + origin.y
+		))
+	return transformed
 
 
-func _draw_petal_highlight(world_points: PackedVector2Array, color: Color, point_count: int) -> void:
-	if world_points.is_empty() or point_count < 4:
+func _fill_polygon(points: PackedVector2Array, color: Color) -> void:
+	var clean := _dedupe_polygon(points)
+	if clean.size() < 3:
 		return
-	var half := point_count / 2
-	var vein := PackedVector2Array()
-	for offset in 5:
-		var t := float(offset) / 4.0
-		var index := clampi(roundi(lerpf(1.0, half - 2.0, t)), 0, half - 1)
-		# 上边缘与下边缘对应点取中线，提亮一条很淡的纤维感高光。
-		var lower_index := point_count - 1 - index
-		vein.append((world_points[index] + world_points[lower_index]) * 0.5)
-	if vein.size() >= 2:
-		var highlight := color
-		highlight.a = minf(color.a * 0.34, 0.28)
-		draw_polyline(vein, highlight, 0.8, true)
+	# 复杂花瓣和梅花轮廓先做规范化三角化；若仍失败则退回轮廓绘制，避免引擎报错。
+	if Geometry2D.is_polygon_clockwise(clean):
+		var reversed := PackedVector2Array()
+		for index in range(clean.size() - 1, -1, -1):
+			reversed.append(clean[index])
+		clean = reversed
+	var indices := Geometry2D.triangulate_polygon(clean)
+	if not indices.is_empty():
+		var triangle_colors := PackedColorArray([color, color, color])
+		for index in range(0, indices.size(), 3):
+			var a: Vector2 = clean[indices[index]]
+			var b: Vector2 = clean[indices[index + 1]]
+			var c: Vector2 = clean[indices[index + 2]]
+			if absf((b - a).cross(c - a)) <= 0.0001:
+				continue
+			# 直接绘制已三角化的面，避免 draw_colored_polygon 再次三角化时报错。
+			draw_primitive(
+				PackedVector2Array([a, b, c]),
+				triangle_colors,
+				PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+			)
+		return
+	draw_polyline(clean, color, 1.1, true)
+
+
+func _dedupe_polygon(points: PackedVector2Array) -> PackedVector2Array:
+	var clean := PackedVector2Array()
+	for point in points:
+		if clean.is_empty() or clean[clean.size() - 1].distance_squared_to(point) > 0.000001:
+			clean.append(point)
+	if clean.size() > 1 and clean[0].distance_squared_to(clean[clean.size() - 1]) <= 0.000001:
+		clean.remove_at(clean.size() - 1)
+	return clean

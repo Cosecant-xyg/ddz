@@ -124,3 +124,29 @@ static func _disconnect(t) -> void:
 		"断线写入房间历史")
 	var repeated := RoomMembership.mark_disconnected(room, "p1")
 	t.eq(repeated["handled"], false, "重复断线不重复写历史")
+
+static func _ready_auto_sync(t) -> void:
+	var room := Room.new("READY1", "classic3")
+	RoomMembership.join(room, "host", "主机")
+	RoomMembership.join(room, "guest", "客人")
+	t.eq(room.players["guest"]["ready"], true, "新加入玩家自动准备")
+	room.players["guest"]["ready"] = false
+	room.phase = "waiting"
+	RoomMembership.join(room, "guest", "客人")
+	t.eq(room.players["guest"]["ready"], true, "等待阶段重连自动准备")
+	room.players["guest"]["ready"] = false
+	room.phase = "ended"
+	RoomMembership.join(room, "guest", "客人")
+	t.eq(room.players["guest"]["ready"], true, "结束阶段重连自动准备")
+	room.players["guest"]["ready"] = false
+	room.phase = "playing"
+	RoomMembership.join(room, "guest", "客人")
+	t.eq(room.players["guest"]["ready"], false, "对局中重连不改变准备状态")
+	room.phase = "waiting"
+	var added := room.add_simulated_users("classic")
+	t.ok(added > 0, "空位可补充 AI")
+	var bots_ready := true
+	for player in room.players.values():
+		if bool(player.get("isBot", false)) and not bool(player.get("ready", false)):
+			bots_ready = false
+	t.ok(bots_ready, "AI 席位自动准备")

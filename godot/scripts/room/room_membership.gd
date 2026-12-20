@@ -55,6 +55,7 @@ static func add_simulated_users(room, level: String = "classic") -> int:
 				"name": name,
 				"seat": seat,
 				"connected": true,
+				"ready": true,
 				"isBot": true,
 				"aiLevel": level,
 				"score": room.INITIAL_SCORE,

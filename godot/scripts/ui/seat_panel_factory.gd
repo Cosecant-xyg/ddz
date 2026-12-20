@@ -121,6 +121,10 @@ static func occupied(
 	var extras: PackedStringArray = []
 	if not connected:
 		extras.append("离线")
+	if (phase == "waiting" or phase == "ended") \
+			and not bool(player.get("isHost", false)) \
+			and bool(player.get("isReady", false)):
+		extras.append("已准备")
 	var bid_value = bids[seat] if seat < bids.size() else null
 	if bid_value != null:
 		extras.append("叫 %s" % ("不叫" if int(bid_value) == 0 else "%d 分" % int(bid_value)))

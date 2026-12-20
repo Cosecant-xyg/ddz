@@ -31,6 +31,8 @@ func _initialize() -> void:
 	await _test_feature_panel()
 	await _test_hand_hover_animation()
 	await _test_hand_drag_selection()
+	await _test_hand_centering()
+	await _test_ready_actions()
 	await _test_background_petals()
 	await _test_play_voice()
 	await _test_advanced_job()
@@ -1332,6 +1334,94 @@ func _test_feature_panel() -> void:
 	table.queue_free()
 
 
+func _test_hand_centering() -> void:
+	print("=== 手牌居中 ===")
+	var HandView = load("res://scripts/ui/hand_view.gd")
+	var hand = HandView.new()
+	hand.size = Vector2(640, 110)
+	root.add_child(hand)
+	await process_frame
+	hand.set_cards([
+		{ "id": "center-a", "rank": 10, "label": "10", "suit": "S" },
+	], false)
+	await process_frame
+	hand.call("_layout")
+	var one_view = hand.get("_views")[0]
+	var card_w: float = one_view.size.x
+	var one_center: float = float(one_view.position.x) + card_w * 0.5
+	_check(absf(one_center - hand.size.x * 0.5) < 1.0, "单张手牌水平居中")
+	hand.set_cards([
+		{ "id": "center-a", "rank": 10, "label": "10", "suit": "S" },
+		{ "id": "center-b", "rank": 9, "label": "9", "suit": "H" },
+		{ "id": "center-c", "rank": 8, "label": "8", "suit": "C" },
+		{ "id": "center-d", "rank": 7, "label": "7", "suit": "D" },
+		{ "id": "center-e", "rank": 6, "label": "6", "suit": "S" },
+	], false)
+	await process_frame
+	hand.call("_layout")
+	var views: Array = hand.get("_views")
+	var left := float(views[0].position.x)
+	var right := float(views[views.size() - 1].position.x) + card_w
+	_check(absf(left - (hand.size.x - right)) < 1.0, "多张手牌整体左右留白对称")
+	hand.queue_free()
+
+
+func _test_ready_actions() -> void:
+	print("=== 联机准备按钮 ===")
+	var ActionsView = load("res://scripts/ui/table_actions_view.gd")
+	var noop_seat := func(_seat: int) -> String: return ""
+	var noop_hint := func() -> void: pass
+	var noop_play := func() -> void: pass
+	var noop_clear := func() -> void: pass
+	var noop_toggle := func(label: String, enabled: bool, action: String) -> Button:
+		var button := Button.new()
+		button.text = label
+		button.pressed.connect(func() -> void: pass)
+		return button
+	var host_box := HFlowContainer.new()
+	root.add_child(host_box)
+	ActionsView.build(host_box, {
+		"phase": "waiting", "canManageRoom": true, "canStart": true,
+		"canToggleReady": false, "yourReady": true, "readyCount": 2, "readyRequired": 2,
+		"mode": { "playerCount": 3 },
+		"players": [{ "empty": false }, { "empty": false }, { "empty": false }],
+	}, [], noop_seat, func(_body: Dictionary) -> void: pass, noop_hint, noop_play, noop_clear, noop_toggle)
+	_check(_find_button(host_box, "开始游戏") != null, "全员准备时房主看到开始游戏")
+	host_box.queue_free()
+
+	var guest_sent: Array = []
+	var guest_box := HFlowContainer.new()
+	root.add_child(guest_box)
+	ActionsView.build(guest_box, {
+		"phase": "waiting", "canManageRoom": false, "canStart": false,
+		"canToggleReady": true, "yourReady": false, "readyCount": 1, "readyRequired": 2,
+		"mode": { "playerCount": 3 },
+		"players": [{ "empty": false }, { "empty": false }, { "empty": false }],
+	}, [], noop_seat, func(body: Dictionary) -> void: guest_sent.append(body), noop_hint, noop_play, noop_clear, noop_toggle)
+	var ready_button := _find_button(guest_box, "准备")
+	_check(ready_button != null, "未准备的非房主看到准备按钮")
+	if ready_button != null:
+		ready_button.emit_signal("pressed")
+	_check(guest_sent.size() == 1 and str(guest_sent[0].get("action", "")) == "setReady" \
+		and bool(guest_sent[0].get("ready", false)), "点击准备发送 setReady=true")
+	guest_box.queue_free()
+
+	var cancel_box := HFlowContainer.new()
+	root.add_child(cancel_box)
+	ActionsView.build(cancel_box, {
+		"phase": "ended", "canManageRoom": false, "canStart": false, "canRestart": false,
+		"canToggleReady": true, "yourReady": true, "readyCount": 2, "readyRequired": 2,
+		"mode": { "playerCount": 3 },
+		"players": [{ "empty": false }, { "empty": false }, { "empty": false }],
+	}, [], noop_seat, func(body: Dictionary) -> void: guest_sent.append(body), noop_hint, noop_play, noop_clear, noop_toggle)
+	var cancel_button := _find_button(cancel_box, "取消准备")
+	_check(cancel_button != null, "已准备的非房主看到取消准备按钮")
+	if cancel_button != null:
+		cancel_button.emit_signal("pressed")
+	_check(guest_sent.size() == 2 and str(guest_sent[1].get("action", "")) == "setReady" \
+		and not bool(guest_sent[1].get("ready", true)), "点击取消准备发送 setReady=false")
+	cancel_box.queue_free()
+
 func _test_hand_drag_selection() -> void:
 	print("=== 滑过选牌 ===")
 	var HandView = load("res://scripts/ui/hand_view.gd")
@@ -1405,22 +1495,42 @@ func _test_background_petals() -> void:
 	rng.seed = 20261220
 	var field_size := Vector2(1280, 800)
 	var petals: Array = []
-	for index in 36:
+	for index in 180:
 		petals.append(PetalModel.make_petal(rng, field_size, index))
-	_check(petals.size() == 36, "花絮模型可批量生成随机花絮")
-	var shapes: Dictionary = {}
+	_check(petals.size() == 180, "花絮模型可批量生成随机花絮")
+	var kinds: Dictionary = {}
+	var params_by_kind: Dictionary = {}
 	var colors: Dictionary = {}
-	var all_elongated := true
+	var all_shapes_valid := true
 	var all_fall_and_fade := true
+	var palette: Array = PetalModel.COLOR_PALETTE
 	for petal in petals:
+		var kind := str(petal.get("shapeKind", ""))
 		var length := float(petal.get("length", 0.0))
 		var width := float(petal.get("width", 0.0))
-		if length < 12.0 or width <= 0.0 or length / width < 4.0:
-			all_elongated = false
-		shapes["%.1f:%.1f:%.2f:%.2f" % [
-			length, width, float(petal.get("curvature", 0.0)), float(petal.get("shapePower", 0.0))
-		]] = true
-		colors[str(petal.get("color", Color.WHITE))] = true
+		var ratio := length / maxf(width, 0.001)
+		var params: Dictionary = petal.get("shapeParams", {})
+		kinds[kind] = true
+		if not params_by_kind.has(kind):
+			params_by_kind[kind] = {}
+		params_by_kind[kind][str(params)] = true
+		var geometry: Dictionary = PetalModel.shape_geometry(petal, 12)
+		var has_shape: bool = not (geometry.get("polygons", []) as Array).is_empty() or not (geometry.get("lines", []) as Array).is_empty()
+		if kind == "fluff":
+			if ratio < 5.2:
+				all_shapes_valid = false
+		elif ratio < 1.8:
+			all_shapes_valid = false
+		if kind not in PetalModel.SHAPE_KINDS or not has_shape or params.is_empty():
+			all_shapes_valid = false
+		var color: Color = petal.get("color", Color.BLACK)
+		var color_allowed := false
+		for palette_color in palette:
+			if color.is_equal_approx(palette_color):
+				color_allowed = true
+		if not color_allowed:
+			all_shapes_valid = false
+		colors[str(color)] = true
 		var pose_start: Dictionary = PetalModel.pose_at(petal, field_size, 0.0)
 		var duration := float(petal.get("duration", 1.0))
 		var pose_fade: Dictionary = PetalModel.pose_at(petal, field_size, duration * 0.86)
@@ -1432,8 +1542,10 @@ func _test_background_petals() -> void:
 				or float(pose_fade.get("alpha", 1.0)) >= float(pose_start.get("alpha", 0.0)) \
 				or float(pose_end.get("alpha", 1.0)) > 0.02:
 			all_fall_and_fade = false
-	_check(all_elongated, "随机花絮全部保持长条形状")
-	_check(shapes.size() >= 20, "花絮的长度、宽度、弯曲和收尖规则随机且不完全相同")
+	_check(kinds.size() == 6, "六种花絮形状都会随机出现")
+	for kind in PetalModel.SHAPE_KINDS:
+		_check(int(params_by_kind.get(kind, {}).size()) >= 3, "形状 %s 的参数随机变化" % kind)
+	_check(all_shapes_valid, "所有形状几何非空、保持长条比例且颜色只使用淡粉或白色")
 	_check(colors.size() >= 2, "花絮随机使用淡粉色和白色")
 	_check(all_fall_and_fade, "花絮会飘落到一定高度后逐渐变淡消失")
 	var alpha_start := float(PetalModel.pose_at(petals[0], field_size, 0.0).get("alpha", 0.0))
@@ -1442,19 +1554,19 @@ func _test_background_petals() -> void:
 
 	var field = PetalField.new()
 	field.size = Vector2(640, 360)
+	field.random_seed = 17
 	root.add_child(field)
 	await process_frame
 	_check(field.mouse_filter == Control.MOUSE_FILTER_IGNORE, "花絮绘制层不拦截鼠标")
 	field.set_process(false)
 	field.call("reset_field")
 	field.call("spawn_petal")
-	_check(int(field.call("get_petal_count")) == 1, "花絮场可生成单条花絮")
+	_check(int(field.call("get_petal_count")) == 1, "花絮场可生成单个花絮")
 	field.call("_process", 0.1)
 	var count_before_expire := int(field.call("get_petal_count"))
 	field.call("_process", 100.0)
 	_check(count_before_expire == 1 and int(field.call("get_petal_count")) == 0, "花絮超过寿命后自动清理")
 	field.queue_free()
-
 
 func _test_hand_hover_animation() -> void:
 	print("=== 手牌悬停动画 ===")

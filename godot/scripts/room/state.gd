@@ -55,6 +55,11 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"canStart": StateAbilities.can_start(room, viewer_id),
 		"canRestart": StateAbilities.can_restart(room, viewer_id),
 		"canManageRoom": StateAbilities.can_manage_room(room, viewer_id),
+		"canToggleReady": StateAbilities.can_toggle_ready(room, viewer_player),
+		"yourReady": StateAbilities.player_is_ready(room, viewer_id) if viewer_player != null else false,
+		"allReady": StateAbilities.all_non_host_ready(room),
+		"readyCount": _ready_count(room),
+		"readyRequired": maxi(0, int(mode.get("playerCount", 0)) - 1),
 		"canSwitchSeat": StateAbilities.can_switch_seat(room, viewer_player),
 		"turnSeat": room.turnSeat,
 		"turnDeadline": room.turnDeadline,
@@ -117,6 +122,18 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"historySeq": room.historySeq,
 		"archiveCount": room.roundArchives.size(),
 	}
+
+
+static func _ready_count(room: Room) -> int:
+	var count := 0
+	for player_id in room.seats:
+		if player_id == null or player_id == "":
+			continue
+		if room.hostId != null and room.hostId == player_id:
+			continue
+		if StateAbilities.player_is_ready(room, player_id):
+			count += 1
+	return count
 
 
 static func _sorted_double_card_seats(room: Room) -> Array:

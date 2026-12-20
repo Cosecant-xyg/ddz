@@ -94,6 +94,9 @@ static func handle(room: Room, player_id, body: Dictionary) -> Dictionary:
 	if action == "addBots":
 		return _finish_action(room, player_id, RoomAdmin.add_bots(room, str(body.get("aiLevel", "classic"))))
 
+	if action == "setReady":
+		return _finish_action(room, player_id, RoomAdmin.set_ready(room, player_id, body))
+
 	if action == "start" or action == "restart":
 		return _finish_action(room, player_id, RoomAdmin.start_round(room, player_id, action))
 

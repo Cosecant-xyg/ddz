@@ -5,10 +5,8 @@ const Modes = preload("res://scripts/core/modes.gd")
 const Room = preload("res://scripts/room/room.gd")
 const RoomAdmin = preload("res://scripts/server/room_admin.gd")
 
-
 static func title() -> String:
 	return "房间管理用例"
-
 
 static func _room(mode_id: String = "classic3") -> Room:
 	var room := Room.new("ADMIN", mode_id)
@@ -28,7 +26,6 @@ static func _room(mode_id: String = "classic3") -> Room:
 	room.hostId = "p0"
 	return room
 
-
 static func run(t) -> bool:
 	_self_move(t)
 	_admin_move_and_kick(t)
@@ -36,8 +33,8 @@ static func run(t) -> bool:
 	_add_bots(t)
 	_rename_bot(t)
 	_start_round(t)
+	_ready_and_start_rules(t)
 	return true
-
 
 static func _self_move(t) -> void:
 	var room := _room()
@@ -64,7 +61,6 @@ static func _self_move(t) -> void:
 	t.eq(bot["statusCode"], 403, "机器人不能自主换座")
 	var invalid := RoomAdmin.move_self(room, "p0", room.players["p0"], { "targetSeat": 99 })
 	t.eq(invalid["statusCode"], 400, "越界目标座位被拒绝")
-
 
 static func _admin_move_and_kick(t) -> void:
 	var room := _room()
@@ -97,7 +93,6 @@ static func _admin_move_and_kick(t) -> void:
 	t.eq(bot["ok"], true, "主机可移除机器人")
 	t.eq(bot_room.kickedIds.size(), 0, "机器人不进禁入列表")
 
-
 static func _test_config(t) -> void:
 	var room := _room("six3test")
 	var denied := RoomAdmin.set_test_config(room, "p1", { "config": { "farmerHandCount": 26, "landlordWinNeed": 1 } })
@@ -112,7 +107,6 @@ static func _test_config(t) -> void:
 	var normal := _room()
 	var not_test := RoomAdmin.set_test_config(normal, "p0", { "config": Modes.DEFAULT_TEST_CONFIG })
 	t.eq(not_test["statusCode"], 409, "普通模式不能修改测试配置")
-
 
 static func _add_bots(t) -> void:
 	var room := Room.new("BOTS", "classic3")
@@ -129,7 +123,6 @@ static func _add_bots(t) -> void:
 	room.phase = "playing"
 	var busy := RoomAdmin.add_bots(room)
 	t.eq(busy["statusCode"], 409, "对局中不能补 AI")
-
 
 static func _rename_bot(t) -> void:
 	var room := _room()
@@ -152,7 +145,6 @@ static func _rename_bot(t) -> void:
 	RoomAdmin.kick(room, "p0", 0, { "seat": 2 })
 	t.eq(RoomAdmin.rename_bot(room, "p0", body).statusCode, 404, "机器人离开后不能改名")
 
-
 static func _start_round(t) -> void:
 	var room := _room()
 	var started := RoomAdmin.start_round(room, "p0", "start")
@@ -166,3 +158,30 @@ static func _start_round(t) -> void:
 	test_room.players["p2"]["connected"] = false
 	var offline := RoomAdmin.start_round(test_room, "p0", "start")
 	t.eq(offline["statusCode"], 409, "有成员离线时不能开始")
+
+static func _ready_and_start_rules(t) -> void:
+	var room := _room()
+	# 该用例验证真人准备门槛；机器人由规则视为始终就绪。
+	for seat in [1, 2]:
+		room.players[room.seats[seat]]["isBot"] = false
+	for player in room.players.values():
+		player["ready"] = false
+	var waiting := RoomAdmin.start_round(room, "p0", "start")
+	t.eq(waiting["statusCode"], 409, "非房主未全部准备时房主不能开始")
+	t.eq(RoomAdmin.set_ready(room, "p0", { "ready": true }).ok, false, "房主不能设置准备")
+	t.eq(RoomAdmin.set_ready(room, room.seats[1], { "ready": "yes" }).statusCode, 400, "准备值必须是布尔")
+	room.players[room.seats[1]]["isBot"] = true
+	t.eq(RoomAdmin.set_ready(room, room.seats[1], {}).statusCode, 403, "机器人无需手动准备")
+	room.players[room.seats[1]]["isBot"] = false
+	var ready := RoomAdmin.set_ready(room, room.seats[1], { "ready": true })
+	t.eq(ready["ok"] and bool(room.players[room.seats[1]]["ready"]), true, "非房主可以准备")
+	var cancel := RoomAdmin.set_ready(room, room.seats[1], { "ready": false })
+	t.eq(cancel["ok"] and bool(cancel.get("clearAutoRestart", false)), true, "取消准备会请求清理自动重开")
+	t.eq(bool(room.players[room.seats[1]]["ready"]), false, "取消准备写入玩家状态")
+	room.players[room.seats[1]]["ready"] = true
+	room.players[room.seats[2]]["ready"] = true
+	room.phase = "ended"
+	var restarted := RoomAdmin.start_round(room, "p0", "restart")
+	t.eq(restarted["ok"], true, "全员准备后房主可开始下一局")
+	room.phase = "playing"
+	t.eq(RoomAdmin.set_ready(room, room.seats[1], { "ready": false }).statusCode, 409, "对局中不能取消准备")

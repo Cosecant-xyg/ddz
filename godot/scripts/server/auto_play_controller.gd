@@ -8,6 +8,7 @@ const Room = preload("res://scripts/room/room.gd")
 const State = preload("res://scripts/room/state.gd")
 const AutomationPlanner = preload("res://scripts/server/automation_planner.gd")
 const AutoPlayPlanner = preload("res://scripts/server/auto_play_planner.gd")
+const StateAbilities = preload("res://scripts/room/state_abilities.gd")
 
 
 static func auto_play_seat_for_phase(room: Room) -> Variant:
@@ -50,7 +51,9 @@ static func can_auto_restart(room: Room) -> bool:
 	if host_seat < 0 or not room.keepAutoPlaySeats.has(host_seat):
 		return false
 	var required := int(room.mode_of()["playerCount"])
-	return room.player_count() == required and room.connected_count() == required
+	return room.player_count() == required \
+		and room.connected_count() == required \
+		and StateAbilities.all_non_host_ready(room)
 
 
 static func auto_restart_deadline(room: Room, now_ms: int, delay_ms: int) -> int:

@@ -81,6 +81,12 @@ static func run(t) -> bool:
 	room.turnSeat = first
 	play_first_card(room, first)
 	t.eq(room.phase, "ended", "地主出完即获胜")
+	var non_host_ready := true
+	for seat in range(1, room.seats.size()):
+		var id = room.seats[seat]
+		if id != null and not bool(room.players[id].get("isBot", false)) and not bool(room.players[id].get("ready", false)):
+			non_host_ready = false
+	t.ok(non_host_ready, "局末所有非房主真人自动准备")
 	t.eq(room.winnerSeat, first, "胜者是地主")
 	t.ok(room.settlement != null, "生成结算")
 	t.eq(room.settlement["landlordWon"], true, "地主阵营获胜")
@@ -148,9 +154,13 @@ static func run(t) -> bool:
 	t.ok(entitlements_ok, "地主按名额拿牌（26 + 3 × 名额）")
 
 	print("=== 重新发牌与重置 ===")
+	six.players["p1"]["isBot"] = false
+	six.players["p1"]["ready"] = true
 	six.make_round()
+	t.eq(six.players["p1"]["ready"], false, "新局开始时非房主真人准备被清空")
 	t.eq(six.round, 2, "进入第 2 局")
 	t.eq(six.settlement, null, "新局清空结算")
 	six.reset_to_waiting()
 	t.eq(six.phase, "waiting", "重置回等待")
+	t.eq(six.players["p1"]["ready"], true, "重置回等待后非房主真人自动准备")
 	return true

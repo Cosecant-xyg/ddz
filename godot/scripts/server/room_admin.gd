@@ -5,6 +5,7 @@ extends RefCounted
 const Modes = preload("res://scripts/core/modes.gd")
 const Room = preload("res://scripts/room/room.gd")
 const Seats = preload("res://scripts/core/seats.gd")
+const StateAbilities = preload("res://scripts/room/state_abilities.gd")
 
 
 static func _error(message: String, status_code: int = 400, extra: Dictionary = {}) -> Dictionary:
@@ -150,22 +151,45 @@ static func add_bots(room: Room, level: String = "classic") -> Dictionary:
 	return _ok({ "added": added })
 
 
+## 非房主在等待/结束阶段切换准备；取消准备时要求调用方清理自动重开。
+static func set_ready(room: Room, player_id: String, body: Dictionary) -> Dictionary:
+	if not can_edit_membership(room):
+		return _error("只能在对局开始前或下一局发牌前准备", 409)
+	if room.hostId == player_id:
+		return _error("房主无需准备", 403)
+	var player = room.players.get(player_id)
+	if player == null:
+		return _error("玩家未在房间内", 403)
+	if bool(player.get("isBot", false)):
+		return _error("机器人无需手动准备", 403)
+	var current := bool(player.get("ready", true))
+	var ready := not current
+	if body.has("ready"):
+		if typeof(body.get("ready")) != TYPE_BOOL:
+			return _error("准备状态必须是布尔值", 400)
+		ready = bool(body.get("ready"))
+	if current != ready:
+		player["ready"] = ready
+		room.push_history("%s %s" % [str(player.get("name", "玩家")), "已准备" if ready else "取消准备"])
+	return _ok({ "ready": ready, "clearAutoRestart": not ready })
+
+
 ## 返回 { "phaseBefore": 之前阶段, "markerFlow": 当前模式是否使用标记流程 }。
 static func start_round(room: Room, player_id: String, action: String) -> Dictionary:
 	var starting := action == "start"
+	if room.hostId != player_id:
+		return _error("只有房主可以%s" % ("开始对局" if starting else "开始下一局"), 403)
 	if starting:
 		if not can_edit_membership(room):
 			return _error("当前不能开始新局", 409)
-		if room.testMode and room.hostId != player_id:
-			return _error("测试模式只能由主机开始对局", 403)
 	else:
 		if room.phase != "ended" and room.phase != "waiting":
 			return _error("当前不能重新开始", 409)
-		if room.testMode and room.hostId != player_id:
-			return _error("测试模式只能由主机开始下一局", 403)
 	var required_players := int(room.mode_of()["playerCount"])
 	if room.player_count() != required_players or room.connected_count() != required_players:
 		return _error("需要 %d 名在线玩家才能%s" % [required_players, "开始" if starting else "重新开始"], 409)
+	if not StateAbilities.all_non_host_ready(room):
+		return _error("等待其他玩家准备后再开始", 409)
 	room.make_round()
 	var marker_flow: bool = room.mode_of()["markerFlow"]
 	if starting:

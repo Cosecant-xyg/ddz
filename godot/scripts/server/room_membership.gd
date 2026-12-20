@@ -85,6 +85,7 @@ static func join(room: Room, player_id: String, name: String, debug: bool = fals
 			"name": name,
 			"seat": seat,
 			"connected": true,
+			"ready": true,
 			"isDebug": debug,
 			"score": Room.INITIAL_SCORE,
 			"joinedAt": timestamp,
@@ -96,6 +97,8 @@ static func join(room: Room, player_id: String, name: String, debug: bool = fals
 	else:
 		existing["name"] = name
 		existing["connected"] = true
+		if room.phase == "waiting" or room.phase == "ended":
+			existing["ready"] = true
 		if debug_specified:
 			existing["isDebug"] = debug
 		if not Util.is_number(existing.get("score")):

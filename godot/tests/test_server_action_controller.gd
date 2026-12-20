@@ -16,6 +16,7 @@ static func run(t) -> bool:
 	_hint_and_auto_play(t)
 	_archives(t)
 	_normal_action(t)
+	_set_ready_action(t)
 	return true
 
 
@@ -126,3 +127,27 @@ static func _normal_action(t) -> void:
 	t.eq(broadcasts.size(), 1, "普通动作广播一次")
 	t.eq(room.bids[0], 1, "普通动作写入房间")
 	t.eq(outcome["response"]["state"]["bids"][0], 1, "响应携带最新状态")
+
+static func _set_ready_action(t) -> void:
+	var rooms := {}
+	var scheduler := ServerTickScheduler.new()
+	scheduler.measurement_now_ms = 1000
+	var room := _setup(rooms)
+	room.phase = "ended"
+	room.players["p1"]["ready"] = false
+	room.autoRestartAt = 9000
+	var broadcasts: Array = []
+	var outcome := ServerActionController.handle(rooms, {
+		"roomCode": "ACT01", "playerId": "p1", "action": "setReady", "ready": true,
+	}, scheduler, func(target): broadcasts.append(target))
+	t.eq(outcome["response"]["ok"], true, "setReady 普通动作成功")
+	t.eq(broadcasts.size(), 1, "setReady 成功后广播一次")
+	t.eq(room.players["p1"]["ready"], true, "setReady 写入准备状态")
+	t.eq(room.autoRestartAt, 9000, "准备不会清理自动重开")
+	room.players["p1"]["ready"] = true
+	room.autoRestartAt = 9000
+	outcome = ServerActionController.handle(rooms, {
+		"roomCode": "ACT01", "playerId": "p1", "action": "setReady", "ready": false,
+	}, scheduler, func(target): broadcasts.append(target))
+	t.eq(outcome["response"]["ok"], true, "取消准备动作成功")
+	t.eq(room.autoRestartAt, 0, "取消准备会清理自动重开")

@@ -108,6 +108,18 @@ static func prepare_first_player(room) -> void:
 	room.push_history("地主到下一地主之间的农民数相同，请地主决定由 %s 中的哪一位先出" % "、".join(names))
 
 
+static func set_non_host_ready(room, ready: bool) -> void:
+	for player_id in room.seats:
+		if player_id == null or player_id == "":
+			continue
+		if room.hostId != null and room.hostId == player_id:
+			continue
+		var player = room.players.get(player_id)
+		if player == null or bool(player.get("isBot", false)):
+			continue
+		player["ready"] = ready
+
+
 static func make_round(room) -> void:
 	room.openHandSeats = {}
 	room.doubleCardSeats = {}
@@ -126,6 +138,7 @@ static func make_round(room) -> void:
 		else:
 			room.keepAutoPlaySeats.erase(seat)
 	room.winnerSeat = null
+	set_non_host_ready(room, false)
 	room.turnDeadline = 0
 	room.set_landlord_seats([])
 	room.reset_round_scoring()
@@ -226,6 +239,7 @@ static func reset_to_waiting(room) -> void:
 	room.lastAction = {}
 	room.passCount = 0
 	room.winnerSeat = null
+	set_non_host_ready(room, true)
 
 
 static func resolve_bidding(room) -> void:

@@ -6,6 +6,7 @@ const Cards = preload("res://scripts/core/cards.gd")
 const FinishTrick = preload("res://scripts/core/finish_trick.gd")
 const TurnFlowPlanner = preload("res://scripts/game/turn_flow_planner.gd")
 const RoomScoringFlow = preload("res://scripts/room/room_scoring_flow.gd")
+const RoomRoundLifecycle = preload("res://scripts/room/room_round_lifecycle.gd")
 
 
 static func finish_player(room, seat: int) -> void:
@@ -53,6 +54,7 @@ static func finish_player(room, seat: int) -> void:
 		])
 		room.apply_settlement(seat)
 		room.archive_round()
+		RoomRoundLifecycle.set_non_host_ready(room, true)
 		return
 
 	room.turnDeadline = 0

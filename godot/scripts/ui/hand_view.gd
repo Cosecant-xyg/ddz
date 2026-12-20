@@ -18,6 +18,7 @@ var _selectable := true
 var _hovered_id := ""
 var _lift_values: Dictionary = {}
 var _layout_step := 0.0
+var _layout_origin_x := 12.0
 var _layout_active := false
 var _signature := ""
 var _drag_active := false
@@ -229,7 +230,7 @@ func _card_hit_rect(view) -> Rect2:
 	var step := _layout_step if _layout_step > 0.0 else card_size.x + 6.0
 	var lift := float(_lift_values.get(view.card_id(), 0.0))
 	return Rect2(
-		Vector2(12.0 + index * step, size.y - card_size.y - lift),
+		Vector2(_layout_origin_x + index * step, size.y - card_size.y - lift),
 		Vector2(card_size.x, card_size.y + lift)
 	)
 
@@ -245,8 +246,12 @@ func _layout() -> void:
 		return
 	var card_w: float = CardView.CARD_SIZE.x
 	var step := card_w + 6.0
-	if count > 1:
-		step = clampf((size.x - card_w - 12.0) / float(count - 1), 16.0, card_w + 6.0)
+	if count == 1:
+		_layout_origin_x = maxf(12.0, (size.x - card_w) * 0.5)
+	else:
+		step = clampf((size.x - card_w - 24.0) / float(count - 1), 16.0, card_w + 6.0)
+		var total_width := card_w + float(count - 1) * step
+		_layout_origin_x = maxf(12.0, (size.x - total_width) * 0.5)
 	_layout_step = step
 	_layout_active = true
 	_apply_layout_positions()
@@ -262,7 +267,7 @@ func _apply_layout_positions() -> void:
 	for index in count:
 		var view: CardView = _views[index]
 		var lift := float(_lift_values.get(view.card_id(), 0.0))
-		view.position = Vector2(12.0 + index * step, size.y - card_h - lift)
+		view.position = Vector2(_layout_origin_x + index * step, size.y - card_h - lift)
 		view.size = CardView.CARD_SIZE
 		# 悬停牌置顶，其余牌保持左到右的原始叠放顺序。
 		view.z_index = (1000 + index) if view.card_id() == _hovered_id else index

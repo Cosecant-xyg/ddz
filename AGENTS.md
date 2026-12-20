@@ -3,7 +3,7 @@
 **仓库根目录**：`H:\Downloads\ddz-main`（当前工作副本）
 **唯一主工程**：`godot/`
 **引擎版本**：Godot 4.5.1（Forward Plus / GL Compatibility）
-**最近更新**：2026-12-20（牌桌 UI 收尾：左右侧栏改为互斥的覆盖式抽屉并增加遮罩，展开不再挤压或拉伸牌桌；左栏仅保留记牌器，右栏为历史记录/聊天/计分榜三页并内置“导出本局记录”，删除手牌一览。操作按钮居中放在手牌上方，底部显示 HandHint 与托管预览，空提示自动隐藏。设置弹窗分为“系统设置”和“操作设置”，延迟、音量与测试配置归系统设置，自动提示归操作设置；手牌支持按住左键滑过连续选择/取消。背景新增可调参数的随机长条花絮（淡粉/白色，随机形状与规则、缓落并淡出）。核心、UI、联机三套无头测试通过；花絮最终观感仍待实机确认。）
+**最近更新**：2026-12-21（联机准备与花絮升级：非房主在等待/结算阶段看到“准备/取消准备”，加入房间、等待阶段重连和每局结束自动准备，新局发牌清空准备，房主需等所有非房主真人就绪后才能开始或自动重开；机器人、房主视为始终就绪，取消准备会取消自动重开。手牌单张与整排均按整体宽度水平居中，保留按住左键滑过连续选牌。背景花絮扩展为长条花絮、雪花、黑桃、红桃、梅花、方片六种随机形状，形状参数与运动规则各自随机，颜色仅使用淡粉或白色，仍缓落并淡出。核心、UI、联机三套无头测试通过；联机准备与六种花絮已由回归覆盖。）
 **维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
 
 ---
@@ -52,10 +52,10 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 - 服务端权威 30 秒出牌限时：真人进入出牌回合后开始计时；跟牌超时自动“不要”，首家超时自动打出一手合法牌，并复用提示候选的同套排序，避免超时自动拆掉完整三张或炸弹。聊天、广播、提示、托管预览和重连都不会重置当前回合倒计时；只有实际行动座位变化才重新获得完整 30 秒。AI 机器人仍按 1.5 秒节奏行动，不占用真人超时窗口。
 - 加倍/明牌询问：发完地主牌后进入 `postLandlordDecision` 阶段并限时 5 秒。真人可独立选择使用加倍卡（本局总分与倍率各 ×2）和明牌（本局总分与倍率各 ×2），两项可叠加为 ×4；AI 不主动使用加倍卡。超时或阶段结束时未选择玩家默认不加倍、不明牌，已选择结果保留。重复请求或非本阶段请求会被服务端拒绝；明牌不会改变当前行动座位或回合计时。明牌者席位显示“明 / 已明牌”，其他玩家把鼠标移到其席位可悬停查看当前剩余手牌；若该玩家是地主，橙色地主边框优先保留。
 - 地主选牌限时：标记模式的 `landlordCardSelection` 阶段限时 20 秒；超时后系统按 `pending_group_picks()` 与地主名额，把未领取地主牌组随机补齐并继续进入加倍/明牌询问，不丢牌、不重复分配。
-- 创建/加入房间、本机开服、房间码、换座、移出玩家、添加 AI。等待或结束后，普通真人可移动到空位，也可与任意已入座玩家（含 AI）交换座位；机器人不能自主换位。房主可踢出其他真人或 AI，不能踢自己；被踢真人加入该房间禁入名单，不能重新加入。换座和踢人操作位于圆桌席位卡片上，普通玩家看到“去此座 / 换位”，房主额外看到“踢出”，自己的席位不显示操作按钮。
+- 创建/加入房间、本机开服、房间码、换座、移出玩家、添加 AI。等待或结束后，普通真人可移动到空位，也可与任意已入座玩家（含 AI）交换座位；机器人不能自主换位。房主可踢出其他真人或 AI，不能踢自己；被踢真人加入该房间禁入名单，不能重新加入。换座和踢人操作位于圆桌席位卡片上，普通玩家看到“去此座 / 换位”，房主额外看到“踢出”，自己的席位不显示操作按钮。联机准备：非房主玩家在等待/结束阶段显示“准备/取消准备”，房主看到“开始游戏/开始下一局”并必须等待所有非房主真人准备后才能开始；加入房间、等待阶段重连、每局结束返回等待阶段都会自动准备，新局发牌会清空非房主真人准备状态；机器人和房主视为始终就绪，取消准备会清理自动重开任务。
 - 测试模式配置：农民手牌数、地主胜场名额、农民胜场条件和地主牌可见性；配置入口位于设置弹窗“系统设置”页。
-- 手牌滑过选牌：出牌阶段按住鼠标左键横向滑过手牌，可连续选中或取消经过的牌，快速拖动会补全中间牌；不可选牌阶段自动禁用。
-- 背景花絮：牌桌背景上方偶尔随机生成淡粉或白色长条花絮，每条的长度、宽度、弯曲、颜色、寿命、漂移和旋转规则均独立随机，缓缓飘落并在下落一定高度后逐渐淡出消失。
+- 手牌滑过选牌与居中：出牌阶段按住鼠标左键横向滑过手牌，可连续选中或取消经过的牌，快速拖动会补全中间牌；不可选牌阶段自动禁用。单张手牌和多张手牌都按整体宽度水平居中，悬停上浮不改变水平位置。
+- 背景花絮：牌桌背景上方偶尔随机生成淡粉或白色花絮，形状在长条花絮、雪花、黑桃、红桃、梅花、方片六类中随机选择；每类的长度、宽度、弯曲、分叉/轮廓参数、颜色、寿命、漂移、摆幅和旋转规则均独立随机，缓缓飘落并在下落一定高度后逐渐淡出消失。
 - 聊天记录保留至退出房间：不再按 10 秒时间过期，跨牌局保留（清空聊天仅由用户主动操作），单房间最多保留最近 500 条；聊天面板使用 `ScrollContainer` 全量渲染并自动滚动到最新一条。
 - 牌局历史、聊天、记牌器、结算展示和当前回合提示；左侧记牌器栏与右侧信息栏默认收起为窄把手，展开时作为覆盖式抽屉浮在牌桌之上、不挤压牌桌，左右抽屉互斥并可用遮罩或 Escape 收起，中央牌桌优先占用横向空间。动态重复内容由独立 UI 视图模块构建，`table.gd` 保留状态接线与动作转发；历史记录、聊天和记牌器已拆为独立 `.tscn` 子场景实例，由各自组件脚本封装输入、事件流和折叠状态。展开后左侧按钮显示 `<`、右侧按钮显示 `>`，收起时分别显示 `>`、`<`；记牌器在展开的左侧栏内使用 `▾` / `▸` 独立折叠。地主底牌默认只显示顶部的“地主牌 ▸”紧凑入口，点击后才展开小尺寸底牌，再次点击即可收起。记牌器按点数只显示外部余牌。每副普通点数 4 张、大小王各 1 张，分别扣除本家当前手牌与全桌累计已出牌。自己出牌两项抵消，别人出牌按张扣减，地主领取的底牌同步扣除，重连直接依据快照恢复。出牌阶段在公共牌区顶部显示独立倒计时面板：主提示为“轮到你了”或“等待某某”，右侧大字写明“剩余 N 秒”，下方进度条同步缩短，最后 10 秒整体变红，到点显示“超时处理中”和“剩余 0 秒”。
 - 修复 `toggleAutoPlay` / `toggleKeepAutoPlay` 缺少 `enabled` 字段时服务端始终按关闭处理的问题；预览条“取消托管”也会显式发送关闭状态。
@@ -74,7 +74,7 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 
 - `scenes/main.tscn` 是入口场景，直接实例化大厅与牌桌。
 - `scenes/lobby.tscn` 是大厅：左侧品牌与说明，右侧昵称、房间、模式、测试/调试和网络配置。
-- `scenes/table.tscn` 是牌桌：全屏 `TextureRect` 使用 `art/background/background.png` 粉色云朵圆角桌布（保持比例铺满），其上方、界面下方叠加鼠标穿透的 `BackgroundPetals` 随机花絮层；顶栏仅保留房间+局号、可点击模式入口（点击打开规则）、阶段徽标、一行关键状态、设置和退出，正常状态不再显示网络延迟；左右侧栏开局默认折叠为 34px 宽的把手，展开后以覆盖式抽屉浮在牌桌之上、不挤压牌桌并显示 `RailScrim`，左右抽屉互斥，可用遮罩或 Escape 收起。左栏只含记牌器；右栏 `InfoTabs` 为历史记录/聊天/计分榜三页，计分榜内置“导出本局记录”按钮且仅在本局结束后启用。底部手牌区自上而下是居中操作按钮、手牌、最底部 `HandHint`/托管预览信息栏与按需显示的 `TipLabel`。中央牌桌按当前模式人数把席位沿“左侧上升 → 顶部横排 → 右侧下降”的圆角矩形 U 形路径均匀排布，本家固定在下方中央；非本家座位按本家视角沿 U 形展开。每个席位卡片就地显示昵称、地主/农民、AI/离线、剩余牌数和积分，地主席位以橙色边框和徽标强调，普通当前行动席位以金色边框强调，地主当前行动时保持橙色边框并以亮色底和文字表示行动。`TableRing` 只绘制柔和的圆角矩形内边框，不再用深绿色椭圆遮盖背景；U 形路径优先使用 `TableArea` 的可用宽高并受席位卡片尺寸约束，本家位于底部中央、其余席位留在牌桌范围内。中央 `FeltPanel` 采用奶白浅粉半透明圆角面板，宽高设有上限，公共长牌型通过缩小牌面并使用负间距紧凑重叠，不能无限撑宽遮挡席位。本局结算独立为 `TableArea/SettlementOverlay`，通过 `CenterContainer + ElevatedPanel` 在牌桌内紧凑居中显示，标题栏带关闭按钮，多人数分数按网格换行，不使用全屏遮罩。
+- `scenes/table.tscn` 是牌桌：全屏 `TextureRect` 使用 `art/background/background.png` 粉色云朵圆角桌布（保持比例铺满），其上方、界面下方叠加鼠标穿透的 `BackgroundPetals` 随机花絮层；顶栏仅保留房间+局号、可点击模式入口（点击打开规则）、阶段徽标、一行关键状态、设置和退出，正常状态不再显示网络延迟；左右侧栏开局默认折叠为 34px 宽的把手，展开后以覆盖式抽屉浮在牌桌之上、不挤压牌桌并显示 `RailScrim`，左右抽屉互斥，可用遮罩或 Escape 收起。左栏只含记牌器；右栏 `InfoTabs` 为历史记录/聊天/计分榜三页，计分榜内置“导出本局记录”按钮且仅在本局结束后启用。底部手牌区自上而下是居中操作按钮（房主在等待/结束时为“开始游戏/开始下一局”，非房主为“准备/取消准备”）、水平居中的手牌、最底部 `HandHint`/托管预览信息栏与按需显示的 `TipLabel`。中央牌桌按当前模式人数把席位沿“左侧上升 → 顶部横排 → 右侧下降”的圆角矩形 U 形路径均匀排布，本家固定在下方中央；非本家座位按本家视角沿 U 形展开。每个席位卡片就地显示昵称、地主/农民、AI/离线、剩余牌数和积分，地主席位以橙色边框和徽标强调，普通当前行动席位以金色边框强调，地主当前行动时保持橙色边框并以亮色底和文字表示行动。`TableRing` 只绘制柔和的圆角矩形内边框，不再用深绿色椭圆遮盖背景；U 形路径优先使用 `TableArea` 的可用宽高并受席位卡片尺寸约束，本家位于底部中央、其余席位留在牌桌范围内。中央 `FeltPanel` 采用奶白浅粉半透明圆角面板，宽高设有上限，公共长牌型通过缩小牌面并使用负间距紧凑重叠，不能无限撑宽遮挡席位。本局结算独立为 `TableArea/SettlementOverlay`，通过 `CenterContainer + ElevatedPanel` 在牌桌内紧凑居中显示，标题栏带关闭按钮，多人数分数按网格换行，不使用全屏遮罩。
 - `scenes/components/table/history_panel.tscn`、`chat_panel.tscn`、`counter_panel.tscn`，第二阶段的 `top_bar_panel.tscn`、`table_board.tscn`、`left_rail_panel.tscn`、`right_rail_panel.tscn`、`hand_panel.tscn`，以及第三阶段的 `modal_layer.tscn`、`rules_modal.tscn`、`scoreboard_modal.tscn`、`export_dialog.tscn`、`gift_popup.tscn`、`play_voice.tscn`、`settings_modal.tscn` 都是牌桌的独立组件子场景，已在 `table.tscn` 中以实例组合。`table.gd` 只持有组合根节点 `%TopBar`、`%TableBoard`、`%RailScrim`、`%LeftRail`、`%RightRail`、`%HandPanel`、`%ModalLayer`、`%GiftPopup`、`%ExportDialog`、`%PlayVoice`（以及组件 getter），不穿透访问其内部子节点；顶栏、侧栏、牌桌和手牌区分别通过事件信号向父场景提交意图，历史/聊天/记牌器状态封装在各自组件内。
 - 固定布局、尺寸、间距和视觉样式已经迁移到场景和 `ui_theme.gd`；脚本不再从空白节点开始拼整页。牌桌的动态区域进一步按职责拆分：`round_table_layout.gd` 负责纯几何计算，`seat_panel_factory.gd` 负责席位卡片，`table_actions_view.gd`、`table_counter_view.gd`、`table_status_view.gd`、`table_countdown_view.gd`、`table_center_view.gd`、`table_rail_view.gd`、`table_chat_view.gd`、`table_combo_choice_view.gd`、`table_test_config_view.gd`、`table_hand_info_view.gd` 和 `table_history_view.gd` 分别负责对应组合视图；`scripts/ui/components/history_panel.gd`、`chat_panel.gd`、`counter_panel.gd` 是独立子场景根脚本，分别封装历史游标与导出事件、聊天输入信号和记牌器折叠。 第三阶段进一步加入 `rules_modal_model.gd`、`scoreboard_model.gd`、`table_export_model.gd` 和 `table_number_format.gd`，规则分组、计分汇总、导出文本与分数格式化均不再留在 `table.gd`；`modal_layer.gd` 统一管理遮罩、标题、滚动正文、ESC/遮罩关闭，规则和计分榜内容分别由 `rules_modal.gd`、`scoreboard_modal.gd` 渲染，`export_dialog.gd` 封装原生文件保存窗口；`play_voice_model.gd` 把出牌状态映射为有序语音片段与去重签名，`components/play_voice.gd` 只负责缓存本地 WAV、顺序播放与状态同步；`components/settings_modal.gd` 负责系统/操作双页签设置内容、延迟只读显示、音量滑块、自动提示与测试配置事件，`audio_settings_store.gd` 负责设置持久化与分贝换算。
 - 游戏默认以最大化窗口启动并允许自由缩放；固定场景根节点使用全屏锚点，配合 `canvas_items + expand` 跟随实际可用窗口尺寸，而不是固定显示在 1280×800 的中央区域。
@@ -88,7 +88,7 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 1. 使用 Godot 4.5.1 打开 `godot/project.godot`。
 2. 按 F5 运行主场景。
 3. 大厅中点击“本机开服并加入”即可单机开房。
-4. 等待阶段在底部点击“添加经典AI”或“添加战术AI”补齐人数，左键点击 AI 可改名，再点击“开始游戏”。进入对局后右键其他席位可送礼，左侧 `>` 展开记牌器。
+4. 等待阶段在底部点击“添加经典AI”或“添加战术AI”补齐人数，左键点击 AI 可改名。非房主点击“准备”，房主在所有非房主准备后点击“开始游戏”。进入对局后右键其他席位可送礼，左侧 `>` 展开记牌器。
 
 ### 局域网联机
 
@@ -144,9 +144,9 @@ ddz-main/
 - `scripts/game/landlord_group_planner.gd`：纯地主选组规划器；四个先手公开接口保留为兼容代理，实际转发到 `first_player_planner.gd`。
 - `scripts/game/first_player_planner.gd`：纯先手决策模块；只读取地主座位、手牌特征和 AI 状态，输出直接开局或手动选择决策，不修改 Room、不写历史、不触发随机数。
 - `scripts/game/turn_flow_planner.gd`：纯出牌轮转规划器；负责过滤未出完座位、计算下一位、生成出牌后的剩余手牌快照、处理不要后的牌权重置，并输出终手保留、出完名次与阵营胜利进度。不修改 Room、不写历史、不触发随机数。
-- `scripts/room/state.gd`：为单个玩家构建脱敏状态快照；权限字段委托给纯只读能力模块，并在快照中提供 `socialGiftItems` 公开礼物目录（来自 `RoomSocial.gift_items_public()`）。`state_abilities.gd` 集中判定开始、重开、管理、换座、测试配置与托管资格（普通真人在等待/结束阶段存在任意其他座位即可换座，包括空位；机器人不具资格），不写状态、不依赖 UI 或网络。`scripts/core/seats.gd`：座位纯函数层，分别提供 `move_to_empty()`、严格有人座位 `swap_seats()`、越界保护与清理。`scripts/server/room_admin.gd`：房间管理用例层，按目标是否为空选择移动或交换并写历史；`kick()` 校验房主/阶段、禁止踢自己、真人写入 `kickedIds` 禁入名单、AI 不进禁入名单。
+- `scripts/room/state.gd`：为单个玩家构建脱敏状态快照；权限字段委托给纯只读能力模块，并在快照中提供 `socialGiftItems` 公开礼物目录（来自 `RoomSocial.gift_items_public()`）。`state_abilities.gd` 集中判定开始、重开、准备、管理、换座、测试配置与托管资格（非房主真人在等待/结束阶段可切换准备，房主和机器人视为始终就绪，全部非房主就绪后房主才可开始/重开；普通真人在等待/结束阶段存在任意其他座位即可换座，包括空位；机器人不具资格），不写状态、不依赖 UI 或网络。`scripts/core/seats.gd`：座位纯函数层，分别提供 `move_to_empty()`、严格有人座位 `swap_seats()`、越界保护与清理。`scripts/server/room_admin.gd`：房间管理用例层，按目标是否为空选择移动或交换并写历史；`kick()` 校验房主/阶段、禁止踢自己、真人写入 `kickedIds` 禁入名单、AI 不进禁入名单。`set_ready()` 管理非房主真人准备状态并拒绝房主/机器人/对局中操作，取消准备返回清理自动重开标记；`start_round()` 仅允许房主在全员准备后开始或重开。
 - `scripts/room/open_hand_rules.gd`：明牌权限规则；只判断真人是否处于 `postLandlordDecision` 阶段且尚未明牌。`scripts/server/open_hand_actions.gd`：明牌用例层；校验权限后调用 Room 原子操作，不负责广播和计时。`scripts/server/double_card_actions.gd`：加倍卡用例层；校验询问阶段与真人权限后调用 Room 写入倍率和席位状态。`scripts/server/landlord_selection_timeout.gd`：地主选牌超时用例；随机补齐剩余未领取地主牌组并输出补齐数量与完成状态。`scripts/ui/table_open_hand_view.gd`：把快照中其他明牌者的实时手牌渲染为只读悬停浮层。
-- `scripts/room/actions.gd`：玩家动作校验与状态变更。
+- `scripts/room/actions.gd`：玩家动作校验与状态变更。 其中 `setReady` 路由到 `RoomAdmin.set_ready()`，成功后由服务端按回执清理取消准备时的自动重开。
 - `scripts/server/automation_planner.gd`：服务器自动化纯决策模块；只根据阶段、行动座位、地主待选次数与托管座位等显式输入，判断可托管真人、服务端超时是否生效、超时应出牌/不要以及托管预览动作归一化。不修改 Room、不写历史、不广播、不触发随机数；实际状态写入、计时和广播由应用控制器负责。
 - `scripts/server/action_entry.gd`：动作入口纯路由；只归一化并分类 `escapeClose`、`toggleAutoPlay`、`toggleKeepAutoPlay`、`recommend` 与普通 Room 动作，不读取或修改 Room、不写历史、不广播。
 - `scripts/server/room_session_controller.gd`：房间会话用例编排；负责加入/退出时的房间创建或复用、身份与成员变更，并把 runtime 清理、广播和主机关房等效果标记交回 `GameServer`，不依赖传输层。
@@ -206,12 +206,12 @@ ddz-main/
 - `scripts/ui/components/scoreboard_modal.gd` + `scripts/ui/scoreboard_model.gd`：计分榜内容组件与纯模型；模型汇总归档玩家、胜率、累计分与单局变化，组件渲染汇总卡片和逐局分数矩阵。
 - `scripts/ui/components/export_dialog.gd` + `scripts/ui/table_export_model.gd`：原生导出对话框组件与纯模型；组件处理保存窗口和文件写入，模型生成导出文件名、时间戳、模式描述、完整事件流与结算文本。
 - `scripts/ui/table_number_format.gd`：牌桌数值格式模块；统一整数和一位小数展示，供规则说明、计分榜与导出模型复用。
-- `scripts/ui/background_petal_model.gd`：背景花絮纯模型；随机生成每条长条花絮的长度、宽度、弯曲、收尖、淡粉/白色、寿命、漂移、摆幅、旋转和淡出进度，并计算任意时刻的位置/角度/透明度，不依赖节点。
-- `scripts/ui/background_petal_field.gd`：背景花絮轻量自绘层；负责随机生成调度、寿命清理、数量上限与多边形/高光绘制。顶部 `@export` 可调 `max_petals`、随机生成间隔、初始数量、`opacity_scale`、轮廓细分和固定调试种子；调观感优先改这里的调度参数和 `background_petal_model.gd` 的形状/颜色/运动规则。
+- `scripts/ui/background_petal_model.gd`：背景花絮纯模型；随机选择长条花絮、雪花、黑桃、红桃、梅花、方片六种形状，分别为每类生成独立随机轮廓参数，颜色只取淡粉/白色调色板；计算每条花絮任意时刻的位置、角度、透明度、漂移、旋转和淡出进度，不依赖节点。
+- `scripts/ui/background_petal_field.gd`：背景花絮轻量自绘层；负责随机生成调度、寿命清理、数量上限、统一几何绘制、去重顶点与安全三角化；顶部 `@export` 可调 `max_petals`、随机生成间隔、初始数量、`opacity_scale`、轮廓细分和固定调试种子；调观感优先改这里的调度参数和 `background_petal_model.gd` 的形状/颜色/运动规则。
 - `scripts/ui/table_hint_controller.gd`：提示交互状态机；只维护候选游标、局面变化重置和提示结果规范化，不访问节点、不发网络请求；`table.gd` 仅应用选牌与文案。
 - `scripts/ui/round_table_layout.gd`：纯牌桌几何计算；输出席位尺寸/位置、视角旋转、圆角矩形 U 形路径、桌面边框、圆角矩形采样和中央公共区尺寸，不依赖节点。`scripts/ui/table_round_view.gd` 只绘制圆角桌面边框，不再填充深绿色椭圆。
 - `scripts/ui/seat_panel_factory.gd`：构建真人、AI、空位和地主席位卡片，显示积分、身份、行动、叫分、离线和管理状态；按状态快照显示席位操作，其他已入座席位显示“换位”及房主“踢出”，空位卡片显示“去此座”及房主“添加经典AI”；非本家席位提示“右键送礼”，卡片被动子控件忽略鼠标，使牌桌根节点可直接按坐标命中席位。`scripts/ui/table_round_view.gd`：只负责席位工厂节点的生成与圆桌布局，把席位动作 Callable 接到 `moveSeat` / `adminKick` / `addBots`，不再重复连接席位右键事件。
-- `scripts/ui/table_actions_view.gd`：按阶段构建叫分、明牌、出牌、不要、提示、托管、地主指定、先手和房间操作按钮；送礼不再占用底部操作区。
+- `scripts/ui/table_actions_view.gd`：按阶段构建叫分、明牌、出牌、不要、提示、托管、地主指定、先手和房间操作按钮；等待/结束阶段房主看到开始/下一局或等待准备提示，非房主看到“准备/取消准备”；送礼不再占用底部操作区。
 - `scripts/ui/table_counter_view.gd`：构建 15 点记牌器，兼容整数及 JSON 字符串点数键，只显示外部剩余张数并复用格子。
 - `scripts/ui/table_status_view.gd`：渲染顶栏房间/模式/阶段和单行关键状态，不再输出旧三条概览。
 - `scripts/ui/table_countdown_view.gd`：渲染真人回合计时和托管动作预览倒计时，只换算本地显示时间。
@@ -261,7 +261,7 @@ ddz-main/
 - 报文：Godot 原生 Variant 二进制 Dictionary，编解码见 `scripts/net/protocol.gd`（`var_to_bytes` / `bytes_to_var`）。协议与 Godot 版本绑定，不兼容旧 JSON 客户端；状态消息使用 `seq/base/patch/full`，客户端按序号合并顶层字段，断档时发送 `resync` 获取全量。
 - 六种礼物共用原有 `gift` 动作。ENet 通过 `event_received("gift", data)` 将服务器确认的事件发给全房，含 `id/fromSeat/toSeat/itemId`。客户端按事件 ID 去重，不从动作回执、历史、重连或重同步快照补播。
 - `addBots` 的 `aiLevel` 保留 `classic`（经典AI，默认）和 `advanced`（战术AI）以兼容协议，未知策略返回 400。策略与显示名独立。
-- 新增 `renameBot` 动作，参数为 `targetId` 和 `name`。服务器以当前连接核对房主，拒绝真人目标、失效 ID 及空白、超长和控制字符。修改玩家名称、追加历史，经原有快照广播并回传目标 ID 和名字。对局中不改变牌权、计时或积分。
+- 新增 `renameBot` 动作，参数为 `targetId` 和 `name`。服务器以当前连接核对房主，拒绝真人目标、失效 ID 及空白、超长和控制字符。修改玩家名称、追加历史，经原有快照广播并回传目标 ID 和名字。对局中不改变牌权、计时或积分。 新增 `setReady` 动作，参数为 `{ "action": "setReady", "ready": bool }`；服务器拒绝房主、机器人和非等待/结束阶段的请求，非房主真人的准备状态写入玩家快照，并作为房主开始/重开与自动重开的统一门槛；取消准备时返回 `clearAutoRestart: true`，由服务端清理自动重开任务。
 - 客户端入口：`scripts/ui/main.gd` 创建 `GameClient`，连接后可加入房间。
 - 本机开服：`main.gd` 创建 `EnetServer` 并监听大厅填写的端口；专用服务器可用 `--server[=端口]` 启动。常用参数另有 `--host[=端口]`、`--join=地址[:端口]`、`--room`、`--name`、`--mode`、`--account`、`--test`、`--debug`。
 - 默认端口：`27960`。
@@ -289,8 +289,8 @@ ddz-main/
 - 出牌语音同步约定：`table.gd` 在每次权威快照刷新末尾调用 `_play_voice.sync_state(state)`；首次快照只建立基线不补播，同一动作签名不重播。Room 的 `lastAction`（`type=play/pass/bid/doubleCard/openHand` + `seq` + `seat` + `round`，叫分额外携带 `score`）是统一语音事件源：出牌按牌型映射，不要固定映射 `pass.wav`；叫分按 `score` 映射 0/1/2/3，`doubleCard`/`openHand` 各自使用独立签名；新局/结算只清空 `lastAction` 不触发“不要”。离开或切换房间调用 `reset_session()`。新增牌型先扩展纯模型和 `test_play_voice_model.gd`，再接入对应语音资源。
 - 顶栏 `SettingsButton` 打开 `settings_modal.tscn`。设置 `SettingsTabs` 固定两页：“系统设置”包含只读 `LatencyValueLabel`、语音/音效滑块与可编辑测试配置；“操作设置”包含 `AutoHintCheck` 和滑过选牌说明。弹窗通过 `LatencyValueLabel` 实时显示 `Table.set_latency()` 接收到的当前连接延迟，打开期间也持续刷新；`volume_changed` 连接 `PlayVoice.set_volume_percent()`，`effects_changed` 连接 `TableSounds.set_volume_percent()`，自动提示开关只在勾选时请求一次 `recommend`。`audio_settings_store.gd` 分别读写 `voiceVolumePercent` 与 `effectsVolumePercent`，保留同一配置文件的其他字段。
 - 顶栏 `ModeButton` 是模式与规则合并入口，点击发出 `rules_requested` 打开规则弹窗；顶栏不再保留独立规则/计分榜/导出/手牌一览/自动提示按钮或正常延迟标签。左右侧栏均为覆盖式抽屉且互斥，展开时显示 `RailScrim`（点击遮罩或按 Escape 收起），不改变中央牌桌尺寸。左栏只保留记牌器。右栏 `InfoTabs` 固定三页：历史记录、聊天、计分榜（索引 2）；切到计分榜时发出 `scoreboard_requested` 请求归档并渲染到 `ScoreboardPanel`，内置导出按钮发出 `export_requested`，由 `table.gd` 控制仅结算后启用。
-- 手牌区结构固定为 `ActionRow -> HandView -> Footer -> TipLabel`：操作按钮居中置于手牌上方；`HandHint` 和托管预览固定在最底部 `Footer`；空 `TipLabel` 隐藏。左键按住滑过手牌时按当前首张状态决定整段选择或取消，快速拖动必须补齐两端之间的所有牌，不可选牌阶段禁止开启拖动。
-- 背景花絮保持模块化：`background_petal_field.gd` 负责随机生成调度、生命周期、绘制与透明度，`background_petal_model.gd` 负责每条花絮的随机长度/宽度/弯曲/收尖/淡粉白色/速度/漂移/旋转及淡出曲线。要减弱或美化效果，优先调整 `background_petal_field.gd` 顶部的 `@export` 参数（`max_petals`、生成间隔、初始数量、`opacity_scale`、轮廓细分、调试种子）和模型中的颜色/运动常量；花絮节点必须位于背景之上、界面之下且 `MOUSE_FILTER_IGNORE`。
+- 手牌区结构固定为 `ActionRow -> HandView -> Footer -> TipLabel`：操作按钮居中置于手牌上方（非房主等待/结束时为准备/取消准备，房主为开始/下一局或等待准备提示）；手牌按整体宽度水平居中；`HandHint` 和托管预览固定在最底部 `Footer`；空 `TipLabel` 隐藏。左键按住滑过手牌时按当前首张状态决定整段选择或取消，快速拖动必须补齐两端之间的所有牌，不可选牌阶段禁止开启拖动。
+- 背景花絮保持模块化：`background_petal_field.gd` 负责随机生成调度、生命周期、绘制、透明度、安全三角化与鼠标穿透，`background_petal_model.gd` 负责六种形状（长条花絮/雪花/黑桃/红桃/梅花/方片）的独立随机参数、淡粉白色调色板、速度/漂移/旋转及淡出曲线。要减弱或美化效果，优先调整 `background_petal_field.gd` 顶部的 `@export` 参数（`max_petals`、生成间隔、初始数量、`opacity_scale`、轮廓细分、调试种子）和模型中的颜色/运动常量；花絮节点必须位于背景之上、界面之下且 `MOUSE_FILTER_IGNORE`。
 
 ## 7. 测试与验收
 
@@ -313,17 +313,17 @@ GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 pus
 
 测试入口：
 
-- `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则、启动参数与二进制协议，以及固定种子回放、圆桌几何、记牌器、历史记录和明牌/加倍机制单元测试（含 `test_launch_args.gd`、`test_multiplayer_modes.gd`、`test_protocol.gd`、`test_play_voice_model.gd`、`test_open_hand.gd`、`test_post_landlord_decision.gd`）；其中 `test_multiplayer_modes.gd` 会逐一走过 3～12 人全部公开模式的发牌、地主组、标记、选组、先手、进入出牌阶段和状态快照。
-- `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、历史/聊天/记牌器子场景实例化与聊天提交/滚动全量渲染回归、聊天保留至退出房间回归、手牌悬停平滑上浮/回落及选中保持回归、手牌和牌桌状态刷新；覆盖询问阶段倒计时、加倍卡/明牌按钮、席位标记与悬停手牌浮层、地主橙色边框、右键席位送礼、出牌/不要后清空选中。界面回归覆盖：顶栏单行关键状态精简、模式入口打开规则、覆盖式左右抽屉（默认窄把手、展开不改变牌桌尺寸、互斥、遮罩与 Escape 收起）、右侧三页签与计分榜导出（`archives` 请求、归档渲染、仅结算后导出）、设置双页签（延迟实时刷新、音量/音效、自动提示仅请求一次、测试配置载荷与测试入口）、手牌区操作按钮居中位于手牌上方且 HandHint/托管预览在最底部、空 TipLabel 隐藏、按住左键滑过连续选择/取消与快速拖动补全、背景花絮模型与场生命周期（长条随机形状、淡粉/白色、下落并淡出、鼠标穿透）。另含居中可关闭的本局结算面板、房间管理 UI 与动作语音组件回归和音量持久化回归。
+- `res://tests/run_tests.gd`：核心规则、房间、AI、服务器规则、启动参数与二进制协议，以及固定种子回放、圆桌几何、记牌器、历史记录和明牌/加倍机制单元测试（含 `test_launch_args.gd`、`test_multiplayer_modes.gd`、`test_protocol.gd`、`test_play_voice_model.gd`、`test_open_hand.gd`、`test_post_landlord_decision.gd`）；其中 `test_multiplayer_modes.gd` 会逐一走过 3～12 人全部公开模式的发牌、地主组、标记、选组、先手、进入出牌阶段和状态快照。 准备规则覆盖权限、房间管理、加入/重连自动准备、自动重开、动作控制器与回合生命周期。
+- `res://tests/run_ui_tests.gd`：主场景、大厅/牌桌场景绑定、模块化视图接线、历史/聊天/记牌器子场景实例化与聊天提交/滚动全量渲染回归、聊天保留至退出房间回归、手牌悬停平滑上浮/回落及选中保持回归、手牌和牌桌状态刷新；覆盖询问阶段倒计时、加倍卡/明牌按钮、席位标记与悬停手牌浮层、地主橙色边框、右键席位送礼、出牌/不要后清空选中。界面回归覆盖：顶栏单行关键状态精简、模式入口打开规则、覆盖式左右抽屉（默认窄把手、展开不改变牌桌尺寸、互斥、遮罩与 Escape 收起）、右侧三页签与计分榜导出（`archives` 请求、归档渲染、仅结算后导出）、设置双页签（延迟实时刷新、音量/音效、自动提示仅请求一次、测试配置载荷与测试入口）、手牌区操作按钮居中位于手牌上方且 HandHint/托管预览在最底部、空 TipLabel 隐藏、单张与多张手牌整体水平居中、按住左键滑过连续选择/取消与快速拖动补全、房主与准备/取消准备按钮（含 `setReady` 请求方向）、背景花絮模型与场生命周期（六种随机形状、每类参数随机变化、淡粉/白色、几何非空且保持长条比例、下落并淡出、鼠标穿透）。另含居中可关闭的本局结算面板、房间管理 UI 与动作语音组件回归和音量持久化回归。
 - `res://tests/run_net_tests.gd`：ENet 加入、广播、动作、错误、主机踢人（含被踢者收到通知与禁止重入）、退房、历史广播、增量状态、断档 `resync`、自动重连与归档传输。
 
 - `res://tests/test_advanced_policy.gd` 随核心套件执行，覆盖默认等级、高级补位、拦截报单、队友让牌、明暗牌约束、底牌去重、跳过已出完座位和保留炸弹领出顺子。`res://tests/benchmark_advanced_ai.gd` 是可单独运行的三人局同牌换边对照入口。
 - `res://tests/test_finished_trick_policy.gd` 覆盖六人双地主的终手轮转、跳过已走者、接完取胜、农民让牌和反抢、地主保炸和紧急夺权。`res://tests/benchmark_six_trick.gd` 可独立执行六人同牌换边对照。
 
-本轮验收（2026-12-20，Godot 4.5.1）
+本轮验收（2026-12-21，Godot 4.5.1）
 
-- 核心、UI、ENet 均通过（`run_tests.gd`、`run_ui_tests.gd`、`run_net_tests.gd` 全部 PASS，日志无脚本错误）。本轮新增覆盖：左右覆盖式抽屉互斥/遮罩/不挤压牌桌、左栏仅记牌器、右栏历史/聊天/计分榜三页签及仅结算后导出、操作按钮居中置于手牌上方、HandHint/托管预览位于底部、TipLabel 空时隐藏、设置双页签（系统设置含延迟/音量/测试配置，操作设置含自动提示）、滑过选牌连续选择/取消与快速拖动补全、背景长条花絮随机形状/淡粉白色/缓落淡出/寿命清理/鼠标穿透。保留粉色云朵背景、字体与 U 形席位布局。
-- 本轮界面与花絮已通过无头 UI 回归；请以实机 Godot 画面最终确认观感。无头模式无法确认花絮在真实窗口中的视觉密度、飘落速度、粉色/白色对比和侧栏展开时的覆盖效果，可在 `background_petal_field.gd` 顶部参数与 `background_petal_model.gd` 快速微调。
+- 核心、UI、ENet 均通过（`run_tests.gd`、`run_ui_tests.gd`、`run_net_tests.gd` 全部 PASS，日志无脚本错误）。本轮新增覆盖：非房主准备/取消准备按钮与请求、房主全员准备门槛、加入/等待重连/局末自动准备、新局清空准备、取消准备清理自动重开、自动重开准备门槛；单张与多张手牌整体水平居中并保留滑过选牌；六种花絮形状、独立随机参数、淡粉/白色限制、几何非空、长条比例、飘落淡出与鼠标穿透。
+- 本轮联机准备、手牌居中和花絮规则已通过无头回归；六种花絮的最终观感仍建议在 Godot 实机窗口中确认，可在 `background_petal_field.gd` 顶部参数与 `background_petal_model.gd` 快速微调。
 - 字体替换验收：`godot/art/word/YeZiGongChangYouLongXingKai-2.ttf` 与 `godot/art/word/Romance-Frances-2.ttf` 已复制并导入；`ui_theme.gd` 的 `FontVariation` 英文主字体 + 中文回落链已通过 UI 回归断言（含拉丁字符与中文覆盖检查），核心、UI、联机三套测试均通过。
 - 粉色桌布与 U 形布局验收：`art/background/background.png`（原文件为 PNG 内容，按扩展名正确导入）通过 `TextureRect` 全屏覆盖牌桌；`test_round_table_layout.gd` 已改为验证 U 形路径顺序、视角旋转、席位边界、圆角采样与公共区尺寸；UI 回归确认背景贴图加载和本家下方定位；核心、UI、联机三套测试通过。
 - GL Compatibility 图形窗口验证 1600×900 六人桌与 1280×800 十二人桌。鼠标左键点击 AI 席位，改名为“战神”并验证设置界面。使用 `AudioEffectCapture` 检查混音，落牌、鸡蛋和鲜花有非零输出，音效静音后峰值为零。未通过物理扬声器试听。

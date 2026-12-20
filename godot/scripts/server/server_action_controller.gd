@@ -56,6 +56,8 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 
 	var result: Dictionary = Actions.handle(room, player_id, body)
 	if bool(result.get("ok", false)):
+		if bool(result.get("clearAutoRestart", false)):
+			_clear_auto_restart(room, scheduler)
 		if result.has("kickedId"):
 			_clear_auto_restart(room, scheduler)
 			AutoPlayController.disable_auto_play(room, int(body.get("seat", -1)))

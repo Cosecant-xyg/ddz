@@ -5,18 +5,16 @@ const Room = preload("res://scripts/room/room.gd")
 const State = preload("res://scripts/room/state.gd")
 const StateAbilities = preload("res://scripts/room/state_abilities.gd")
 
-
 static func title() -> String:
 	return "状态能力"
-
 
 static func run(t) -> bool:
 	_phase_permissions(t)
 	_test_mode_permissions(t)
 	_management_and_seat_permissions(t)
 	_auto_play_permissions(t)
+	_ready_permissions(t)
 	return true
-
 
 static func _room() -> Room:
 	var room := Room.new("ABILITY", "classic3")
@@ -26,10 +24,10 @@ static func _room() -> Room:
 		room.players[id] = {
 			"id": id, "name": "P%d" % seat, "seat": seat,
 			"connected": true, "isBot": false, "score": 100, "joinedAt": 0,
+			"ready": true,
 		}
 	room.hostId = "p0"
 	return room
-
 
 static func _phase_permissions(t) -> void:
 	var room := _room()
@@ -41,7 +39,6 @@ static func _phase_permissions(t) -> void:
 	room.phase = "ended"
 	t.eq(StateAbilities.can_start(room, "p0"), true, "结束后可开始下一局")
 	t.eq(StateAbilities.can_restart(room, "p0"), true, "结束后可重开")
-
 
 static func _test_mode_permissions(t) -> void:
 	var room := _room()
@@ -57,7 +54,6 @@ static func _test_mode_permissions(t) -> void:
 	room.testMode = false
 	room.phase = "waiting"
 	t.eq(StateAbilities.can_edit_test_config(room, "p0"), false, "普通模式不能改测试配置")
-
 
 static func _management_and_seat_permissions(t) -> void:
 	var room := _room()
@@ -88,7 +84,6 @@ static func _management_and_seat_permissions(t) -> void:
 	t.eq(StateAbilities.can_manage_room(room, "p0"), false, "对局中不能管理房间")
 	t.eq(StateAbilities.can_switch_seat(room, room.players["p0"]), false, "对局中不能去空位或换座")
 
-
 static func _auto_play_permissions(t) -> void:
 	var room := _room()
 	room.phase = "playing"
@@ -101,3 +96,23 @@ static func _auto_play_permissions(t) -> void:
 	t.eq(StateAbilities.can_keep_auto_play(room, room.players["p0"]), true, "结束阶段真人可设置保持托管")
 	t.eq(StateAbilities.can_keep_auto_play(room, room.players["p1"]), false, "Bot 不能设置保持托管")
 	t.eq(State.build_state(room, "p0").get("canKeepAutoPlay"), true, "快照复用能力模块")
+
+static func _ready_permissions(t) -> void:
+	var room := _room()
+	t.eq(StateAbilities.all_non_host_ready(room), true, "旧房间夹具默认非房主已准备")
+	for player in room.players.values():
+		player["ready"] = false
+	t.eq(StateAbilities.all_non_host_ready(room), false, "存在未准备玩家时不能全员就绪")
+	t.eq(StateAbilities.can_start(room, "p0"), false, "有非房主未准备时房主不能开始")
+	t.eq(StateAbilities.can_toggle_ready(room, room.players["p1"]), true, "等待阶段非房主可以切换准备")
+	t.eq(StateAbilities.can_toggle_ready(room, room.players["p0"]), false, "房主无需准备")
+	room.players["p1"]["ready"] = true
+	room.players["p2"]["ready"] = true
+	t.eq(StateAbilities.all_non_host_ready(room), true, "所有非房主准备后全员就绪")
+	t.eq(StateAbilities.can_start(room, "p0"), true, "所有非房主准备后房主可以开始")
+	t.eq(StateAbilities.can_toggle_ready(room, room.players["p1"]), true, "结束阶段非房主仍可切换准备")
+	room.phase = "playing"
+	t.eq(StateAbilities.can_toggle_ready(room, room.players["p1"]), false, "对局中不能切换准备")
+	room.phase = "waiting"
+	room.players["p1"]["isBot"] = true
+	t.eq(StateAbilities.can_toggle_ready(room, room.players["p1"]), false, "机器人不能手动准备")

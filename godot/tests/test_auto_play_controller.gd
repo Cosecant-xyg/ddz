@@ -131,3 +131,12 @@ static func _preview_plan(t) -> void:
 		t.eq(preview["deadline"], 4000, "预览使用显式延迟")
 	room.autoPlaySeats.clear()
 	t.eq(AutoPlayController.plan_preview(room, 1000, 3000), null, "未托管时不生成预览")
+
+static func _ready_restart_gate(t) -> void:
+	var room := _room()
+	room.phase = "ended"
+	room.keepAutoPlaySeats = {0: true}
+	room.players["p1"]["ready"] = false
+	t.eq(AutoPlayController.can_auto_restart(room), false, "有非房主未准备时不得自动重开")
+	room.players["p1"]["ready"] = true
+	t.eq(AutoPlayController.can_auto_restart(room), true, "非房主重新准备后恢复自动重开资格")

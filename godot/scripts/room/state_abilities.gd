@@ -1,28 +1,65 @@
 extends RefCounted
 ## 单玩家视角下的房间能力判定：只读取 Room，不修改牌局状态。
-## 集中定义开始、重开、管理、换座、测试配置与托管权限，避免快照与动作模块各写一套规则。
+## 集中定义开始、重开、准备、管理、换座、测试配置与托管权限，避免快照与动作模块各写一套规则。
 
 const Room = preload("res://scripts/room/room.gd")
+
+
 static func auto_play_phase_allowed(room: Room, player) -> bool:
 	return player != null \
 		and not bool(player.get("isBot", false)) \
 		and Room.AUTO_PLAY_PHASES.has(room.phase)
 
 
+## 房主和机器人视为始终就绪；缺少 ready 字段的旧房间/测试夹具默认已准备。
+static func player_is_ready(room: Room, player_id) -> bool:
+	if player_id == null or player_id == "":
+		return false
+	if room.hostId != null and room.hostId == player_id:
+		return true
+	var player = room.players.get(player_id)
+	if player == null:
+		return false
+	if bool(player.get("isBot", false)):
+		return true
+	return bool(player.get("ready", true))
+
+
+static func all_non_host_ready(room: Room) -> bool:
+	for player_id in room.seats:
+		if player_id == null or player_id == "":
+			continue
+		if room.hostId != null and room.hostId == player_id:
+			continue
+		if not player_is_ready(room, player_id):
+			return false
+	return true
+
+
 static func can_start(room: Room, viewer_id) -> bool:
 	var required_players := _required_players(room)
 	return _waiting_or_ended(room) \
+		and viewer_id != null \
+		and room.hostId == viewer_id \
 		and room.player_count() == required_players \
 		and room.connected_count() == required_players \
-		and (not room.testMode or room.hostId == viewer_id)
+		and all_non_host_ready(room)
 
 
 static func can_restart(room: Room, viewer_id) -> bool:
-	var required_players := _required_players(room)
-	return room.phase == "ended" \
-		and room.player_count() == required_players \
-		and room.connected_count() == required_players \
-		and (not room.testMode or room.hostId == viewer_id)
+	return room.phase == "ended" and can_start(room, viewer_id)
+
+
+static func can_toggle_ready(room: Room, player) -> bool:
+	if player == null or bool(player.get("isBot", false)):
+		return false
+	if not _waiting_or_ended(room):
+		return false
+	var player_id = player.get("id")
+	if player_id == null or player_id == "" or room.hostId == player_id:
+		return false
+	var seat := int(player.get("seat", -1))
+	return seat >= 0 and seat < room.seats.size() and room.seats[seat] == player_id
 
 
 static func can_manage_room(room: Room, viewer_id) -> bool:

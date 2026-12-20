@@ -2,6 +2,7 @@ extends RefCounted
 ## 单玩家视角下的座位/玩家公共字段投影。
 
 const Util = preload("res://scripts/core/util.gd")
+const StateAbilities = preload("res://scripts/room/state_abilities.gd")
 
 const INITIAL_SCORE := 100
 
@@ -35,6 +36,8 @@ static func build(room, viewer_id) -> Array:
 			"markerCount": int(room.markerCounts[seat]),
 			"finishedPosition": room.finishedOrder.find(seat) + 1 if room.finishedOrder.has(seat) else null,
 			"isYou": player_id == viewer_id,
+			"isHost": room.hostId != null and room.hostId == player_id,
+			"isReady": StateAbilities.player_is_ready(room, player_id),
 			"isBot": bool(player != null and player.get("isBot", false)),
 			"isDebug": bool(player != null and player.get("isDebug", false)),
 			"score": score,
