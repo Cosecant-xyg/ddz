@@ -17,7 +17,7 @@ static func render(
 		return
 	for child in box.get_children():
 		child.queue_free()
-	box.add_child(UiTheme.make_label("测试配置", 14, UiTheme.ACCENT))
+	box.add_child(UiTheme.make_label("测试配置", 14, UiTheme.TABLE_ACCENT))
 	var config: Dictionary = state.get("testConfig", {}) \
 		if state.get("testConfig") != null else {}
 	controls["farmerHandCount"] = make_option(
@@ -37,6 +37,7 @@ static func render(
 		farmer_index
 	)
 	var visible_check := CheckBox.new()
+	visible_check.theme_type_variation = &"TableCheckBox"
 	visible_check.text = "地主牌可见"
 	visible_check.button_pressed = config.get("landlordCardsVisible", true) != false
 	controls["landlordCardsVisible"] = visible_check
@@ -44,7 +45,7 @@ static func render(
 	box.add_child(row_with_label("地主胜利", controls["landlordWinNeed"]))
 	box.add_child(row_with_label("农民胜利", controls["farmerWinNeed"]))
 	box.add_child(visible_check)
-	var apply_button := UiTheme.make_button("应用测试配置")
+	var apply_button := UiTheme.make_table_button("应用测试配置")
 	apply_button.add_theme_font_size_override("font_size", 13)
 	apply_button.pressed.connect(func() -> void: apply.call())
 	box.add_child(apply_button)
@@ -70,6 +71,7 @@ static func payload(controls: Dictionary) -> Dictionary:
 
 static func make_option(items: Array, selected: int) -> OptionButton:
 	var option := OptionButton.new()
+	option.theme_type_variation = &"TableOptionButton"
 	for text in items:
 		option.add_item(str(text))
 	option.selected = clampi(selected, 0, items.size() - 1)
@@ -80,7 +82,7 @@ static func make_option(items: Array, selected: int) -> OptionButton:
 static func row_with_label(title: String, control: Control) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	row.add_child(UiTheme.make_label(title, 12, UiTheme.MUTED))
+	row.add_child(UiTheme.make_label(title, 12, UiTheme.TABLE_MUTED))
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(control)
 	return row

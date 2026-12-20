@@ -101,7 +101,7 @@ static func update_turn(
 			name = str(seat_name.call(int(state["turnSeat"])))
 		prompt.text = "等待 %s" % name
 		seconds_label.text = "剩余 %d 秒" % seconds
-	var color := UiTheme.DANGER if remaining <= int(effective_timeout / 3) else UiTheme.ACCENT
+	var color := UiTheme.TABLE_DANGER if remaining <= int(effective_timeout / 3) else UiTheme.TABLE_ACCENT
 	prompt.add_theme_color_override("font_color", color)
 	seconds_label.add_theme_color_override("font_color", color)
 	var fill := StyleBoxFlat.new()

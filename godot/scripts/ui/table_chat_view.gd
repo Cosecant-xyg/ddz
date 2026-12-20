@@ -18,7 +18,7 @@ static func render(log: VBoxContainer, messages: Array, limit: int = 5) -> void:
 		var bubble := UiTheme.make_label(
 			"%s：%s" % [str(message.get("name", "")), str(message.get("text", ""))],
 			13,
-			UiTheme.TEXT
+			UiTheme.TABLE_TEXT
 		)
 		bubble.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		log.add_child(bubble)

@@ -7,6 +7,7 @@ const Actions = preload("res://scripts/room/actions.gd")
 const TableScene = preload("res://scenes/table.tscn")
 const Cards = preload("res://scripts/core/cards.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const TableNumberFormat = preload("res://scripts/ui/table_number_format.gd")
 
 var failures: Array = []
 
@@ -1054,7 +1055,25 @@ func _test_feature_panel() -> void:
 		table.update_state(State.build_state(room, turn_id))
 		await process_frame
 
-	# 送礼入口：底部操作区不再占用格子；右键其他玩家席位打开紧凑送礼浮层。
+	# 席位头像与信息：每个占用席位显示方形默认头像，积分位于头像下方。
+	var occupied_panels: Array = []
+	for panel in _ui_part(table, "_seat_layer").get_children():
+		var seat_value := int(panel.get_meta("seat", -1))
+		if seat_value < 0 or not panel.has_meta("avatar"):
+			continue
+		occupied_panels.append(panel)
+		var avatar: Control = panel.get_meta("avatar")
+		var score_label: Label = panel.get_meta("score_label")
+		_check(avatar != null and avatar.size.x == avatar.size.y,
+			"占用席位 %d 显示方形头像" % seat_value)
+		_check(avatar != null and avatar.size.x >= 24.0 and avatar.size.x <= 32.0,
+			"占用席位 %d 头像尺寸适合席位卡" % seat_value)
+		_check(score_label != null and score_label.get_global_rect().position.y \
+				>= avatar.get_global_rect().end.y - 1.0,
+			"占用席位 %d 积分显示在头像下方" % seat_value)
+	_check(occupied_panels.size() == (room.seats as Array).size(), "所有占用席位都生成了头像和积分列")
+
+	# 送礼与个人信息入口：右键其他玩家头像打开紧凑浮层，非头像区域不触发。
 	_check(_find_button(_ui_part(table, "_actions"), "🎁 送 ") == null, "底部操作区不再显示送礼按钮")
 	var gift_requests: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: gift_requests.append(body))
@@ -1063,13 +1082,13 @@ func _test_feature_panel() -> void:
 	var target_name := ""
 	for panel in _ui_part(table, "_seat_layer").get_children():
 		var seat_value := int(panel.get_meta("seat", -1))
-		if seat_value < 0 or seat_value == int(room.turnSeat):
+		if seat_value < 0 or not panel.has_meta("avatar") or seat_value == int(room.turnSeat):
 			continue
 		target_panel = panel
 		target_seat = seat_value
 		target_name = str(room.players[str(room.seats[seat_value])].name)
 		break
-	_check(target_panel != null, "存在可右键送礼的其他席位")
+	_check(target_panel != null, "存在可右键查看信息与送礼的其他席位")
 	var gift_popup = _ui_part(table, "_gift_popup")
 	_check(gift_popup != null, "牌桌场景实例化 GiftPopup 子场景")
 	if gift_popup != null:
@@ -1080,90 +1099,128 @@ func _test_feature_panel() -> void:
 		_check(not (table.get("state").get("socialGiftItems", []) as Array).is_empty(),
 			"初始状态包含礼物列表")
 	if target_panel != null and gift_popup != null:
-		# 用根节点真实输入路由验证：即使右键落在“换位/踢出”子按钮上也能命中席位。
-		var target_title_button: Button = _find_button(target_panel, "")
-		var click_position := target_panel.get_global_rect().get_center()
-		if target_title_button != null:
-			click_position = target_title_button.get_global_rect().get_center()
+		var target_avatar: Control = target_panel.get_meta("avatar")
 		var right_click := InputEventMouseButton.new()
 		right_click.button_index = MOUSE_BUTTON_RIGHT
 		right_click.pressed = true
-		right_click.position = click_position
+		right_click.position = target_avatar.get_global_rect().get_center()
 		table.call("_input", right_click)
 		await process_frame
-		_check(bool(gift_popup.visible), "根节点右键路由打开送礼浮层（不依赖子按钮冒泡）")
-		_check(gift_popup.get_target_seat() == target_seat, "送礼浮层绑定被右键的玩家")
-		_check(str(gift_popup.get_title_label().text).contains(target_name), "送礼浮层标题包含接收者")
-		# 状态广播不能误关正在使用的送礼浮层。
+		_check(bool(gift_popup.visible), "右键玩家头像打开信息与送礼浮层")
+		_check(gift_popup.get_target_seat() == target_seat, "浮层绑定被右键的玩家")
+		_check(str(gift_popup.get_title_label().text).contains(target_name), "浮层标题包含玩家名")
+		var profile_panel: PanelContainer = gift_popup.get_profile_panel()
+		var profile_texts := ["魅力值", "欢乐豆", "当前积分", "段位", "胜率"]
+		for profile_text in profile_texts:
+			_check(_node_text_contains(profile_panel, profile_text),
+				"个人信息区预留%s位置" % profile_text)
+		var target_score: float = float(room.players[str(room.seats[target_seat])].score)
+		var score_text := TableNumberFormat.format_score(target_score)
+		_check(str(gift_popup.get_score_label().text) == score_text, "个人信息显示当前真实积分")
+		_dismiss_gift_popup(gift_popup)
+		# 右键席位其他区域不会误触发送礼浮层。
+		right_click.position = target_avatar.get_global_rect().position \
+			+ Vector2(target_avatar.size.x + 5.0, target_avatar.size.y * 0.5)
+		table.call("_input", right_click)
+		await process_frame
+		_check(not bool(gift_popup.visible), "右键头像以外的席位区域不会打开浮层")
+		# 再从头像打开，验证状态广播不会误关正在使用的浮层。
+		right_click.position = target_avatar.get_global_rect().get_center()
+		table.call("_input", right_click)
+		await process_frame
+		_check(bool(gift_popup.visible), "再次右键头像可重新打开浮层")
 		table.update_state(State.build_state(room, turn_id))
 		await process_frame
 		_check(bool(gift_popup.visible), "状态刷新不会误关送礼浮层")
 		_check(gift_popup.get_target_seat() == target_seat, "状态刷新后送礼目标不变")
 		# update_state 会重建席位卡片，后续点击前必须重新获取当前节点。
 		target_panel = table.get_table_board().get_seat_panel(target_seat)
+		target_avatar = target_panel.get_meta("avatar")
 		var gift_panel: PanelContainer = gift_popup.get_panel()
 		var compact_size := gift_panel.get_combined_minimum_size()
-		_check(compact_size.x <= 260.0, "送礼浮层保持紧凑宽度")
-		_check(gift_popup.get_items_grid().get_child_count() == 6, "送礼浮层渲染全部礼物")
-		var item_button := _find_button(gift_popup.get_items_grid(), "臭鸡蛋")
+		_check(compact_size.x <= 260.0, "信息与送礼浮层保持紧凑宽度")
+		var gift_scroll: ScrollContainer = gift_popup.get_gift_scroll()
+		var items_row = gift_popup.get_items_grid()
+		_check(gift_scroll != null and items_row is HBoxContainer, "礼物栏使用横向滚动容器和横向按钮行")
+		_check(gift_popup.get_gift_bar().size.x <= compact_size.x + 0.5,
+			"横向礼物栏不超出浮层宽度")
+		if gift_scroll != null:
+			gift_scroll.scroll_horizontal = 2
+			await process_frame
+			_check(int(gift_scroll.scroll_horizontal) == 2, "礼物栏支持横向滑动")
+		_check(items_row.get_child_count() == 6, "送礼浮层渲染全部礼物")
+		var item_button: Button = _find_button(items_row, "臭鸡蛋")
 		_check(item_button != null, "送礼浮层渲染礼物按钮")
 		if item_button != null:
+			_check(item_button.custom_minimum_size.x <= 70.0, "礼物按钮保持紧凑尺寸")
 			item_button.pressed.emit()
 			var gift_body: Dictionary = {}
 			for body in gift_requests:
 				if str(body.get("action", "")) == "gift":
 					gift_body = body
-			_check(not gift_body.is_empty(), "选择礼物发送 gift 动作")
-			_check(gift_body.has("targetSeat") and str(gift_body.get("itemId", "")) == "egg",
-				"gift 动作包含目标座位与礼物 id")
-			_check(not bool(gift_popup.visible), "选择礼物后关闭送礼浮层")
+			_check(gift_body.get("action", "") == "gift"
+					and int(gift_body.get("targetSeat", -1)) == target_seat
+					and str(gift_body.get("itemId", "")) == "egg",
+				"点击礼物按钮发送正确 gift 动作")
+			_check(not bool(gift_popup.visible), "选择礼物后关闭浮层")
 			_check(not (table.get("state").get("socialGiftItems", []) as Array).is_empty(),
 				"选择礼物不会清空状态中的礼物列表")
 		target_panel = table.get_table_board().get_seat_panel(target_seat)
-		right_click = InputEventMouseButton.new()
-		right_click.button_index = MOUSE_BUTTON_RIGHT
-		right_click.pressed = true
-		right_click.position = target_panel.get_global_rect().get_center()
+		target_avatar = target_panel.get_meta("avatar")
+		right_click.position = target_avatar.get_global_rect().get_center()
 		table.call("_input", right_click)
 		await process_frame
-		_check(bool(gift_popup.visible), "选择礼物后仍可再次右键打开送礼浮层")
+		_check(bool(gift_popup.visible), "选择礼物后仍可再次右键头像打开浮层")
 		_check(gift_popup.get_target_seat() == target_seat, "再次打开仍绑定目标席位")
-		# 浮层已打开时右键另一名玩家应直接切换礼物目标。
+		# 浮层已打开时右键另一名玩家头像应直接切换目标。
 		var other_panel: Control = null
 		var other_seat := -1
 		for panel in _ui_part(table, "_seat_layer").get_children():
 			var seat_value := int(panel.get_meta("seat", -1))
-			if seat_value < 0 or seat_value == int(room.turnSeat) or seat_value == target_seat:
+			if seat_value < 0 or not panel.has_meta("avatar") \
+					or seat_value == int(room.turnSeat) or seat_value == target_seat:
 				continue
 			other_panel = panel
 			other_seat = seat_value
 			break
 		if other_panel != null:
-			right_click = InputEventMouseButton.new()
-			right_click.button_index = MOUSE_BUTTON_RIGHT
-			right_click.pressed = true
-			right_click.position = other_panel.get_global_rect().get_center()
+			var other_avatar: Control = other_panel.get_meta("avatar")
+			right_click.position = other_avatar.get_global_rect().get_center()
 			table.call("_input", right_click)
 			await process_frame
 			_check(bool(gift_popup.visible) and gift_popup.get_target_seat() == other_seat,
-				"浮层打开时可右键另一席位切换送礼目标")
+				"浮层打开时可右键另一玩家头像切换目标")
 		var close_button: Button = gift_popup.get_close_button()
 		if close_button != null:
 			close_button.pressed.emit()
-		_check(not bool(gift_popup.visible), "关闭按钮收起送礼浮层")
+		_check(not bool(gift_popup.visible), "关闭按钮收起浮层")
 		_check(not (table.get("state").get("socialGiftItems", []) as Array).is_empty(),
-			"收起送礼浮层不会清空状态中的礼物列表")
+			"收起浮层不会清空状态中的礼物列表")
 		target_panel = table.get_table_board().get_seat_panel(target_seat)
-		right_click = InputEventMouseButton.new()
-		right_click.button_index = MOUSE_BUTTON_RIGHT
-		right_click.pressed = true
-		right_click.position = target_panel.get_global_rect().get_center()
+		target_avatar = target_panel.get_meta("avatar")
+		right_click.position = target_avatar.get_global_rect().get_center()
 		table.call("_input", right_click)
 		await process_frame
-		_check(bool(gift_popup.visible), "关闭后再次右键可重新打开送礼浮层")
-		if close_button != null:
-			close_button.pressed.emit()
-		_check(not bool(_ui_part(table, "_modal_layer").visible), "送礼不再打开大弹窗")
+		_check(bool(gift_popup.visible), "关闭后再次右键头像可重新打开浮层")
+		# 右键自己的头像仍可查看个人信息，但礼物按钮全部禁用。
+		var viewer_panel: Control = table.get_table_board().get_seat_panel(int(room.turnSeat))
+		if viewer_panel != null and viewer_panel.has_meta("avatar"):
+			var viewer_avatar: Control = viewer_panel.get_meta("avatar")
+			right_click.position = viewer_avatar.get_global_rect().get_center()
+			table.call("_input", right_click)
+			await process_frame
+			_check(bool(gift_popup.visible) and gift_popup.get_target_seat() == int(room.turnSeat),
+				"右键自己的头像打开个人信息")
+			var self_items = gift_popup.get_items_grid()
+			var all_disabled: bool = self_items != null and self_items.get_child_count() > 0
+			if self_items != null:
+				for child in self_items.get_children():
+					if child is Button and not child.disabled:
+						all_disabled = false
+			_check(all_disabled, "自己的信息浮层中礼物按钮全部禁用")
+			if close_button != null:
+				close_button.pressed.emit()
+		_check(not bool(_ui_part(table, "_modal_layer").visible), "信息与送礼浮层不使用中央大弹窗")
 	_test_gift_fx(table, room, turn_id, target_seat)
 	# 规则弹窗：顶栏模式入口同时承担规则入口。
 	if rules_button != null:
@@ -1542,7 +1599,8 @@ func _test_background_petals() -> void:
 				or float(pose_fade.get("alpha", 1.0)) >= float(pose_start.get("alpha", 0.0)) \
 				or float(pose_end.get("alpha", 1.0)) > 0.02:
 			all_fall_and_fade = false
-	_check(kinds.size() == 6, "六种花絮形状都会随机出现")
+	_check(kinds.size() == 5, "五种花絮形状都会随机出现")
+	_check("snowflake" not in PetalModel.SHAPE_KINDS, "花絮已移除雪花形状")
 	for kind in PetalModel.SHAPE_KINDS:
 		_check(int(params_by_kind.get(kind, {}).size()) >= 3, "形状 %s 的参数随机变化" % kind)
 	_check(all_shapes_valid, "所有形状几何非空、保持长条比例且颜色只使用淡粉或白色")
@@ -1826,6 +1884,12 @@ func _status_line_is_clean(table) -> bool:
 	var text := str(line.text)
 	return not text.contains("地主：未确定") and not text.contains("炸弹 0") \
 		and not text.contains("—") and not text.contains("名额")
+
+
+func _dismiss_gift_popup(gift_popup) -> void:
+	var close_button: Button = gift_popup.get_close_button()
+	if close_button != null:
+		close_button.pressed.emit()
 
 
 func _find_button(node, prefix: String) -> Button:

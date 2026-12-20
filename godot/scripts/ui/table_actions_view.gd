@@ -39,7 +39,7 @@ static func build(
 	if phase == "landlordAssignment" \
 			and state.get("pendingAssignmentSeat") != null \
 			and int(state.get("pendingAssignmentSeat", -1)) == viewer_seat:
-		var keep := UiTheme.make_button("自己保留全部名额", true)
+		var keep := UiTheme.make_table_button("自己保留全部名额", "primary")
 		keep.pressed.connect(func() -> void:
 			send_action.call({ "action": "assignLandlord" }))
 		actions.add_child(keep)
@@ -51,7 +51,7 @@ static func build(
 					or bool(player.get("isLandlord", false)) \
 					or int(player.get("markerCount", 0)) > 0:
 				continue
-			var assign := UiTheme.make_button("指定 %s" % str(player.get("name", "")))
+			var assign := UiTheme.make_table_button("指定 %s" % str(player.get("name", "")))
 			assign.pressed.connect(func() -> void:
 				send_action.call({ "action": "assignLandlord", "targetSeat": seat }))
 			actions.add_child(assign)
@@ -63,10 +63,10 @@ static func build(
 					and bool(player.get("isLandlord", false)):
 				is_landlord = true
 		if is_landlord:
-			actions.add_child(UiTheme.make_label("决定谁先出牌：", 14, UiTheme.MUTED))
+			actions.add_child(UiTheme.make_label("决定谁先出牌：", 14, UiTheme.TABLE_MUTED))
 			for candidate in state.get("firstPlayerCandidates", []):
 				var first_seat := int(candidate)
-				var first_btn := UiTheme.make_button(
+				var first_btn := UiTheme.make_table_button(
 					"由 %s 先出" % str(seat_name.call(first_seat))
 				)
 				first_btn.pressed.connect(func() -> void:
@@ -84,24 +84,22 @@ static func build(
 			var labels := [["不叫", 0], ["1 分", 1], ["2 分", 2], ["3 分", 3]]
 			for item in labels:
 				var score := int(item[1])
-				var bid_btn := UiTheme.make_button(str(item[0]), score == 3)
+				var bid_btn := UiTheme.make_table_button(str(item[0]), "primary" if score == 3 else "outline")
 				bid_btn.pressed.connect(func() -> void:
 					send_action.call({ "action": "bid", "score": score }))
 				actions.add_child(bid_btn)
 
 	if phase == "postLandlordDecision":
-		actions.add_child(UiTheme.make_label("5 秒内选择，超时默认不加倍、不明牌", 13, UiTheme.MUTED))
+		actions.add_child(UiTheme.make_label("5 秒内选择，超时默认不加倍、不明牌", 13, UiTheme.TABLE_MUTED))
 		var doubled := bool(state.get("yourDoubleCard", false))
-		var double_btn := UiTheme.make_button("已加倍 ×2" if doubled else "加倍卡 ×2")
-		double_btn.theme_type_variation = &"GhostButton"
+		var double_btn := UiTheme.make_table_button("已加倍 ×2" if doubled else "加倍卡 ×2")
 		double_btn.disabled = doubled or not bool(state.get("canUseDoubleCard", false))
 		double_btn.tooltip_text = "本局总分与倍率各 ×2；可与明牌叠加"
 		double_btn.pressed.connect(func() -> void:
 			send_action.call({ "action": "useDoubleCard" }))
 		actions.add_child(double_btn)
 		var open_handed := bool(state.get("yourOpenHand", false))
-		var open_btn := UiTheme.make_button("已明牌 ×2" if open_handed else "明牌 ×2")
-		open_btn.theme_type_variation = &"GhostButton"
+		var open_btn := UiTheme.make_table_button("已明牌 ×2" if open_handed else "明牌 ×2")
 		open_btn.disabled = open_handed or not bool(state.get("canDeclareOpenHand", false))
 		open_btn.tooltip_text = "公开自己的手牌，本局总分与倍率各 ×2；可与加倍卡叠加"
 		open_btn.pressed.connect(func() -> void:
@@ -109,23 +107,21 @@ static func build(
 		actions.add_child(open_btn)
 
 	if phase == "playing" and my_turn:
-		play_button = UiTheme.make_button("出牌", true)
+		play_button = UiTheme.make_table_button("出牌", "primary")
 		play_button.disabled = selected_ids.is_empty()
 		play_button.pressed.connect(func() -> void: send_play.call())
 		actions.add_child(play_button)
-		var pass_btn := UiTheme.make_button("不要")
+		var pass_btn := UiTheme.make_table_button("不要")
 		pass_btn.disabled = state.get("currentCombo") == null
 		pass_btn.pressed.connect(func() -> void:
 			clear_selection.call()
 			send_action.call({ "action": "pass" }))
 		actions.add_child(pass_btn)
-		var hint_btn := UiTheme.make_button("提示")
-		hint_btn.theme_type_variation = &"GhostButton"
+		var hint_btn := UiTheme.make_table_button("提示")
 		hint_btn.tooltip_text = "选择一组合法出牌；再次点击切换下一组"
 		hint_btn.pressed.connect(func() -> void: send_hint.call())
 		actions.add_child(hint_btn)
-		var clear_btn := UiTheme.make_button("清空选择")
-		clear_btn.theme_type_variation = &"GhostButton"
+		var clear_btn := UiTheme.make_table_button("清空选择", "text")
 		clear_btn.pressed.connect(func() -> void: clear_selection.call())
 		actions.add_child(clear_btn)
 	elif phase == "playing":
@@ -134,13 +130,13 @@ static func build(
 		actions.add_child(UiTheme.make_label(
 			"等待 %s 出牌……" % wait_name,
 			14,
-			UiTheme.MUTED
+			UiTheme.TABLE_MUTED
 		))
 	elif phase == "landlordCardSelection":
 		actions.add_child(UiTheme.make_label(
 			"等待地主选牌……",
 			14,
-			UiTheme.MUTED
+			UiTheme.TABLE_MUTED
 		))
 	elif phase == "bidding" or phase == "landlordAssignment" or phase == "firstPlayerSelection":
 		var waiting_name := "其他玩家"
@@ -162,17 +158,16 @@ static func build(
 		actions.add_child(UiTheme.make_label(
 			"等待 %s %s……" % [waiting_name, str(action_wait.get(phase, ""))],
 			14,
-			UiTheme.MUTED
+			UiTheme.TABLE_MUTED
 		))
 
 	if (phase == "waiting" or phase == "ended") and bool(state.get("canManageRoom", false)):
-		var add_ai := UiTheme.make_button("添加经典AI")
+		var add_ai := UiTheme.make_table_button("添加经典AI")
 		add_ai.tooltip_text = "用原始策略补齐空位，点击 AI 席位可改名"
-		add_ai.theme_type_variation = &"GhostButton"
 		add_ai.pressed.connect(func() -> void:
 			send_action.call({ "action": "addBots" }))
 		actions.add_child(add_ai)
-		var advanced := UiTheme.make_button("添加战术AI")
+		var advanced := UiTheme.make_table_button("添加战术AI")
 		advanced.tooltip_text = "用配合策略补齐空位，结合余牌推演、拦截和让牌"
 		advanced.pressed.connect(func() -> void:
 			send_action.call({ "action": "addBots", "aiLevel": "advanced" }))
@@ -181,16 +176,14 @@ static func build(
 		var host_view := bool(state.get("canManageRoom", false))
 		if not host_view and bool(state.get("canToggleReady", false)):
 			var ready := bool(state.get("yourReady", false))
-			var ready_button := UiTheme.make_button("取消准备" if ready else "准备", not ready)
-			if ready:
-				ready_button.theme_type_variation = &"GhostButton"
+			var ready_button := UiTheme.make_table_button("取消准备" if ready else "准备", "outline" if ready else "primary")
 			ready_button.tooltip_text = "准备后房主才能开始；点击可切换状态"
 			ready_button.pressed.connect(func() -> void:
 				send_action.call({ "action": "setReady", "ready": not ready }))
 			actions.add_child(ready_button)
 		elif phase == "ended":
 			if bool(state.get("canRestart", false)):
-				var restart := UiTheme.make_button("开始下一局", true)
+				var restart := UiTheme.make_table_button("开始下一局", "primary")
 				restart.pressed.connect(func() -> void:
 					send_action.call({ "action": "restart" }))
 				actions.add_child(restart)
@@ -205,7 +198,7 @@ static func build(
 					actions.add_child(UiTheme.make_label(
 						"等待玩家：%d / %d" % [online, required],
 						14,
-						UiTheme.MUTED
+						UiTheme.TABLE_MUTED
 					))
 				else:
 					actions.add_child(UiTheme.make_label(
@@ -214,16 +207,16 @@ static func build(
 							int(state.get("readyRequired", maxi(0, required - 1))),
 						],
 						14,
-						UiTheme.MUTED
+						UiTheme.TABLE_MUTED
 					))
 			else:
 				actions.add_child(UiTheme.make_label(
 					"等待主机开始下一局……",
 					14,
-					UiTheme.MUTED
+					UiTheme.TABLE_MUTED
 				))
 		elif bool(state.get("canStart", false)):
-			var start := UiTheme.make_button("开始游戏", true)
+			var start := UiTheme.make_table_button("开始游戏", "primary")
 			start.pressed.connect(func() -> void:
 				send_action.call({ "action": "start" }))
 			actions.add_child(start)
@@ -238,7 +231,7 @@ static func build(
 				actions.add_child(UiTheme.make_label(
 					"等待玩家：%d / %d" % [online, required],
 					14,
-					UiTheme.MUTED
+					UiTheme.TABLE_MUTED
 				))
 			else:
 				actions.add_child(UiTheme.make_label(
@@ -247,12 +240,12 @@ static func build(
 						int(state.get("readyRequired", maxi(0, required - 1))),
 					],
 					14,
-					UiTheme.MUTED
+					UiTheme.TABLE_MUTED
 				))
 		else:
 			actions.add_child(UiTheme.make_label(
 				"等待房主开始游戏……",
 				14,
-				UiTheme.MUTED
+				UiTheme.TABLE_MUTED
 			))
 	return play_button

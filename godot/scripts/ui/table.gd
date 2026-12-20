@@ -288,12 +288,15 @@ func _process(_delta: float) -> void:
 
 
 func _toggle_button(title: String, is_on: bool, action: String) -> Button:
-	var button := UiTheme.make_button("%s：%s" % [title, "开" if is_on else "关"], is_on)
+	var button := UiTheme.make_table_button(
+		"%s：%s" % [title, "开" if is_on else "关"],
+		"primary" if is_on else "outline"
+	)
 	button.pressed.connect(func() -> void: _send({ "action": action, "enabled": not is_on }))
 	return button
 
 
-## 右键其他玩家席位：交给送礼控制器校验并打开紧凑浮层。
+## 右键玩家头像：交给送礼控制器校验并打开紧凑信息与送礼浮层。
 func _on_seat_right_clicked(target_seat: int, anchor: Vector2) -> void:
 	_gift_controller.open_for_seat(state, target_seat, anchor, set_status_line)
 
@@ -311,7 +314,7 @@ func _input(event: InputEvent) -> void:
 			_collapse_rails()
 			get_viewport().set_input_as_handled()
 		return
-	# 席位卡片内可能有“换位/踢出”等按钮，右键不依赖子控件冒泡，统一由牌桌命中。
+	# 席位卡片内可能有“换位/踢出”等按钮，右键由牌桌统一命中头像区域。
 	if not (event is InputEventMouseButton) or not event.pressed \
 			or event.button_index != MOUSE_BUTTON_RIGHT:
 		return
@@ -328,10 +331,13 @@ func _input(event: InputEvent) -> void:
 		if _gift_popup.is_open():
 			_gift_popup.hide_popup()
 		return
-	var anchor: Vector2 = point
 	var seat_panel: Control = _table_board.get_seat_panel(seat)
-	if seat_panel != null:
-		anchor = seat_panel.global_position + Vector2(seat_panel.size.x, seat_panel.size.y * 0.5)
+	var avatar := seat_panel.get_meta("avatar", null) as Control if seat_panel != null else null
+	if avatar == null or not avatar.get_global_rect().has_point(point):
+		if _gift_popup.is_open():
+			_gift_popup.hide_popup()
+		return
+	var anchor: Vector2 = avatar.global_position + Vector2(avatar.size.x, avatar.size.y * 0.5)
 	_on_seat_right_clicked(seat, anchor)
 	get_viewport().set_input_as_handled()
 

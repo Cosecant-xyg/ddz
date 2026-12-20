@@ -21,7 +21,7 @@ theme_override_constants/separation = 6
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_colors/font_color = Color(0.725, 0.337, 0.392, 1)
 theme_override_font_sizes/font_size = 15
 text = "牌局工具"
 
@@ -34,7 +34,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(28, 34)
 layout_mode = 2
 tooltip_text = "展开左侧工具栏"
-theme_type_variation = &"GhostButton"
+theme_type_variation = &"TableTextButton"
 theme_override_font_sizes/font_size = 15
 text = ">"
 

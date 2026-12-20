@@ -19,10 +19,10 @@ static func render(grid: GridContainer, played_counts, decks: int, hand: Array =
 			var box := VBoxContainer.new()
 			box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			box.add_theme_constant_override("separation", 0)
-			var label := UiTheme.make_label(rank, 12, UiTheme.MUTED)
+			var label := UiTheme.make_label(rank, 12, UiTheme.TABLE_MUTED)
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_child(label)
-			var number := UiTheme.make_label("", 15, UiTheme.TEXT)
+			var number := UiTheme.make_label("", 15, UiTheme.TABLE_TEXT)
 			number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_child(number)
 			grid.add_child(box)
@@ -30,7 +30,7 @@ static func render(grid: GridContainer, played_counts, decks: int, hand: Array =
 		if value.text != str(left):
 			value.text = str(left)
 			value.tooltip_text = "%s：外面还剩 %d 张" % [rank, left]
-			value.add_theme_color_override("font_color", UiTheme.MUTED if left == 0 else UiTheme.TEXT)
+			value.add_theme_color_override("font_color", UiTheme.TABLE_MUTED if left == 0 else UiTheme.TABLE_TEXT)
 
 
 static func build_cells(played_counts, decks: int, hand: Array = []) -> Array:

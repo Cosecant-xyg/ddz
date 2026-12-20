@@ -1,5 +1,5 @@
 extends RefCounted
-## 席位右键送礼控制器：校验目标席位/玩家身份并驱动紧凑送礼浮层。
+## 头像右键信息/送礼控制器：校验目标席位/玩家身份并驱动紧凑信息与横向送礼浮层。
 ## 网络动作通过注入的 send_action 发出，不直接操作场景树。
 
 var _gift_popup = null
@@ -12,8 +12,8 @@ func setup(gift_popup) -> void:
 	_gift_popup = gift_popup
 
 
-## 右键其他玩家席位：打开紧凑送礼浮层，不占用底部操作区。
-## 返回 true 表示已打开或已切换目标。
+## 右键玩家头像：打开紧凑信息与送礼浮层，不占用底部操作区。
+## 返回 true 表示已打开或已切换目标；查看自己的信息时仍打开，但礼物栏禁用。
 func open_for_seat(
 	room_state: Dictionary,
 	target_seat: int,
@@ -26,8 +26,7 @@ func open_for_seat(
 	if items.is_empty():
 		report_status.call("暂无可用礼物", false)
 		return false
-	var viewer_seat := int(room_state.get("viewerSeat", -1))
-	if target_seat < 0 or target_seat == viewer_seat:
+	if target_seat < 0:
 		return false
 	var target_player: Dictionary = {}
 	for player in room_state.get("players", []):
@@ -40,8 +39,9 @@ func open_for_seat(
 		return false
 	var viewer_id := str(room_state.get("viewerId", ""))
 	var target_player_id := str(target_player.get("id", ""))
-	if target_player_id == "" or target_player_id == viewer_id:
+	if target_player_id == "":
 		return false
+	var can_gift := target_player_id != viewer_id
 	_target_seat = target_seat
 	_target_player_id = target_player_id
 	_viewer_id = viewer_id
@@ -49,8 +49,12 @@ func open_for_seat(
 		target_seat,
 		str(target_player.get("name", "座位 %d" % (target_seat + 1))),
 		items,
-		anchor
+		anchor,
+		target_player,
+		can_gift
 	)
+	if not can_gift:
+		report_status.call("这是你的头像，不能给自己送礼", false)
 	return true
 
 
@@ -69,7 +73,7 @@ func close_if_invalid(room_state: Dictionary) -> void:
 			continue
 		var player_id := str(player.get("id", ""))
 		if bool(player.get("empty", false)) or player_id == "" \
-				or player_id != _target_player_id or player_id == viewer_id:
+				or player_id != _target_player_id:
 			_gift_popup.hide_popup()
 		return
 	_gift_popup.hide_popup()

@@ -1,5 +1,5 @@
 extends RefCounted
-## 背景氛围纯模型：随机生成花絮、雪花、黑桃、红桃、梅花、方片及姿态参数。
+## 背景氛围纯模型：随机生成长条花絮、黑桃、红桃、梅花、方片及姿态参数。
 ## 想调整大小、颜色、形状变化、飘落速度和淡出窗口，优先改这里。
 
 ## 淡粉、柔粉、粉白、暖白；所有形状都只从这一组颜色里随机抽取。
@@ -10,7 +10,7 @@ const COLOR_PALETTE := [
 	Color(0.99, 0.97, 0.94, 1.0),
 ]
 
-const SHAPE_KINDS := ["fluff", "snowflake", "spade", "heart", "club", "diamond"]
+const SHAPE_KINDS := ["fluff", "spade", "heart", "club", "diamond"]
 
 
 static func make_petal(rng: RandomNumberGenerator, field_size: Vector2, index: int) -> Dictionary:
@@ -66,16 +66,6 @@ static func _make_shape_params(rng: RandomNumberGenerator, shape_kind: String) -
 				"tipBias": rng.randf_range(-0.16, 0.16),
 				"split": rng.randf_range(0.0, 0.24),
 			}
-		"snowflake":
-			return {
-				"branches": rng.randi_range(3, 6),
-				"branchLength": rng.randf_range(0.25, 0.48),
-				"branchAngle": rng.randf_range(0.48, 0.92),
-				"lineWidth": rng.randf_range(0.65, 1.35),
-				"asymmetry": rng.randf_range(-0.12, 0.12),
-				"coreRadius": rng.randf_range(0.05, 0.12),
-				"tipFork": rng.randf_range(0.0, 0.26),
-			}
 		"spade":
 			return {
 				"shoulderWidth": rng.randf_range(0.38, 0.58),
@@ -125,11 +115,6 @@ static func shape_geometry(petal: Dictionary, outline_segments: int = 24) -> Dic
 		"highlights": [],
 		"strokeWidth": 1.0,
 	}
-	if kind == "snowflake":
-		geometry["lines"] = _snowflake_lines(params, length, width)
-		geometry["strokeWidth"] = maxf(0.6, float(params.get("lineWidth", 1.0)))
-		return geometry
-
 	var outline := PackedVector2Array()
 	match kind:
 		"spade":
@@ -202,40 +187,6 @@ static func _fluff_highlight(petal: Dictionary, outline: PackedVector2Array, kin
 		vein.append((outline[index] + outline[lower_index]) * 0.5)
 	return vein
 
-
-static func _snowflake_lines(params: Dictionary, length: float, width: float) -> Array:
-	var branches := clampi(int(params.get("branches", 5)), 3, 6)
-	var branch_length := clampf(float(params.get("branchLength", 0.34)), 0.15, 0.55)
-	var branch_angle := clampf(float(params.get("branchAngle", 0.7)), 0.35, 1.1)
-	var asymmetry := clampf(float(params.get("asymmetry", 0.0)), -0.2, 0.2)
-	var core_radius := clampf(float(params.get("coreRadius", 0.08)), 0.03, 0.16)
-	var tip_fork := clampf(float(params.get("tipFork", 0.1)), 0.0, 0.35)
-	var half_len := length * 0.5
-	var lines: Array = []
-	for index in branches:
-		var angle := PI * float(index) / float(branches) + asymmetry * 0.35
-		var axis := Vector2(cos(angle), sin(angle))
-		var side := Vector2(-axis.y, axis.x)
-		var outer := axis * half_len
-		lines.append(PackedVector2Array([-outer, outer]))
-		for sign_value in [-1.0, 1.0]:
-			var sign_float := float(sign_value)
-			var base: Vector2 = axis * (half_len * 0.58)
-			var tip: Vector2 = base + side * (half_len * branch_length * sign_float)
-			lines.append(PackedVector2Array([base, tip]))
-			if tip_fork > 0.0:
-				var fork_base: Vector2 = base + side * (half_len * branch_length * 0.52 * sign_float)
-				var fork_tip: Vector2 = fork_base + axis * (half_len * tip_fork * 0.55)
-				lines.append(PackedVector2Array([fork_base, fork_tip]))
-	if core_radius > 0.0:
-		var core := PackedVector2Array()
-		for step in 8:
-			var angle := TAU * float(step) / 8.0
-			core.append(Vector2(cos(angle), sin(angle)) * core_radius * width)
-		if not core.is_empty():
-			core.append(core[0])
-		lines.append(core)
-	return lines
 
 
 static func _spade_outline(params: Dictionary, length: float, width: float) -> PackedVector2Array:

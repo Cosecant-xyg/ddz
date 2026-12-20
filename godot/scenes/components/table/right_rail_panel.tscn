@@ -23,7 +23,7 @@ theme_override_constants/separation = 6
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_colors/font_color = Color(0.725, 0.337, 0.392, 1)
 theme_override_font_sizes/font_size = 15
 text = "牌局信息"
 
@@ -36,7 +36,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(28, 34)
 layout_mode = 2
 tooltip_text = "展开历史、聊天与计分榜"
-theme_type_variation = &"GhostButton"
+theme_type_variation = &"TableTextButton"
 theme_override_font_sizes/font_size = 15
 text = "<"
 
@@ -45,6 +45,7 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_vertical = 3
+theme_type_variation = &"TableTabs"
 
 [node name="HistoryPanel" parent="RightRail/InfoTabs" instance=ExtResource("2_history")]
 unique_name_in_owner = true
@@ -70,7 +71,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 tooltip_text = "本局结束后可导出对局记录（Text）"
-theme_type_variation = &"PrimaryButton"
+theme_type_variation = &"TablePrimaryButton"
 disabled = true
 text = "导出本局记录"
 

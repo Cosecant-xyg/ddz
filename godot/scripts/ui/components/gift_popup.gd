@@ -1,6 +1,6 @@
 extends Control
-## 席位右键送礼面板：轻量浮层，按席位位置就近展开并限制在屏幕范围内。
-## 只负责展示礼物目录与发出选择信号，不直接发送网络动作。
+## 席位头像信息与送礼面板：轻量浮层，按头像位置就近展开并限制在屏幕范围内。
+## 只负责展示个人信息、礼物目录与发出选择信号，不直接发送网络动作。
 
 signal gift_selected(target_seat: int, item_id: String)
 
@@ -10,15 +10,24 @@ const TableNumberFormat = preload("res://scripts/ui/table_number_format.gd")
 const PANEL_WIDTH := 236.0
 const MARGIN := 8.0
 const GAP := 8.0
+const ITEM_WIDTH := 62.0
+const ITEM_HEIGHT := 26.0
 
 @onready var _panel: PanelContainer = %Panel
 @onready var _title: Label = %Title
 @onready var _close_button: Button = %CloseButton
-@onready var _items_grid: GridContainer = %ItemsGrid
+@onready var _profile_panel: PanelContainer = %ProfilePanel
+@onready var _profile_rows: GridContainer = %ProfileRows
+@onready var _score_value: Label = %ScoreValue
+@onready var _gift_bar: PanelContainer = %GiftBar
+@onready var _gift_scroll: ScrollContainer = %GiftScroll
+@onready var _items_row: HBoxContainer = %ItemsRow
 
 var _target_seat := -1
 var _target_name := ""
 var _items: Array = []
+var _items_rendered := false
+var _can_gift := true
 var _opened_frame := -1
 
 
@@ -39,15 +48,27 @@ func _ready() -> void:
 	_close_button.add_theme_stylebox_override("hover", close_style.duplicate())
 	_close_button.add_theme_stylebox_override("pressed", close_style.duplicate())
 	_close_button.add_theme_stylebox_override("focus", close_style.duplicate())
+	_install_scrollbar_style()
 
 
-func show_for(target_seat: int, target_name: String, items: Array, anchor_global: Vector2) -> void:
+func show_for(
+	target_seat: int,
+	target_name: String,
+	items: Array,
+	anchor_global: Vector2,
+	target_player: Dictionary = {},
+	can_gift: bool = true
+) -> void:
 	_target_seat = target_seat
 	_target_name = target_name
-	if _items != items:
+	_can_gift = can_gift
+	_title.text = "%s 的个人信息" % target_name
+	_score_value.text = TableNumberFormat.format_score(target_player.get("score", 0))
+	if not _items_rendered or _items != items:
 		_items = items.duplicate(true)
 		_render_items(_items)
-	_title.text = "送给 %s" % target_name
+	else:
+		_refresh_items_state()
 	_opened_frame = Engine.get_process_frames()
 	visible = true
 	_panel.reset_size()
@@ -78,8 +99,28 @@ func get_title_label() -> Label:
 	return _title
 
 
-func get_items_grid() -> GridContainer:
-	return _items_grid
+func get_items_grid() -> Control:
+	return _items_row
+
+
+func get_profile_panel() -> PanelContainer:
+	return _profile_panel
+
+
+func get_profile_rows() -> GridContainer:
+	return _profile_rows
+
+
+func get_score_label() -> Label:
+	return _score_value
+
+
+func get_gift_bar() -> PanelContainer:
+	return _gift_bar
+
+
+func get_gift_scroll() -> ScrollContainer:
+	return _gift_scroll
 
 
 func get_close_button() -> Button:
@@ -87,9 +128,10 @@ func get_close_button() -> Button:
 
 
 func _render_items(items: Array) -> void:
-	for child in _items_grid.get_children():
-		_items_grid.remove_child(child)
+	for child in _items_row.get_children():
+		_items_row.remove_child(child)
 		child.queue_free()
+	_items_rendered = true
 	for item in items:
 		if typeof(item) != TYPE_DICTIONARY:
 			continue
@@ -97,21 +139,58 @@ func _render_items(items: Array) -> void:
 		var item_id := str(data.get("id", ""))
 		if item_id == "":
 			continue
-		var button := UiTheme.make_button("")
-		button.theme_type_variation = &"GhostButton"
-		button.custom_minimum_size = Vector2(100, 26)
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var button := UiTheme.make_table_button("", "soft")
+		button.custom_minimum_size = Vector2(ITEM_WIDTH, ITEM_HEIGHT)
+		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		button.focus_mode = Control.FOCUS_NONE
-		button.add_theme_font_size_override("font_size", 11)
+		button.add_theme_font_size_override("font_size", 10)
 		var name_text := str(data.get("name", "?"))
 		var price_text := TableNumberFormat.format_score(data.get("price", 0))
 		button.text = "%s · %s分" % [name_text, price_text]
 		button.tooltip_text = "赠送 %s（%s 分）" % [name_text, price_text]
 		button.pressed.connect(func() -> void: _on_item_pressed(item_id))
-		_items_grid.add_child(button)
+		_items_row.add_child(button)
+	_refresh_items_state()
+
+
+func _refresh_items_state() -> void:
+	for child in _items_row.get_children():
+		var button := child as Button
+		if button == null:
+			continue
+		button.disabled = not _can_gift
+		if not _can_gift:
+			button.tooltip_text = "不能给自己送礼"
+
+
+func _install_scrollbar_style() -> void:
+	var scroll_style := StyleBoxFlat.new()
+	scroll_style.bg_color = Color(0, 0, 0, 0)
+	scroll_style.border_color = Color(0, 0, 0, 0)
+	scroll_style.set_border_width_all(0)
+	scroll_style.content_margin_top = 2.0
+	scroll_style.content_margin_bottom = 2.0
+	var grabber_style := StyleBoxFlat.new()
+	grabber_style.bg_color = Color(UiTheme.TABLE_ACCENT, 0.42)
+	grabber_style.set_corner_radius_all(4)
+	grabber_style.content_margin_top = 2.0
+	grabber_style.content_margin_bottom = 2.0
+	var grabber_hover := grabber_style.duplicate() as StyleBoxFlat
+	grabber_hover.bg_color = Color(UiTheme.TABLE_ACCENT, 0.68)
+	var grabber_pressed := grabber_style.duplicate() as StyleBoxFlat
+	grabber_pressed.bg_color = UiTheme.TABLE_ACCENT
+	var bar := _gift_scroll.get_h_scroll_bar()
+	for key in ["scroll", "scroll_focus"]:
+		bar.add_theme_stylebox_override(key, scroll_style.duplicate())
+	for key in ["grabber", "grabber_highlight"]:
+		bar.add_theme_stylebox_override(key, grabber_style.duplicate())
+	bar.add_theme_stylebox_override("grabber_hover", grabber_hover)
+	bar.add_theme_stylebox_override("grabber_pressed", grabber_pressed)
 
 
 func _on_item_pressed(item_id: String) -> void:
+	if not _can_gift:
+		return
 	var seat := _target_seat
 	if seat < 0:
 		return
@@ -123,7 +202,6 @@ func _on_panel_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed \
 			and event.button_index == MOUSE_BUTTON_RIGHT:
 		get_viewport().set_input_as_handled()
-
 
 
 func _unhandled_input(event: InputEvent) -> void:

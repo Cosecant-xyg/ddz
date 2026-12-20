@@ -84,7 +84,7 @@ custom_minimum_size = Vector2(0, 26)
 layout_mode = 2
 size_flags_horizontal = 0
 tooltip_text = "查看地主牌"
-theme_type_variation = &"GhostButton"
+theme_type_variation = &"TableTextButton"
 theme_override_font_sizes/font_size = 11
 text = "地主牌 ▸"
 [node name="TurnTimerPanel" type="PanelContainer" parent="TableArea/FeltPanel/Felt/TrickHeader"]
@@ -93,7 +93,7 @@ visible = false
 custom_minimum_size = Vector2(204, 42)
 layout_mode = 2
 size_flags_horizontal = 0
-theme_type_variation = &"PillPanel"
+theme_type_variation = &"TablePillPanel"
 [node name="TurnTimerBox" type="VBoxContainer" parent="TableArea/FeltPanel/Felt/TrickHeader/TurnTimerPanel"]
 layout_mode = 2
 theme_override_constants/separation = 2
@@ -174,7 +174,7 @@ visible = false
 z_index = 20
 layout_mode = 1
 mouse_filter = 2
-theme_type_variation = &"ElevatedPanel"
+theme_type_variation = &"TableModalPanel"
 [node name="OpenHandBox" type="VBoxContainer" parent="TableArea/OpenHandPopup"]
 layout_mode = 2
 mouse_filter = 2
@@ -217,7 +217,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(420, 0)
 layout_mode = 2
 mouse_filter = 0
-theme_type_variation = &"ElevatedPanel"
+theme_type_variation = &"TableModalPanel"
 
 [node name="SettlementMargin" type="MarginContainer" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel"]
 layout_mode = 2
@@ -237,7 +237,7 @@ theme_override_constants/separation = 8
 [node name="SettlementTitle" type="Label" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel/SettlementMargin/SettlementLayout/SettlementHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
+theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
 theme_override_font_sizes/font_size = 18
 text = "本局结算"
 
@@ -246,7 +246,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(64, 30)
 layout_mode = 2
 tooltip_text = "关闭结算"
-theme_type_variation = &"GhostButton"
+theme_type_variation = &"TableTextButton"
 theme_override_font_sizes/font_size = 12
 text = "关闭"
 

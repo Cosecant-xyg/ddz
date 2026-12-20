@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/ui/components/counter_panel.gd" id="1_counter"]
 
 [node name="CounterPanel" type="PanelContainer"]
-theme_type_variation = &"CardPanel"
+theme_type_variation = &"TableInfoPanel"
 script = ExtResource("1_counter")
 
 [node name="Counter" type="VBoxContainer" parent="."]
@@ -15,7 +15,7 @@ layout_mode = 2
 
 [node name="Title" type="Label" parent="Counter/Header"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_colors/font_color = Color(0.725, 0.337, 0.392, 1)
 theme_override_font_sizes/font_size = 15
 text = "记牌器"
 
@@ -26,7 +26,7 @@ size_flags_horizontal = 3
 [node name="CounterSub" type="Label" parent="Counter/Header"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
 theme_override_font_sizes/font_size = 10
 text = "外部余牌"
 
@@ -35,7 +35,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(30, 26)
 layout_mode = 2
 tooltip_text = "收起记牌器"
-theme_type_variation = &"GhostButton"
+theme_type_variation = &"TableTextButton"
 theme_override_font_sizes/font_size = 14
 text = "▾"
 

@@ -78,7 +78,7 @@ func _play_bomb_animation(combo: Dictionary, owner: Node) -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fx_layer.add_child(center)
-	var core := UiTheme.make_label(core_text, 44, UiTheme.ACCENT if is_king else UiTheme.LANDLORD)
+	var core := UiTheme.make_label(core_text, 44, UiTheme.TABLE_ACCENT if is_king else UiTheme.LANDLORD)
 	core.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	core.add_theme_constant_override("outline_size", 6)
 	core.modulate.a = 0.0

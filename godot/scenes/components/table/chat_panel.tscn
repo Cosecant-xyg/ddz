@@ -15,7 +15,7 @@ theme_override_constants/separation = 8
 
 [node name="Title" type="Label" parent="ChatBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_colors/font_color = Color(0.725, 0.337, 0.392, 1)
 theme_override_font_sizes/font_size = 15
 text = "桌子上的话"
 
@@ -36,6 +36,7 @@ theme_override_constants/separation = 5
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
+theme_type_variation = &"TableLineEdit"
 placeholder_text = "说句话……"
 max_length = 80
 
@@ -43,4 +44,5 @@ max_length = 80
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
+theme_type_variation = &"TableOutlineButton"
 text = "发送"

@@ -105,7 +105,7 @@ func update_preview_countdown() -> void:
 func set_tip(text: String, is_error: bool = false) -> void:
 	_tip_label.text = text
 	_tip_label.visible = not text.is_empty()
-	_tip_label.add_theme_color_override("font_color", UiTheme.DANGER if is_error else UiTheme.MUTED)
+	_tip_label.add_theme_color_override("font_color", UiTheme.TABLE_DANGER if is_error else UiTheme.TABLE_MUTED)
 
 
 func get_hand_view() -> HandView:

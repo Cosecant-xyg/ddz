@@ -31,7 +31,7 @@ static func set_bottom_expanded(box: ScrollContainer, toggle: Button, expanded: 
 
 static func bottom_card(card) -> Control:
 	if typeof(card) != TYPE_DICTIONARY:
-		return UiTheme.make_label("?", 11, UiTheme.TEXT)
+		return UiTheme.make_label("?", 11, UiTheme.TABLE_TEXT)
 	var view := CardView.new()
 	view.configure(card, false, Vector2(30, 44))
 	return view
@@ -58,7 +58,7 @@ static func render_groups(
 	box.add_child(UiTheme.make_label(
 		"你的地主牌名额还剩 %d 个，请选择牌组" % my_picks,
 		13,
-		UiTheme.ACCENT
+		UiTheme.TABLE_ACCENT
 	))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -73,7 +73,7 @@ static func _group_panel(
 	seat_name: Callable,
 	claim_group: Callable
 ) -> Control:
-	var panel := UiTheme.make_panel(UiTheme.panel_style(UiTheme.BG_2, UiTheme.LINE_SOFT, 9))
+	var panel := UiTheme.make_panel(UiTheme.panel_style(UiTheme.TABLE_PANEL_SOFT, UiTheme.TABLE_LINE, 9))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	panel.add_child(box)
@@ -87,10 +87,10 @@ static func _group_panel(
 		box.add_child(UiTheme.make_label(
 			"已被 %s 选走" % str(seat_name.call(int(claimed))),
 			11,
-			UiTheme.MUTED
+			UiTheme.TABLE_MUTED
 		))
 	else:
-		var claim := UiTheme.make_button("选这组")
+		var claim := UiTheme.make_table_button("选这组")
 		claim.add_theme_font_size_override("font_size", 12)
 		claim.disabled = my_picks <= 0
 		var group_id := str(group.get("id", ""))
@@ -126,7 +126,7 @@ static func render_played(
 
 static func mini_card(card) -> Control:
 	if typeof(card) != TYPE_DICTIONARY:
-		return UiTheme.make_label("?", 13, UiTheme.TEXT)
+		return UiTheme.make_label("?", 13, UiTheme.TABLE_TEXT)
 	var view := CardView.new()
 	# 中央公共牌与横向负间距配合，长顺子也不会把面板撑到满屏。
 	view.configure(card, false, Vector2(34, 50))
@@ -153,7 +153,7 @@ static func render_settlement(
 	box.add_child(UiTheme.make_label(
 		"%s阵营获胜" % ("地主" if landlord_won else "农民"),
 		16,
-		UiTheme.ACCENT
+		UiTheme.TABLE_ACCENT
 	))
 	box.add_child(UiTheme.make_label(
 		"本局总分 %s ｜ 倍率 x%s" % [
@@ -161,7 +161,7 @@ static func render_settlement(
 			str(format_score.call(data.get("multiplier", 1))),
 		],
 		13,
-		UiTheme.MUTED
+		UiTheme.TABLE_MUTED
 	))
 	var player_ids: Array = data.get("playerIds", [])
 	var deltas: Array = data.get("deltas", [])
@@ -184,7 +184,7 @@ static func render_settlement(
 				str(format_score.call(score)),
 			],
 			13,
-			UiTheme.ACCENT_2 if delta >= 0 else UiTheme.DANGER
+			UiTheme.TABLE_SUCCESS if delta >= 0 else UiTheme.TABLE_DANGER
 		)
 		entry.custom_minimum_size = Vector2(116, 0)
 		entry.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

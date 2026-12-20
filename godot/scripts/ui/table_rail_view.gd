@@ -54,7 +54,7 @@ static func _rail_style(expanded: bool, align_right: bool) -> StyleBoxFlat:
 		empty.content_margin_top = 0.0
 		empty.content_margin_bottom = 0.0
 		return empty
-	var style := UiTheme.panel_style(UiTheme.PANEL, UiTheme.LINE, 0)
+	var style := UiTheme.panel_style(Color(1.0, 0.965, 0.95, 0.9), UiTheme.TABLE_LINE, 0)
 	var corner := 14
 	if align_right:
 		style.corner_radius_top_left = corner
@@ -62,7 +62,7 @@ static func _rail_style(expanded: bool, align_right: bool) -> StyleBoxFlat:
 	else:
 		style.corner_radius_top_right = corner
 		style.corner_radius_bottom_right = corner
-	style.shadow_color = Color(0.02, 0.02, 0.03, 0.38)
+	style.shadow_color = Color(0.34, 0.16, 0.16, 0.18)
 	style.shadow_size = 16
 	style.shadow_offset = Vector2(-4 if align_right else 4, 4)
 	return style

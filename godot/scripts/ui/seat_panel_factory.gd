@@ -2,6 +2,7 @@ extends RefCounted
 ## 席位卡片构建：只根据状态快照生成节点，不负责圆桌定位或发送网络请求。
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const AvatarView = preload("res://scripts/ui/avatar_view.gd")
 
 
 static func occupied(
@@ -22,22 +23,22 @@ static func occupied(
 	var is_active: bool = active_seat != null and int(active_seat) == seat
 	var connected := bool(player.get("connected", true))
 	var is_landlord := bool(player.get("isLandlord", false))
-	var border: Color = UiTheme.DANGER if not connected else (
+	var border: Color = UiTheme.TABLE_DANGER if not connected else (
 		UiTheme.LANDLORD if is_landlord else (
-			UiTheme.ACCENT if is_active else UiTheme.LINE_SOFT
+			UiTheme.TABLE_ACCENT if is_active else UiTheme.TABLE_LINE
 		)
 	)
-	var bg: Color = UiTheme.PANEL_3 if is_active else UiTheme.PANEL_2
+	var bg: Color = UiTheme.TABLE_PANEL_ACTIVE if is_active else UiTheme.TABLE_PANEL_SOFT
 	var style := UiTheme.panel_style(
 		bg,
 		border,
 		10,
 		2 if is_active or is_landlord or not connected else 1
 	)
-	style.content_margin_left = 7.0
-	style.content_margin_right = 7.0
-	style.content_margin_top = 6.0
-	style.content_margin_bottom = 6.0
+	style.content_margin_left = 5.0
+	style.content_margin_right = 6.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
 	var panel := UiTheme.make_panel(style)
 	panel.clip_contents = true
 	if rename:
@@ -47,76 +48,95 @@ static func occupied(
 		panel.gui_input.connect(func(event: InputEvent) -> void:
 			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 				on_rename.call(player))
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
-	panel.add_child(box)
+	var layout := HBoxContainer.new()
+	layout.add_theme_constant_override("separation", 5)
+	panel.add_child(layout)
+
+	var identity := VBoxContainer.new()
+	identity.custom_minimum_size.x = 24.0 if compact else 30.0
+	identity.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	identity.add_theme_constant_override("separation", 1)
+	layout.add_child(identity)
+	var avatar_size := 24.0 if compact else 30.0
+	var avatar := AvatarView.new()
+	avatar.configure(player, avatar_size)
+	avatar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	identity.add_child(avatar)
+	var score_label := UiTheme.make_label("", 8 if compact else 9, UiTheme.TABLE_ACCENT)
+	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	score_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	score_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	score_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	identity.add_child(score_label)
+	panel.set_meta("avatar", avatar)
+	panel.set_meta("score_label", score_label)
+
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 1)
+	layout.add_child(info)
 
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 4)
+	head.add_theme_constant_override("separation", 3)
 	var name_label := UiTheme.make_label(
 		"%d · %s" % [seat + 1, str(player.get("name", "?"))],
-		12 if compact else 13,
-		UiTheme.TEXT
+		10 if compact else 12,
+		UiTheme.TABLE_TEXT
 	)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head.add_child(name_label)
 	if seat == viewer_seat:
-		head.add_child(UiTheme.make_label("我", 10, UiTheme.ACCENT))
+		head.add_child(UiTheme.make_label("我", 8 if compact else 9, UiTheme.TABLE_ACCENT))
 	var short_default := compact and (str(player.get("name", "")).begins_with("经典AI") or str(player.get("name", "")).begins_with("战术AI"))
 	if bool(player.get("isBot", false)) and not short_default:
-		head.add_child(UiTheme.make_label("AI 改名" if rename and not compact and phase not in ["waiting", "ended"] else "AI", 10,
-			UiTheme.ACCENT if rename else UiTheme.MUTED))
+		head.add_child(UiTheme.make_label("AI", 8 if compact else 9, UiTheme.TABLE_MUTED))
 	if bool(player.get("isDoubleCard", false)):
-		head.add_child(UiTheme.make_label("加", 10, UiTheme.LANDLORD))
+		head.add_child(UiTheme.make_label("加", 8 if compact else 9, UiTheme.LANDLORD))
 	if bool(player.get("isOpenHand", false)):
-		head.add_child(UiTheme.make_label("明", 10, UiTheme.ACCENT))
+		head.add_child(UiTheme.make_label("明", 8 if compact else 9, UiTheme.TABLE_ACCENT))
+	info.add_child(head)
+
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 3)
+	var role := "地主" if is_landlord else "农民"
+	var role_color: Color = UiTheme.LANDLORD if is_landlord else UiTheme.TABLE_SUCCESS
+	stats.add_child(UiTheme.make_label(role, 8 if compact else 10, role_color))
+	stats.add_child(UiTheme.make_label(
+		"剩%d" % int(player.get("cardCount", 0)),
+		8 if compact else 10,
+		UiTheme.TABLE_TEXT if connected else UiTheme.TABLE_DANGER
+	))
+	info.add_child(stats)
+
 	var can_edit := phase == "waiting" or phase == "ended"
-	# 操作排在卡片底部，中心与名字都可点，避免点到踢出。
-	var separate := can_edit and bool(player.get("isBot", false)) and (can_switch or can_manage)
-	var manage_row := HBoxContainer.new() if separate else head
-	if separate:
-		manage_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		manage_row.add_theme_constant_override("separation", 2)
+	var manage_buttons: Array[Button] = []
 	if seat != viewer_seat and can_edit:
 		if can_switch:
-			var swap := _make_seat_action("换" if compact else "换位", false, compact)
+			var swap := _make_seat_action("换", false, compact)
 			swap.tooltip_text = "与 %s 交换座位" % str(player.get("name", "?"))
 			swap.pressed.connect(func() -> void: on_swap_seat.call(seat))
-			manage_row.add_child(swap)
+			manage_buttons.append(swap)
 		if rename:
 			var edit_name := _make_seat_action("改名", false, compact)
 			edit_name.tooltip_text = "修改 AI 名字"
-			edit_name.add_theme_color_override("font_color", UiTheme.ACCENT)
+			edit_name.add_theme_color_override("font_color", UiTheme.TABLE_ACCENT)
 			edit_name.pressed.connect(func() -> void: on_rename.call(player))
-			manage_row.add_child(edit_name)
+			manage_buttons.append(edit_name)
 		if can_manage:
-			var kick := _make_seat_action("踢" if compact else "踢出", true, compact)
+			var kick := _make_seat_action("踢", true, compact)
 			kick.tooltip_text = "将 %s 移出房间" % str(player.get("name", "?"))
 			kick.pressed.connect(func() -> void: on_admin_kick.call(seat))
-			manage_row.add_child(kick)
-	box.add_child(head)
-
-	var stats := HBoxContainer.new()
-	stats.add_theme_constant_override("separation", 4)
-	var role := "地主" if is_landlord else "农民"
-	var role_color: Color = UiTheme.LANDLORD if is_landlord else UiTheme.ACCENT_2
-	stats.add_child(UiTheme.make_label(role, 10 if compact else 11, role_color))
-	stats.add_child(UiTheme.make_label(
-		"剩 %d" % int(player.get("cardCount", 0)),
-		10 if compact else 11,
-		UiTheme.TEXT if connected else UiTheme.DANGER
-	))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stats.add_child(spacer)
-	var score_label := UiTheme.make_label("", 11 if compact else 13, UiTheme.ACCENT)
-	stats.add_child(score_label)
-	panel.set_meta("score_label", score_label)
-	box.add_child(stats)
-	if separate:
-		box.add_child(manage_row)
+			manage_buttons.append(kick)
+	if not manage_buttons.is_empty():
+		var manage_row := HBoxContainer.new()
+		manage_row.alignment = BoxContainer.ALIGNMENT_END
+		manage_row.add_theme_constant_override("separation", 1)
+		for button in manage_buttons:
+			manage_row.add_child(button)
+		info.add_child(manage_row)
 
 	var extras: PackedStringArray = []
 	if not connected:
@@ -141,12 +161,12 @@ static func occupied(
 	if not extras.is_empty():
 		var detail := UiTheme.make_label(
 			" · ".join(extras),
-			9 if compact else 10,
-			UiTheme.ACCENT if is_active else UiTheme.MUTED
+			8 if compact else 9,
+			UiTheme.TABLE_ACCENT if is_active else UiTheme.TABLE_MUTED
 		)
 		detail.clip_text = true
 		detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		box.add_child(detail)
+		info.add_child(detail)
 	update_score(panel, player, viewer_seat)
 	_ignore_passive_mouse(panel)
 	return panel
@@ -156,7 +176,7 @@ static func update_score(panel: Control, player: Dictionary, viewer_seat: int) -
 	var seat := int(player["seat"])
 	var role := "地主" if player.get("isLandlord", false) else "农民"
 	var label: Label = panel.get_meta("score_label")
-	label.text = "积分 %s" % _format_score(player.get("score", 0))
+	label.text = "积分\n%s" % _format_score(player.get("score", 0))
 	var tooltip := "%d · %s\n%s · 剩余 %d 张 · 积分 %s" % [
 		seat + 1,
 		str(player.get("name", "?")),
@@ -168,30 +188,30 @@ static func update_score(panel: Control, player: Dictionary, viewer_seat: int) -
 		tooltip += "\n已加倍 · 本局倍率 ×2"
 	if bool(player.get("isOpenHand", false)) and seat != viewer_seat:
 		tooltip += "\n已明牌 · 悬停查看手牌"
-	if panel.has_meta("can_rename"):
-		tooltip += "\n左键修改 AI 名字"
-	if seat != viewer_seat:
-		tooltip += "\n右键送礼"
+	tooltip += "\n右键头像查看信息与送礼"
+	var avatar: Control = panel.get_meta("avatar", null)
+	if avatar != null:
+		avatar.tooltip_text = tooltip
 	panel.tooltip_text = tooltip
 
 
 static func _make_seat_action(text: String, danger: bool, compact: bool) -> Button:
-	var button := UiTheme.make_button(text)
-	button.custom_minimum_size = Vector2(22, 18) if compact else Vector2(38, 22)
-	button.add_theme_font_size_override("font_size", 10 if compact else 11)
+	var button := UiTheme.make_table_button(text, "danger" if danger else "text")
+	button.custom_minimum_size = Vector2(18, 16) if compact else Vector2(24, 19)
+	button.add_theme_font_size_override("font_size", 8 if compact else 9)
 	button.focus_mode = Control.FOCUS_NONE
-	var normal_border: Color = UiTheme.DANGER.darkened(0.25) if danger else UiTheme.LINE_SOFT
-	var normal_font: Color = UiTheme.DANGER if danger else UiTheme.MUTED
-	var hover_bg: Color = Color(UiTheme.DANGER, 0.16) if danger else UiTheme.PANEL_2
-	var hover_border: Color = UiTheme.DANGER if danger else UiTheme.ACCENT.darkened(0.25)
-	var pressed_bg: Color = Color(UiTheme.DANGER, 0.24) if danger else UiTheme.PANEL
-	var pressed_border: Color = UiTheme.DANGER if danger else UiTheme.ACCENT
+	var normal_border: Color = Color(UiTheme.TABLE_DANGER, 0.72) if danger else Color(0, 0, 0, 0)
+	var normal_font: Color = UiTheme.TABLE_DANGER if danger else UiTheme.TABLE_TEXT
+	var hover_bg: Color = Color(UiTheme.TABLE_DANGER, 0.16) if danger else Color(UiTheme.TABLE_ACCENT, 0.10)
+	var hover_border: Color = UiTheme.TABLE_DANGER if danger else Color(0, 0, 0, 0)
+	var pressed_bg: Color = Color(UiTheme.TABLE_DANGER, 0.25) if danger else Color(UiTheme.TABLE_ACCENT, 0.18)
+	var pressed_border: Color = UiTheme.TABLE_DANGER if danger else Color(0, 0, 0, 0)
 	var states := {
 		"normal": [Color(0, 0, 0, 0), normal_border, normal_font],
-		"hover": [hover_bg, hover_border, UiTheme.TEXT],
-		"pressed": [pressed_bg, pressed_border, UiTheme.TEXT],
-		"focus": [Color(0, 0, 0, 0), hover_border, normal_font],
-		"disabled": [Color(0, 0, 0, 0), UiTheme.LINE_SOFT, UiTheme.MUTED.darkened(0.35)],
+		"hover": [hover_bg, hover_border, UiTheme.TABLE_DANGER if danger else UiTheme.TABLE_ACCENT],
+		"pressed": [pressed_bg, pressed_border, UiTheme.TABLE_DANGER.darkened(0.12) if danger else UiTheme.TABLE_ACCENT.darkened(0.12)],
+		"focus": [Color(0, 0, 0, 0), Color(UiTheme.TABLE_LINE, 0.72), normal_font],
+		"disabled": [Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(UiTheme.TABLE_MUTED, 0.46)],
 	}
 	for state_name in states.keys():
 		var values: Array = states[state_name]
@@ -213,7 +233,7 @@ static func empty(
 	on_add_bot: Callable,
 	on_switch_seat: Callable
 ) -> Control:
-	var style := UiTheme.panel_style(UiTheme.BG_2, UiTheme.LINE_SOFT, 10)
+	var style := UiTheme.panel_style(UiTheme.TABLE_PANEL_SOFT, UiTheme.TABLE_LINE, 10)
 	style.content_margin_left = 7.0
 	style.content_margin_right = 7.0
 	style.content_margin_top = 6.0
@@ -226,12 +246,12 @@ static func empty(
 	box.add_child(UiTheme.make_label(
 		"%d · 空位" % [seat + 1],
 		12 if compact else 14,
-		UiTheme.MUTED
+		UiTheme.TABLE_MUTED
 	))
 	box.add_child(UiTheme.make_label(
 		"等待玩家",
 		9 if compact else 10,
-		UiTheme.MUTED.darkened(0.12)
+		UiTheme.TABLE_MUTED.darkened(0.12)
 	))
 	if can_switch:
 		var switch_seat := _make_seat_action("去" if compact else "去此座", false, compact)
@@ -239,8 +259,7 @@ static func empty(
 		switch_seat.pressed.connect(func() -> void: on_switch_seat.call(seat))
 		box.add_child(switch_seat)
 	if can_manage:
-		var add_bot := UiTheme.make_button("添加经典AI")
-		add_bot.theme_type_variation = &"GhostButton"
+		var add_bot := UiTheme.make_table_button("添加经典AI", "text")
 		add_bot.add_theme_font_size_override("font_size", 9 if compact else 10)
 		add_bot.pressed.connect(func() -> void: on_add_bot.call())
 		box.add_child(add_bot)

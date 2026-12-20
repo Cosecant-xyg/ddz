@@ -22,7 +22,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 0
-color = Color(0, 0, 0, 0.58)
+color = Color(0.34, 0.18, 0.18, 0.3)
 
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
@@ -38,7 +38,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(760, 560)
 layout_mode = 2
 mouse_filter = 0
-theme_type_variation = &"ElevatedPanel"
+theme_type_variation = &"TableModalPanel"
 
 [node name="Margin" type="MarginContainer" parent="Center/Panel"]
 layout_mode = 2
@@ -59,7 +59,7 @@ theme_override_constants/separation = 12
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
+theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
 theme_override_font_sizes/font_size = 20
 text = "弹窗"
 
@@ -68,7 +68,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 34)
 layout_mode = 2
 tooltip_text = "关闭弹窗"
-theme_type_variation = &"GhostButton"
+theme_type_variation = &"TableTextButton"
 text = "关闭"
 
 [node name="Divider" type="HSeparator" parent="Center/Panel/Margin/Layout"]

@@ -6,7 +6,7 @@
 [node name="HandPanel" type="PanelContainer"]
 custom_minimum_size = Vector2(0, 224)
 size_flags_horizontal = 3
-theme_type_variation = &"CardPanel"
+theme_type_variation = &"TableChromePanel"
 script = ExtResource("1_hand")
 
 [node name="HandBox" type="VBoxContainer" parent="."]
@@ -36,7 +36,7 @@ theme_override_constants/separation = 12
 [node name="HandHint" type="Label" parent="HandBox/Footer"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
+theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
 theme_override_font_sizes/font_size = 14
 text = "正在加入房间……"
 
@@ -53,20 +53,21 @@ theme_override_constants/separation = 8
 [node name="PreviewLabel" type="Label" parent="HandBox/Footer/PreviewBar"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.373, 0.78, 0.604, 1)
+theme_override_colors/font_color = Color(0.247, 0.502, 0.38, 1)
 theme_override_font_sizes/font_size = 12
 text = "AI 已选牌"
 
 [node name="CancelPreviewButton" type="Button" parent="HandBox/Footer/PreviewBar"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_type_variation = &"TableTextButton"
 text = "取消托管"
 
 [node name="TipLabel" type="Label" parent="HandBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
 theme_override_font_sizes/font_size = 12
 text = ""
 autowrap_mode = 2

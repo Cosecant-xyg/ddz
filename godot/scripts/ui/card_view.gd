@@ -82,12 +82,12 @@ func _draw() -> void:
 	var outline := UiTheme.panel_style(Color(0, 0, 0, 0), UiTheme.CARD_LINE, 6)
 	draw_style_box(outline, rect)
 	if selected:
-		var glow := UiTheme.panel_style(Color(0, 0, 0, 0), UiTheme.ACCENT, 7, 2)
+		var glow := UiTheme.panel_style(Color(0, 0, 0, 0), UiTheme.TABLE_ACCENT, 7, 2)
 		draw_style_box(glow, rect.grow(-1.0))
 
 
 func _draw_back(rect: Rect2) -> void:
-	var style := UiTheme.panel_style(UiTheme.PANEL_2, UiTheme.ACCENT.darkened(0.2), 6)
+	var style := UiTheme.panel_style(Color("#8f5560"), Color("#d9a7ad"), 6)
 	style.content_margin_left = 0.0
 	style.content_margin_right = 0.0
 	style.content_margin_top = 0.0
@@ -95,7 +95,7 @@ func _draw_back(rect: Rect2) -> void:
 	draw_style_box(style, rect)
 	var font := get_theme_default_font()
 	var scale := view_size.y / CARD_SIZE.y
-	draw_string(font, Vector2(16, 42) * scale, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, int(22 * scale), UiTheme.MUTED)
+	draw_string(font, Vector2(16, 42) * scale, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, int(22 * scale), Color("#fff1f2"))
 
 
 func _draw_face() -> void:
@@ -115,4 +115,4 @@ func _draw_face() -> void:
 	draw_string(font, Vector2(6, 22) * scale, label, HORIZONTAL_ALIGNMENT_LEFT, -1, int(size * scale), color)
 	draw_string(font, Vector2(11, 54) * scale, str(SUIT_SYMBOL.get(suit, "?")), HORIZONTAL_ALIGNMENT_LEFT, -1, int(26 * scale), color)
 	if bool(card.get("isLandlordMarker", false)):
-		draw_string(font, Vector2(30, 68) * scale, "地", HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * scale), UiTheme.ACCENT)
+		draw_string(font, Vector2(30, 68) * scale, "地", HORIZONTAL_ALIGNMENT_LEFT, -1, int(12 * scale), UiTheme.TABLE_ACCENT)
