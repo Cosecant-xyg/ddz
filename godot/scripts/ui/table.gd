@@ -27,9 +27,12 @@ var _modal_title: Label = null
 var _modal_body: VBoxContainer = null
 var _modal_controller := TableModalController.new()
 var _gift_controller := TableGiftController.new()
+var _latency_ms := -1
+var _auto_hint_enabled := false
 
 @onready var _top_bar = %TopBar
 @onready var _table_board = %TableBoard
+@onready var _rail_scrim: ColorRect = %RailScrim
 @onready var _left_rail = %LeftRail
 @onready var _right_rail = %RightRail
 @onready var _hand_panel = %HandPanel
@@ -41,18 +44,19 @@ var _gift_controller := TableGiftController.new()
 
 func _ready() -> void:
 	_top_bar.rules_requested.connect(_open_rules)
-	_top_bar.scoreboard_requested.connect(_open_scoreboard)
-	_top_bar.export_requested.connect(_open_export_dialog)
 	_top_bar.settings_requested.connect(_open_settings)
 	_top_bar.leave_requested.connect(func() -> void: leave_requested.emit())
 
-	_left_rail.test_config_submitted.connect(func(config: Dictionary) -> void:
-		_send({ "action": "setTestConfig", "config": config }))
+	_left_rail.expanded_changed.connect(_on_left_rail_expanded_changed)
+	_right_rail.expanded_changed.connect(_on_right_rail_expanded_changed)
+	_rail_scrim.gui_input.connect(_on_rail_scrim_input)
+	_rail_scrim.visible = false
 
 	_right_rail.chat_message_submitted.connect(_on_chat_message_submitted)
+	_right_rail.scoreboard_requested.connect(_open_scoreboard)
+	_right_rail.export_requested.connect(_open_export_dialog)
 
 	_hand_panel.selection_changed.connect(_on_selection_changed)
-	_hand_panel.auto_hint_toggled.connect(_on_auto_hint_toggled)
 	_hand_panel.preview_cancel_requested.connect(
 		func() -> void: _send({ "action": "toggleAutoPlay", "enabled": false })
 	)
@@ -73,7 +77,7 @@ func _ready() -> void:
 	_modal_panel = _modal_component.get_panel()
 	_modal_title = _modal_component.get_title_label()
 	_modal_body = _modal_component.get_body()
-	_modal_controller.setup(_modal_component, _export_dialog, _play_voice)
+	_modal_controller.setup(_modal_component, _export_dialog, _play_voice, _right_rail)
 	_gift_controller.setup(_gift_popup)
 	_sync_play_mirror()
 	_export_dialog.file_selected.connect(_save_export)
@@ -104,7 +108,6 @@ func update_state(new_state: Dictionary) -> void:
 	_table_board.render_state(state, _seat_name, _player_name_by_id, _format_score)
 	_refresh_hand()
 	_refresh_chat()
-	_refresh_hand_inspect()
 	_refresh_test_panel()
 	_refresh_preview()
 	_refresh_actions()
@@ -114,7 +117,8 @@ func update_state(new_state: Dictionary) -> void:
 
 
 func set_latency(ms: int) -> void:
-	_top_bar.set_latency(ms)
+	_latency_ms = ms
+	_modal_controller.set_settings_latency(ms)
 
 
 func set_status_line(text: String, is_error: bool = false) -> void:
@@ -136,7 +140,7 @@ func handle_result(action: String, data: Dictionary) -> void:
 		set_status_line("已添加 %d 个 AI" % int(data.get("added", 0)))
 	elif action == "setTestConfig":
 		set_status_line("测试配置已更新")
-		_left_rail.invalidate_test_panel()
+		_modal_controller.invalidate_settings_test_config()
 	elif action == "archives":
 		_modal_controller.handle_archives(data, state)
 
@@ -218,12 +222,8 @@ func _refresh_chat() -> void:
 	_right_rail.render_chat(state.get("chatMessages", []))
 
 
-func _refresh_hand_inspect() -> void:
-	_right_rail.render_hand_inspect(hand_inspect_entries(state))
-
-
 func _refresh_test_panel() -> void:
-	_left_rail.render_test_panel(state)
+	_modal_controller.render_settings_test_config(state)
 
 
 func _refresh_preview() -> void:
@@ -303,11 +303,19 @@ func _close_gift_if_invalid() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventKey and event.pressed and not event.echo \
+			and event.keycode == KEY_ESCAPE and (_modal_layer == null or not _modal_layer.visible):
+		if _left_rail.is_expanded() or _right_rail.is_expanded():
+			_collapse_rails()
+			get_viewport().set_input_as_handled()
+		return
 	# 席位卡片内可能有“换位/踢出”等按钮，右键不依赖子控件冒泡，统一由牌桌命中。
 	if not (event is InputEventMouseButton) or not event.pressed \
 			or event.button_index != MOUSE_BUTTON_RIGHT:
 		return
-	if not is_visible_in_tree() or _table_board == null or _gift_popup == null:
+	if _table_board == null or _gift_popup == null:
 		return
 	if _modal_layer != null and _modal_layer.visible:
 		return
@@ -365,6 +373,10 @@ func get_top_bar():
 
 func get_table_board():
 	return _table_board
+
+
+func get_rail_scrim() -> ColorRect:
+	return _rail_scrim
 
 
 func get_left_rail():
@@ -437,7 +449,13 @@ static func archive_delta_for(archive: Dictionary, player: Dictionary) -> Varian
 # ---------------------------------------------------------------------------
 
 func _open_settings() -> void:
-	_modal_controller.open_settings()
+	_modal_controller.open_settings(
+		_latency_ms,
+		state,
+		_auto_hint_enabled,
+		_on_auto_hint_changed,
+		_on_test_config_submitted
+	)
 
 
 func _open_export_dialog() -> void:
@@ -496,13 +514,49 @@ static func hand_inspect_entries(room_state: Dictionary) -> Array:
 	return TableHandInspectModel.build(room_state)
 
 
-func _on_auto_hint_toggled(pressed: bool) -> void:
-	if pressed:
+func _on_auto_hint_changed(enabled: bool) -> void:
+	_auto_hint_enabled = enabled
+	if enabled:
 		_maybe_auto_hint()
 
 
+func _on_test_config_submitted(config: Dictionary) -> void:
+	_send({ "action": "setTestConfig", "config": config })
+
+
 func _maybe_auto_hint() -> void:
-	_play_controller.maybe_auto_hint(state, _hand_panel, _send)
+	_play_controller.maybe_auto_hint(state, _auto_hint_enabled, _send)
+
+
+func _on_left_rail_expanded_changed(expanded: bool) -> void:
+	if expanded and _right_rail.is_expanded():
+		_right_rail.set_expanded(false)
+	_sync_rail_scrim()
+
+
+func _on_right_rail_expanded_changed(expanded: bool) -> void:
+	if expanded and _left_rail.is_expanded():
+		_left_rail.set_expanded(false)
+	_sync_rail_scrim()
+
+
+func _sync_rail_scrim() -> void:
+	if _rail_scrim != null:
+		_rail_scrim.visible = _left_rail.is_expanded() or _right_rail.is_expanded()
+
+
+func _collapse_rails() -> void:
+	if _left_rail.is_expanded():
+		_left_rail.set_expanded(false)
+	if _right_rail.is_expanded():
+		_right_rail.set_expanded(false)
+	_sync_rail_scrim()
+
+
+func _on_rail_scrim_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_collapse_rails()
+		get_viewport().set_input_as_handled()
 
 
 func _sync_play_mirror() -> void:
@@ -512,7 +566,7 @@ func _sync_play_mirror() -> void:
 func _refresh_export_button() -> void:
 	var ended := str(state.get("phase", "")) == "ended" \
 		and typeof(state.get("settlement")) == TYPE_DICTIONARY
-	_top_bar.set_export_enabled(ended)
+	_right_rail.set_scoreboard_export_enabled(ended)
 
 
 static func _all_same_number(values: Array) -> bool:

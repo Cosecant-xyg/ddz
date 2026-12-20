@@ -1,20 +1,20 @@
 extends RefCounted
-## 圆桌布局纯计算测试：覆盖人数分档、视角旋转、半径限制和椭圆采样。
+## 牌桌布局纯计算测试：覆盖人数分档、U 形席位路径、视角旋转和边界。
 
 const RoundTableLayout = preload("res://scripts/ui/round_table_layout.gd")
 
 
 static func title() -> String:
-	return "圆桌布局"
+	return "牌桌 U 形布局"
 
 
 static func run(t) -> bool:
 	_card_sizes(t)
 	_viewer_at_bottom(t)
-	_clockwise_order(t)
-	_radius_limits(t)
+	_u_shape_order(t)
+	_seat_bounds(t)
 	_felt_size_range(t)
-	_ellipse_points(t)
+	_shape_points(t)
 	_empty_table(t)
 	return true
 
@@ -34,37 +34,37 @@ static func _viewer_at_bottom(t) -> void:
 	var viewer_position: Vector2 = positions[2]
 	t.eq(layout["ringIndices"][2], 0, "本家席位环序号为零")
 	t.ok(viewer_position.x > center.x - 0.01 and viewer_position.x < center.x + 0.01,
-		"本家位于圆桌底部中央")
-	t.ok(viewer_position.y > center.y, "本家在圆心下方")
+		"本家位于牌桌底部中央")
+	t.ok(viewer_position.y > center.y, "本家在牌桌中心下方")
 
 
-static func _clockwise_order(t) -> void:
+static func _u_shape_order(t) -> void:
 	var layout := RoundTableLayout.calculate(Vector2(1280, 720), 5, 1)
 	var positions: Array = layout["seatPositions"]
 	var center: Vector2 = layout["center"]
-	var first: Vector2 = positions[2]
-	var second: Vector2 = positions[3]
 	t.eq(layout["ringIndices"], [4, 0, 1, 2, 3], "本家视角按座位顺序旋转")
-	t.ok(first.x < center.x and second.x < center.x and second.y < first.y,
-		"后续席位沿圆桌顺时针排列")
+	var next_left: Vector2 = positions[2]
+	var top_seat: Vector2 = positions[3]
+	var next_right: Vector2 = positions[4]
+	t.ok(next_left.x < center.x and next_left.y < positions[1].y, "下家位于 U 形左侧且高于本家")
+	t.ok(top_seat.y < center.y and top_seat.y < next_left.y, "顶部席位位于 U 形上方")
+	t.ok(next_right.x > center.x and next_right.y < positions[1].y, "后续席位位于 U 形右侧且高于本家")
 
 
-static func _radius_limits(t) -> void:
-	var small := RoundTableLayout.calculate(Vector2(220, 140), 12, 0)
-	var small_radius: Vector2 = small["radius"]
-	var small_card: Vector2 = small["cardSize"]
-	t.ok(small_radius.x >= 72.0, "极窄窗口横向半径保留最小值")
-	t.ok(small_radius.y >= 62.0, "极窄窗口纵向半径保留最小值")
-	t.ok(small_radius.x <= small_card.x, "极窄窗口半径仍受席位宽度约束")
-
-	var large := RoundTableLayout.calculate(Vector2(1920, 1080), 12, 0)
-	var large_radius: Vector2 = large["radius"]
-	var large_card: Vector2 = large["cardSize"]
-	t.near(large_radius.x, 1920.0 * 0.5 - large_card.x * 0.5 - 12.0, "大窗口横向半径命中可用上限")
-	t.ok(large_radius.x <= 1920.0 * 0.5 - large_card.x * 0.5 - 12.0 + 0.01,
-		"大窗口横向半径避开席位卡片")
-	t.ok(large_radius.y <= 1080.0 * 0.5 - large_card.y * 0.5 - 10.0 + 0.01,
-		"大窗口纵向半径避开席位卡片")
+static func _seat_bounds(t) -> void:
+	for table_size in [Vector2(220, 140), Vector2(1280, 720), Vector2(1920, 1080)]:
+		for total in [3, 6, 9, 12]:
+			var layout := RoundTableLayout.calculate(table_size, total, 0)
+			var card: Vector2 = layout["cardSize"]
+			var half := card * 0.5
+			var frame: Rect2 = layout["tableFrame"]
+			t.ok(frame.size.x >= 0.0 and frame.size.y >= 0.0, "桌面边框尺寸有效")
+			for position in layout["seatPositions"]:
+				var point: Vector2 = position
+				t.ok(point.x >= half.x - 0.01 and point.x <= table_size.x - half.x + 0.01,
+					"席位水平方向留在牌桌内")
+				t.ok(point.y >= half.y - 0.01 and point.y <= table_size.y - half.y + 0.01,
+					"席位垂直方向留在牌桌内")
 
 
 static func _felt_size_range(t) -> void:
@@ -77,13 +77,15 @@ static func _felt_size_range(t) -> void:
 	t.eq(tiny["feltSize"], Vector2(230, 112), "极窄窗口公共区使用最小尺寸")
 
 
-static func _ellipse_points(t) -> void:
-	var points := RoundTableLayout.ellipse_points(Vector2(10, 20), 30, 15, 4)
-	t.eq(points.size(), 4, "椭圆按指定段数采样")
-	t.eq(points[0], Vector2(40, 20), "椭圆零点位于右侧")
-	t.eq(points[1], Vector2(10, 35), "椭圆四分之一处位于下方")
-	t.eq(RoundTableLayout.ellipse_points(Vector2.ZERO, 1, 1, 0).size(), 0,
-		"零段数不生成点")
+static func _shape_points(t) -> void:
+	var u_points := RoundTableLayout.u_shape_points(Rect2(10, 20, 100, 80), 15, 4)
+	t.ok(u_points.size() > 4, "U 形路径生成圆角采样点")
+	t.eq(u_points[0], Vector2(10, 100), "U 形路径从左侧底部开始")
+	t.eq(u_points[u_points.size() - 1], Vector2(110, 100), "U 形路径在右侧底部结束")
+	var round_points := RoundTableLayout.rounded_rect_points(Rect2(0, 0, 100, 60), 10, 2)
+	t.eq(round_points.size(), 12, "圆角矩形按四角采样")
+	var line := PackedVector2Array([Vector2(0, 0), Vector2(10, 0)])
+	t.eq(RoundTableLayout.point_on_polyline(line, 0.5), Vector2(5, 0), "折线采样中点正确")
 
 
 static func _empty_table(t) -> void:

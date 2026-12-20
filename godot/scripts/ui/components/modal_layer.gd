@@ -132,10 +132,40 @@ func bot_name_result(data: Dictionary, message: String = "") -> void:
 		close()
 
 
-func show_settings(volume_percent: int, effects_percent: int) -> Control:
+func show_settings(
+	volume_percent: int,
+	effects_percent: int,
+	latency_ms: int = -1,
+	room_state: Dictionary = {},
+	auto_hint_enabled: bool = false
+) -> Control:
 	open("设置", "settings")
-	_panel.custom_minimum_size = Vector2(460, 316)
+	_panel.custom_minimum_size = Vector2(520, 500)
 	var settings := preload("res://scenes/components/table/settings_modal.tscn").instantiate()
 	_body.add_child(settings)
-	settings.render(volume_percent, effects_percent)
+	settings.render(volume_percent, effects_percent, latency_ms, room_state, auto_hint_enabled)
 	return settings
+
+
+func set_settings_latency(ms: int) -> void:
+	var settings = get_settings_component()
+	if settings != null and settings.has_method("set_latency"):
+		settings.set_latency(ms)
+
+
+func render_settings_test_config(room_state: Dictionary) -> void:
+	var settings = get_settings_component()
+	if settings != null and settings.has_method("render_test_config"):
+		settings.render_test_config(room_state)
+
+
+func invalidate_settings_test_config() -> void:
+	var settings = get_settings_component()
+	if settings != null and settings.has_method("invalidate_test_panel"):
+		settings.invalidate_test_panel()
+
+
+func get_settings_component():
+	if _mode != "settings" or _body.get_child_count() == 0:
+		return null
+	return _body.get_child(0)

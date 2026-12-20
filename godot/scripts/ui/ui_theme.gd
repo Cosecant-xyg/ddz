@@ -19,14 +19,20 @@ const CARD := Color("#fbf8f1")
 const CARD_LINE := Color("#d8ccba")
 
 
+const LATIN_FONT: FontFile = preload("res://art/word/Romance-Frances-2.ttf")
+const CJK_FONT: FontFile = preload("res://art/word/YeZiGongChangYouLongXingKai-2.ttf")
+
+
+static func make_theme_font() -> Font:
+	var font := FontVariation.new()
+	font.base_font = LATIN_FONT
+	font.fallbacks = [CJK_FONT]
+	return font
+
+
 static func make_theme() -> Theme:
 	var theme := Theme.new()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray([
-		"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
-		"Noto Sans CJK SC", "Source Han Sans SC", "sans-serif",
-	])
-	theme.default_font = font
+	theme.default_font = make_theme_font()
 	theme.default_font_size = 15
 
 	theme.set_color("font_color", "Label", TEXT)
@@ -66,6 +72,16 @@ static func _install_button_variants(theme: Theme) -> void:
 	theme.set_color("font_pressed_color", "PrimaryButton", Color("#241b0c"))
 	theme.set_color("font_disabled_color", "PrimaryButton", MUTED.darkened(0.35))
 	theme.set_font_size("font_size", "PrimaryButton", 15)
+
+	theme.set_type_variation("ModeLinkButton", "Button")
+	theme.set_stylebox("normal", "ModeLinkButton", panel_style(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0))
+	theme.set_stylebox("hover", "ModeLinkButton", panel_style(Color(ACCENT, 0.06), Color(0, 0, 0, 0), 0, 0))
+	theme.set_stylebox("pressed", "ModeLinkButton", panel_style(Color(ACCENT, 0.10), Color(0, 0, 0, 0), 0, 0))
+	theme.set_stylebox("focus", "ModeLinkButton", panel_style(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0))
+	theme.set_color("font_color", "ModeLinkButton", MUTED)
+	theme.set_color("font_hover_color", "ModeLinkButton", TEXT)
+	theme.set_color("font_pressed_color", "ModeLinkButton", ACCENT)
+	theme.set_font_size("font_size", "ModeLinkButton", 13)
 
 	theme.set_type_variation("GhostButton", "Button")
 	theme.set_stylebox("normal", "GhostButton", panel_style(Color(0, 0, 0, 0), LINE_SOFT, 9))
@@ -114,10 +130,10 @@ static func _install_panel_variants(theme: Theme) -> void:
 	theme.set_type_variation("ElevatedPanel", "PanelContainer")
 	theme.set_stylebox("panel", "ElevatedPanel", panel_style(PANEL_2, LINE, 14))
 	theme.set_type_variation("FeltPanel", "PanelContainer")
-	var felt := panel_style(FELT, Color("#3b7359"), 18)
-	felt.shadow_color = Color(0, 0, 0, 0.28)
-	felt.shadow_size = 12
-	felt.shadow_offset = Vector2(0, 5)
+	var felt := panel_style(Color(1.0, 0.945, 0.915, 0.86), Color("#d39a96"), 22)
+	felt.shadow_color = Color(0.34, 0.16, 0.16, 0.22)
+	felt.shadow_size = 14
+	felt.shadow_offset = Vector2(0, 6)
 	theme.set_stylebox("panel", "FeltPanel", felt)
 	theme.set_type_variation("PillPanel", "PanelContainer")
 	var pill := panel_style(Color(ACCENT, 0.08), Color(ACCENT, 0.22), 99)

@@ -1,32 +1,39 @@
-extends HBoxContainer
-## 右侧栏子场景根脚本：默认收起，聚合历史、聊天与手牌一览，不直接访问牌局状态。
+extends PanelContainer
+## 右侧栏子场景根脚本：默认收起，覆盖在牌桌右侧，聚合历史、聊天与计分榜。
 
 signal expanded_changed(expanded: bool)
 signal chat_message_submitted(text: String)
+signal scoreboard_requested
+signal export_requested
 
 const TableChatPanel = preload("res://scripts/ui/components/chat_panel.gd")
 const TableHistoryPanel = preload("res://scripts/ui/components/history_panel.gd")
 const TableRailView = preload("res://scripts/ui/table_rail_view.gd")
-const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
-@onready var _right_rail_wrapper: HBoxContainer = self
+@onready var _right_rail_wrapper: PanelContainer = self
 @onready var _right_rail: VBoxContainer = %RightRail
 @onready var _info_tabs: TabContainer = %InfoTabs
 @onready var _rail_title: Label = %RailTitle
 @onready var _rail_collapse: Button = %RailCollapseButton
 @onready var _history_panel: TableHistoryPanel = %HistoryPanel
 @onready var _chat_panel: TableChatPanel = %ChatPanel
-@onready var _hand_inspect_box: VBoxContainer = %HandInspectBox
+@onready var _scoreboard_panel = %ScoreboardPanel
+@onready var _scoreboard_export_button: Button = %ScoreboardExportButton
+
+const SCOREBOARD_TAB := 2
 
 var _expanded := false
 
 
 func _ready() -> void:
-	if _info_tabs.get_tab_count() >= 2:
-		_info_tabs.set_tab_title(0, "历史记录")
-		_info_tabs.set_tab_title(1, "聊天")
+	_info_tabs.set_tab_title(0, "历史记录")
+	_info_tabs.set_tab_title(1, "聊天")
+	_info_tabs.set_tab_title(2, "计分榜")
+	_info_tabs.tab_changed.connect(_on_info_tab_changed)
 	_rail_collapse.pressed.connect(func() -> void: set_expanded(not _expanded))
 	_chat_panel.message_submitted.connect(_on_chat_message_submitted)
+	_scoreboard_export_button.disabled = true
+	_scoreboard_export_button.pressed.connect(func() -> void: export_requested.emit())
 	set_expanded(false)
 
 
@@ -63,39 +70,30 @@ func render_chat(messages: Array) -> void:
 		_chat_panel.render_messages(messages)
 
 
-func render_hand_inspect(entries: Array) -> void:
-	if _hand_inspect_box == null:
+func render_scoreboard_loading() -> void:
+	if _scoreboard_panel != null:
+		_scoreboard_panel.render_loading()
+
+
+func render_scoreboard(archives: Array, room_players: Array) -> void:
+	if _scoreboard_panel != null:
+		_scoreboard_panel.render(archives, room_players)
+
+
+func set_scoreboard_export_enabled(enabled: bool) -> void:
+	if _scoreboard_export_button != null:
+		_scoreboard_export_button.disabled = not enabled
+
+
+func select_scoreboard_tab() -> void:
+	if _info_tabs == null or _info_tabs.get_tab_count() <= SCOREBOARD_TAB:
 		return
-	_clear_container(_hand_inspect_box)
-	if entries.is_empty():
-		_hand_inspect_box.add_child(UiTheme.make_label("暂无玩家信息", 13, UiTheme.MUTED))
-		return
-	_hand_inspect_box.add_child(UiTheme.make_label("各玩家手牌一览", 13, UiTheme.ACCENT))
-	for entry in entries:
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 2)
-		var head := HBoxContainer.new()
-		head.add_theme_constant_override("separation", 6)
-		head.add_child(UiTheme.make_label(
-			"%d · %s（%s）" % [int(entry["seat"]) + 1, str(entry["name"]), str(entry["role"])],
-			13,
-			UiTheme.LANDLORD if str(entry["role"]) == "地主" else UiTheme.TEXT
-		))
-		head.add_child(_spacer())
-		head.add_child(UiTheme.make_label(
-			"剩 %d 张" % int(entry["count"]), 12,
-			UiTheme.ACCENT_2 if entry["cards"] != null else UiTheme.MUTED
-		))
-		box.add_child(head)
-		if entry["cards"] != null:
-			var cards_label := UiTheme.make_label(str(entry["cards_text"]), 11, UiTheme.MUTED)
-			cards_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			box.add_child(cards_label)
-		else:
-			var hidden := UiTheme.make_label("牌面不可见（调试身份可查看 AI 手牌）", 10, UiTheme.MUTED.darkened(0.2))
-			hidden.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			box.add_child(hidden)
-		_hand_inspect_box.add_child(box)
+	var already_selected := _info_tabs.current_tab == SCOREBOARD_TAB
+	if not _expanded:
+		set_expanded(true)
+	_info_tabs.current_tab = SCOREBOARD_TAB
+	if already_selected:
+		scoreboard_requested.emit()
 
 
 func get_history_panel() -> TableHistoryPanel:
@@ -106,8 +104,12 @@ func get_chat_panel() -> TableChatPanel:
 	return _chat_panel
 
 
-func get_hand_inspect_box() -> VBoxContainer:
-	return _hand_inspect_box
+func get_scoreboard_panel():
+	return _scoreboard_panel
+
+
+func get_scoreboard_export_button() -> Button:
+	return _scoreboard_export_button
 
 
 func get_info_tabs() -> TabContainer:
@@ -126,7 +128,7 @@ func get_collapse_button() -> Button:
 	return _rail_collapse
 
 
-func get_right_rail_wrapper() -> HBoxContainer:
+func get_right_rail_wrapper() -> PanelContainer:
 	return _right_rail_wrapper
 
 
@@ -134,13 +136,6 @@ func _on_chat_message_submitted(text: String) -> void:
 	chat_message_submitted.emit(text)
 
 
-func _spacer() -> Control:
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return spacer
-
-
-func _clear_container(container: Node) -> void:
-	for child in container.get_children():
-		container.remove_child(child)
-		child.queue_free()
+func _on_info_tab_changed(tab: int) -> void:
+	if tab == SCOREBOARD_TAB:
+		scoreboard_requested.emit()

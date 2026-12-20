@@ -2,7 +2,6 @@ extends PanelContainer
 ## 手牌区子场景根脚本：封装手牌选牌、操作按钮、提示文字与托管预览倒计时。
 
 signal selection_changed(ids: Array)
-signal auto_hint_toggled(enabled: bool)
 signal preview_cancel_requested
 
 const HandView = preload("res://scripts/ui/hand_view.gd")
@@ -13,11 +12,11 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
 @onready var _hand_view: HandView = %HandView
 @onready var _hand_hint: Label = %HandHint
-@onready var _auto_hint_check: CheckBox = %AutoHintCheck
 @onready var _preview_bar: HBoxContainer = %PreviewBar
 @onready var _preview_label: Label = %PreviewLabel
 @onready var _cancel_preview_button: Button = %CancelPreviewButton
 @onready var _actions: HFlowContainer = %ActionRow
+@onready var _footer: HBoxContainer = %Footer
 @onready var _tip_label: Label = %TipLabel
 
 var _play_button: Button = null
@@ -27,8 +26,8 @@ var _preview_base_text := ""
 
 
 func _ready() -> void:
+	_actions.alignment = FlowContainer.ALIGNMENT_CENTER
 	_hand_view.selection_changed.connect(func(ids: Array) -> void: selection_changed.emit(ids))
-	_auto_hint_check.toggled.connect(func(enabled: bool) -> void: auto_hint_toggled.emit(enabled))
 	_cancel_preview_button.pressed.connect(func() -> void: preview_cancel_requested.emit())
 
 
@@ -105,11 +104,8 @@ func update_preview_countdown() -> void:
 
 func set_tip(text: String, is_error: bool = false) -> void:
 	_tip_label.text = text
+	_tip_label.visible = not text.is_empty()
 	_tip_label.add_theme_color_override("font_color", UiTheme.DANGER if is_error else UiTheme.MUTED)
-
-
-func is_auto_hint_enabled() -> bool:
-	return _auto_hint_check != null and _auto_hint_check.button_pressed
 
 
 func get_hand_view() -> HandView:
@@ -144,5 +140,5 @@ func get_play_button() -> Button:
 	return _play_button
 
 
-func get_auto_hint_check() -> CheckBox:
-	return _auto_hint_check
+func get_footer() -> HBoxContainer:
+	return _footer

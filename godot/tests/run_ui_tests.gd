@@ -22,6 +22,7 @@ func _check(condition: bool, message: String) -> void:
 func _initialize() -> void:
 	# SceneTree 的 root 要等第一帧才真正进入场景树，节点只在树上才会触发 _ready。
 	await process_frame
+	_test_theme_fonts()
 	_test_main_scene()
 	await _test_bidding_flow()
 	await _test_marker_flow()
@@ -29,6 +30,8 @@ func _initialize() -> void:
 	await _test_room_management_ui()
 	await _test_feature_panel()
 	await _test_hand_hover_animation()
+	await _test_hand_drag_selection()
+	await _test_background_petals()
 	await _test_play_voice()
 	await _test_advanced_job()
 	if failures.is_empty():
@@ -75,6 +78,22 @@ func _test_advanced_job() -> void:
 	_check(job.result(room, actor).is_empty(), "旧回合的计划不会跨回合复用")
 
 
+func _test_theme_fonts() -> void:
+	var font := UiTheme.make_theme_font()
+	_check(font is FontVariation, "全局主题使用 FontVariation 组合字体")
+	if font is FontVariation:
+		_check(font.base_font == UiTheme.LATIN_FONT, "英文字体使用 Romance-Frances")
+		_check(font.fallbacks.size() == 1 and font.fallbacks[0] == UiTheme.CJK_FONT, "中文字体回落到 YeZiGongChangYouLongXingKai")
+	var theme := UiTheme.make_theme()
+	var default_font := theme.default_font
+	_check(default_font is FontVariation, "Theme.default_font 使用组合字体")
+	if default_font is FontVariation:
+		_check(default_font.base_font == UiTheme.LATIN_FONT, "Theme 默认英文字体正确")
+		_check(default_font.fallbacks.size() == 1 and default_font.fallbacks[0] == UiTheme.CJK_FONT, "Theme 默认中文字体回落正确")
+	_check(UiTheme.LATIN_FONT.has_char("A".unicode_at(0)), "Romance-Frances 包含拉丁字符")
+	_check(UiTheme.CJK_FONT.has_char("斗".unicode_at(0)), "叶子工厂字体包含中文字符")
+
+
 func _test_main_scene() -> void:
 	_check(int(ProjectSettings.get_setting("display/window/size/mode", 0)) == DisplayServer.WINDOW_MODE_MAXIMIZED, "游戏默认以最大化窗口启动")
 	_check(str(ProjectSettings.get_setting("display/window/stretch/aspect", "")) == "expand", "窗口缩放使用 expand 铺满可用区域")
@@ -117,10 +136,34 @@ func _test_bidding_flow() -> void:
 	await process_frame
 	_check(_child_count(_ui_part(table, "_actions")) > 0, "叫分阶段有操作按钮")
 	_check(_card_count(table) == 17, "手牌显示 17 张")
-	_check(_array_size(_ui_part(table, "_status_lines")) == 3, "状态行已渲染")
-	_check(_status_lines_are_single_line(table), "对局概览状态行位于顶栏并保持单行")
+	_check(_array_size(_ui_part(table, "_status_lines")) == 1, "顶栏关键状态行已渲染")
+	_check(_status_lines_are_single_line(table), "顶栏关键状态保持单行")
+	_check(_status_line_is_clean(table), "顶栏状态不包含旧冗余信息")
 	_check(str(_ui_part(table, "_hand_hint").text).contains("手牌 17"), "手牌提示文字正确")
 	_check(_hand_ranks_descending(table), "手牌按点数从大到小排列")
+	var hand_panel = table.get_hand_panel()
+	var hand_view_layout = hand_panel.get_hand_view()
+	var action_row = hand_panel.get_actions()
+	var footer = hand_panel.get_footer()
+	var tip_label = hand_panel.get_tip_label()
+	_check(action_row.get_index() < hand_view_layout.get_index(), "操作按钮位于手牌上方")
+	_check(action_row.alignment == FlowContainer.ALIGNMENT_CENTER, "操作按钮在手牌上方居中")
+	_check(hand_view_layout.get_index() < footer.get_index(), "底部信息栏位于手牌下方")
+	_check(footer.is_ancestor_of(hand_panel.get_hint_label()), "HandHint 位于最底部信息栏")
+	_check(footer.is_ancestor_of(hand_panel.get_preview_bar()), "托管预览位于最底部信息栏")
+	_check(not tip_label.visible, "TipLabel 默认隐藏")
+	hand_panel.set_tip("", false)
+	_check(not tip_label.visible, "空提示文本保持隐藏")
+	hand_panel.set_tip("测试提示", false)
+	_check(tip_label.visible and tip_label.text == "测试提示", "有提示文本时显示 TipLabel")
+	hand_panel.set_tip("", false)
+	var petal_field = table.get_node_or_null("BackgroundPetals")
+	var page_margin = table.get_node_or_null("PageMargin")
+	_check(petal_field != null and page_margin != null and petal_field.get_index() < page_margin.get_index(), "花絮特效位于背景之上、界面之下")
+	if petal_field != null:
+		_check(petal_field.mouse_filter == Control.MOUSE_FILTER_IGNORE, "花絮特效不拦截鼠标操作")
+	var background_node = table.get_node_or_null("Background")
+	_check(background_node is TextureRect and background_node.texture != null, "牌桌使用全屏背景贴图")
 	_check_counter_remaining_explicit(table, 1, room)
 	var json_state: Dictionary = JSON.parse_string(JSON.stringify({
 		"mode": { "deckCount": 1 },
@@ -145,11 +188,15 @@ func _test_bidding_flow() -> void:
 	var right_rail_wrapper = _ui_part(table, "_right_rail_wrapper")
 	var info_tabs = _ui_part(table, "_info_tabs")
 	var rail_title = _ui_part(table, "_rail_title")
+	var rail_scrim = _ui_part(table, "_rail_scrim")
+	var table_board = table.get_table_board()
+	var initial_board_size: Vector2 = table_board.size
 	_check(left_toggle != null and left_rail != null and left_rail_wrapper != null \
 			and left_rail_body != null and left_rail_title != null, "左侧栏折叠控件已绑定")
 	_check(counter_panel != null, "记牌器子场景已绑定")
 	_check(rail_toggle != null and right_rail != null and right_rail_wrapper != null, "历史侧栏折叠控件已绑定")
 	_check(info_tabs != null and rail_title != null, "历史侧栏标题和内容区已绑定")
+	_check(rail_scrim != null and not rail_scrim.visible, "侧栏遮罩默认隐藏")
 	if left_toggle != null and left_rail != null and left_rail_wrapper != null \
 			and left_rail_body != null and left_rail_title != null:
 		_check(not left_rail_body.visible and not left_rail_title.visible, "左侧工具栏默认收起")
@@ -160,9 +207,12 @@ func _test_bidding_flow() -> void:
 		_check(left_rail.visible and left_toggle.is_visible_in_tree(), "左侧栏展开后按钮仍然可见")
 		_check(left_toggle.text == "<", "左侧栏展开后箭头指向左侧")
 		_check(left_rail_wrapper.custom_minimum_size.x > 100.0, "左侧栏展开后恢复完整宽度")
+		_check(table_board.size.is_equal_approx(initial_board_size), "左侧覆盖式抽屉展开不挤压牌桌")
+		_check(rail_scrim != null and rail_scrim.visible, "展开左侧栏显示遮罩")
 		left_toggle.pressed.emit()
 		_check(not left_rail_body.visible and not left_rail_title.visible, "左侧工具栏可重新收起")
 		_check(left_toggle.text == ">", "左侧栏重新收起后箭头再次指向右侧")
+		_check(rail_scrim != null and not rail_scrim.visible, "左侧栏收起后遮罩隐藏")
 	if counter_panel != null:
 		var counter_toggle: Button = counter_panel.get_node("%CounterToggleButton")
 		var counter_grid: GridContainer = counter_panel.get_node("%CounterGrid")
@@ -220,9 +270,20 @@ func _test_bidding_flow() -> void:
 		_check(right_rail.visible and rail_toggle.is_visible_in_tree(), "侧栏展开后按钮仍然可见")
 		_check(rail_toggle.text == ">", "侧栏展开后箭头指向右侧")
 		_check(right_rail_wrapper.custom_minimum_size.x > 100.0, "侧栏展开后恢复完整宽度")
+		_check(table_board.size.is_equal_approx(initial_board_size), "右侧覆盖式抽屉展开不挤压牌桌")
+		_check(rail_scrim != null and rail_scrim.visible, "展开右侧栏显示遮罩")
+		left_toggle.pressed.emit()
+		_check(left_rail_body.visible and not info_tabs.visible and not right_rail_wrapper.is_expanded(), "左右侧栏互斥展开")
+		_check(rail_scrim != null and rail_scrim.visible, "切换左右抽屉时遮罩保持显示")
+		_check(table_board.size.is_equal_approx(initial_board_size), "切换抽屉后牌桌尺寸保持不变")
+		left_toggle.pressed.emit()
+		_check(rail_scrim != null and not rail_scrim.visible, "两侧栏全部收起后遮罩隐藏")
+		rail_toggle.pressed.emit()
+		_check(bool(info_tabs.visible) and (rail_scrim == null or rail_scrim.visible), "右侧栏可重新展开并显示遮罩")
 		rail_toggle.pressed.emit()
 		_check(not info_tabs.visible and not rail_title.visible, "右侧信息栏可重新收起")
 		_check(rail_toggle.text == "<", "侧栏重新收起后箭头再次指向左侧")
+		_check(rail_scrim != null and not rail_scrim.visible, "右侧栏收起后遮罩隐藏")
 
 	# 回归：地主底牌是紧凑入口，默认不铺开；牌局中可随时查看。
 	var bottom_toggle: Button = _ui_part(table, "_bottom_toggle")
@@ -867,26 +928,23 @@ func _test_feature_panel() -> void:
 	await process_frame
 
 	var rules_button: Button = _ui_part(table, "_rules_button")
-	var scoreboard_button: Button = _ui_part(table, "_scoreboard_button")
 	var export_button: Button = _ui_part(table, "_export_button")
 	var settings_button: Button = _ui_part(table, "_settings_button")
-	var auto_check: CheckBox = _ui_part(table, "_auto_hint_check")
-	var inspect_box = _ui_part(table, "_hand_inspect_box")
-	_check(rules_button != null and scoreboard_button != null and export_button != null and settings_button != null,
-		"顶栏绑定规则/计分榜/导出/设置按钮")
-	_check(auto_check != null and inspect_box != null, "自动提示复选框与手牌一览已绑定")
+	_check(rules_button != null and export_button != null and settings_button != null,
+		"顶栏绑定模式规则/设置按钮，导出按钮位于右侧栏")
 	var info_tabs = _ui_part(table, "_info_tabs")
 	_check(info_tabs != null and int(info_tabs.get_tab_count()) == 3, "信息栏包含三个页签")
 	if info_tabs != null and int(info_tabs.get_tab_count()) == 3:
 		_check(str(info_tabs.get_tab_title(0)) == "历史记录", "第一个页签名为历史记录")
 		_check(str(info_tabs.get_tab_title(1)) == "聊天", "第二个页签名为聊天")
-		_check(str(info_tabs.get_tab_title(2)) == "手牌一览", "第三个页签名为手牌一览")
+		_check(str(info_tabs.get_tab_title(2)) == "计分榜", "第三个页签名为计分榜")
 	if export_button != null:
-		_check(export_button.disabled, "对局进行中导出按钮禁用")
+		_check(export_button.disabled, "对局进行中右侧栏导出按钮禁用")
 
-	# 设置入口：顶栏齿轮打开设置弹窗，滑块即时应用并持久化出牌提示音音量。
+	# 设置入口：顶栏齿轮打开设置弹窗，立即显示当前连接延迟并持续同步。
 	if settings_button != null:
 		var initial_volume := int(table.get_play_voice().get_volume_percent())
+		table.set_latency(37)
 		settings_button.pressed.emit()
 		await process_frame
 		_check(bool(_ui_part(table, "_modal_layer").visible), "点击齿轮打开设置弹窗")
@@ -894,11 +952,32 @@ func _test_feature_panel() -> void:
 		_check(modal_component != null and str(modal_component.get_mode()) == "settings",
 			"弹窗模式切换为设置")
 		var settings_body = _ui_part(table, "_modal_body")
+		var settings_tabs: TabContainer = null
+		var test_panel: PanelContainer = null
+		var auto_check: CheckBox = null
+		var latency_label: Label = null
 		var volume_slider: HSlider = null
 		var volume_label: Label = null
 		if settings_body != null:
+			settings_tabs = settings_body.find_child("SettingsTabs", true, false) as TabContainer
+			test_panel = settings_body.find_child("TestPanel", true, false) as PanelContainer
+			auto_check = settings_body.find_child("AutoHintCheck", true, false) as CheckBox
+			latency_label = settings_body.find_child("LatencyValueLabel", true, false) as Label
 			volume_slider = settings_body.find_child("VolumeSlider", true, false) as HSlider
 			volume_label = settings_body.find_child("VolumeValueLabel", true, false) as Label
+		_check(settings_tabs != null and int(settings_tabs.get_tab_count()) == 2, "设置弹窗包含两个页签")
+		if settings_tabs != null and int(settings_tabs.get_tab_count()) == 2:
+			_check(str(settings_tabs.get_tab_title(0)) == "系统设置", "设置第一页签为系统设置")
+			_check(str(settings_tabs.get_tab_title(1)) == "操作设置", "设置第二页签为操作设置")
+			_check(latency_label != null and settings_tabs.get_tab_control(0).is_ancestor_of(latency_label), "网络延迟位于系统设置")
+			_check(volume_slider != null and settings_tabs.get_tab_control(0).is_ancestor_of(volume_slider), "语音音量位于系统设置")
+			_check(auto_check != null and settings_tabs.get_tab_control(1).is_ancestor_of(auto_check), "自动提示位于操作设置")
+		_check(test_panel != null and not test_panel.visible, "普通房间设置中隐藏测试配置")
+		_check(latency_label != null and str(latency_label.text) == "延迟 37 ms",
+			"设置弹窗打开后立即显示当前网络延迟")
+		if latency_label != null:
+			table.set_latency(52)
+			_check(str(latency_label.text) == "延迟 52 ms", "设置弹窗打开时延迟变化会即时刷新")
 		_check(volume_slider != null and volume_label != null, "设置弹窗包含音量滑块和百分比标签")
 		if volume_slider != null and volume_label != null:
 			_check(absf(volume_slider.value - float(initial_volume)) < 0.5,
@@ -924,9 +1003,54 @@ func _test_feature_panel() -> void:
 			effects.play_effect("egg")
 			_check(effects._channels[1].stream == null and effects._channels[1].volume_db == -80, "音效静音不启动播放器")
 			effects_slider.value = old_effects
+		# 自动提示由操作设置控制：打开后只请求一次，同一回合刷新不会重复请求。
+		var auto_hint_actions: Array = []
+		table.action_requested.connect(func(body: Dictionary) -> void: auto_hint_actions.append(body))
+		if auto_check != null:
+			auto_check.button_pressed = true
+			_check(_count_action(auto_hint_actions, "recommend") == 1, "勾选操作设置中的自动提示会发送一次提示请求")
 		table.call("_close_modal")
 		_check(not bool(_ui_part(table, "_modal_layer").visible), "关闭设置弹窗后遮罩收起")
+		table.update_state(State.build_state(room, turn_id))
+		await process_frame
+		_check(_count_action(auto_hint_actions, "recommend") == 1, "自动提示在同一回合刷新时不重复请求")
 		table.get_play_voice().set_volume_percent(initial_volume)
+
+		# 测试配置已迁入系统设置，仅房主在测试模式等待/结算阶段显示。
+		var test_state := State.build_state(room, turn_id).duplicate(true)
+		test_state["canEditTestConfig"] = true
+		test_state["testConfig"] = {
+			"farmerHandCount": 26,
+			"landlordWinNeed": 2,
+			"farmerWinNeed": 3,
+			"landlordCardsVisible": false,
+		}
+		table.update_state(test_state)
+		await process_frame
+		settings_button.pressed.emit()
+		await process_frame
+		settings_body = _ui_part(table, "_modal_body")
+		test_panel = settings_body.find_child("TestPanel", true, false) as PanelContainer
+		var test_box = settings_body.find_child("TestBox", true, false) as VBoxContainer
+		_check(test_panel != null and test_panel.visible, "可编辑测试配置时系统设置显示测试面板")
+		var test_config_actions: Array = []
+		table.action_requested.connect(func(body: Dictionary) -> void: test_config_actions.append(body))
+		var apply_test_button := _find_button(test_box, "应用测试配置")
+		_check(apply_test_button != null, "测试配置面板包含应用按钮")
+		if apply_test_button != null:
+			apply_test_button.pressed.emit()
+			var submit_count := _count_action(test_config_actions, "setTestConfig")
+			_check(submit_count == 1, "应用测试配置发送 setTestConfig 动作")
+			if submit_count == 1:
+				var sent_config: Dictionary = test_config_actions[0].get("config", {})
+				_check(int(sent_config.get("farmerHandCount", 0)) == 26
+						and int(sent_config.get("landlordWinNeed", 0)) == 2
+						and int(sent_config.get("farmerWinNeed", 0)) == 3
+						and not bool(sent_config.get("landlordCardsVisible", true)),
+					"测试配置动作载荷与设置面板一致")
+		table.call("_close_modal")
+		table.update_state(State.build_state(room, turn_id))
+		await process_frame
 
 	# 送礼入口：底部操作区不再占用格子；右键其他玩家席位打开紧凑送礼浮层。
 	_check(_find_button(_ui_part(table, "_actions"), "🎁 送 ") == null, "底部操作区不再显示送礼按钮")
@@ -1039,10 +1163,10 @@ func _test_feature_panel() -> void:
 			close_button.pressed.emit()
 		_check(not bool(_ui_part(table, "_modal_layer").visible), "送礼不再打开大弹窗")
 	_test_gift_fx(table, room, turn_id, target_seat)
-	# 规则弹窗
+	# 规则弹窗：顶栏模式入口同时承担规则入口。
 	if rules_button != null:
 		rules_button.pressed.emit()
-		_check(bool(_ui_part(table, "_modal_layer").visible), "点击规则打开弹窗")
+		_check(bool(_ui_part(table, "_modal_layer").visible), "点击模式入口打开规则弹窗")
 		var body = _ui_part(table, "_modal_body")
 		_check(_node_text_contains(body, "当前配置"), "规则弹窗包含当前配置")
 		_check(_node_text_contains(body, "每组地主牌：3 张"), "规则弹窗显示地主牌组大小")
@@ -1051,17 +1175,19 @@ func _test_feature_panel() -> void:
 		table.call("_close_modal")
 		_check(not bool(_ui_part(table, "_modal_layer").visible), "关闭按钮收起规则弹窗")
 
-	# 计分榜弹窗（先请求归档，再喂回真实结构的归档）
+	# 计分榜：右侧栏第三页签先请求归档，再喂回真实结构的归档。
 	var archives_requests: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: archives_requests.append(body))
-	if scoreboard_button != null:
-		scoreboard_button.pressed.emit()
-		_check(bool(_ui_part(table, "_modal_layer").visible), "点击计分榜打开弹窗")
-		var asked := false
-		for body in archives_requests:
-			if str(body.get("action", "")) == "archives":
-				asked = true
-		_check(asked, "打开计分榜会请求归档数据")
+	var right_rail_component = table.get_right_rail()
+	right_rail_component.select_scoreboard_tab()
+	var asked := false
+	for body in archives_requests:
+		if str(body.get("action", "")) == "archives":
+			asked = true
+	_check(asked, "打开计分榜页签会请求归档数据")
+	_check(right_rail_component.is_expanded(), "计分榜页签会展开右侧栏")
+	_check(int(right_rail_component.get_info_tabs().current_tab) == 2, "右侧栏切换到计分榜页签")
+	_check(not bool(_ui_part(table, "_modal_layer").visible), "计分榜不再弹出中央大弹窗")
 	var turn_seat := int(room.turnSeat)
 	var archive := {
 		"round": 1,
@@ -1079,12 +1205,12 @@ func _test_feature_panel() -> void:
 	}
 	table.call("handle_result", "archives", { "archives": [archive] })
 	await process_frame
-	var modal_body = _ui_part(table, "_modal_body")
-	_check(_node_text_contains(modal_body, "第 1 局"), "计分榜渲染局号行")
-	_check(_node_text_contains(modal_body, "+10"), "计分榜渲染正分变化")
-	_check(_node_text_contains(modal_body, "-5"), "计分榜渲染负分变化")
-	_check(_node_text_contains(modal_body, "胜率"), "计分榜渲染胜率卡片")
-	table.call("_close_modal")
+	var scoreboard_panel = right_rail_component.get_scoreboard_panel()
+	_check(_node_text_contains(scoreboard_panel, "第 1 局"), "右侧栏计分榜渲染局号行")
+	_check(_node_text_contains(scoreboard_panel, "+10"), "右侧栏计分榜渲染正分变化")
+	_check(_node_text_contains(scoreboard_panel, "-5"), "右侧栏计分榜渲染负分变化")
+	_check(_node_text_contains(scoreboard_panel, "胜率"), "右侧栏计分榜渲染胜率卡片")
+	right_rail_component.set_expanded(false)
 
 	# 纯逻辑：计分榜汇总与炸弹签名
 	var TableScript = load("res://scripts/ui/table.gd")
@@ -1116,18 +1242,7 @@ func _test_feature_panel() -> void:
 	_check(TableScript.bomb_signature_of({ "currentCombo": { "type": "single" } }) == "",
 		"普通牌型不触发炸弹签名")
 
-	# 自动提示：轮到自己且勾选后只发送一次提示请求
-	var auto_hint_actions: Array = []
-	table.action_requested.connect(func(body: Dictionary) -> void: auto_hint_actions.append(body))
-	if auto_check != null:
-		auto_check.button_pressed = true
-		table.call("_maybe_auto_hint")
-		_check(_count_action(auto_hint_actions, "recommend") == 1, "自动提示在轮到自己时发送提示请求")
-		table.update_state(State.build_state(room, turn_id))
-		await process_frame
-		_check(_count_action(auto_hint_actions, "recommend") == 1, "同一回合不重复发送自动提示")
-
-	# 手牌一览：默认只显示自己的手牌，调试视角可看到 AI 手牌
+	# 手牌检查模型：默认只包含自己的手牌，调试视角可看到 AI 手牌（不再使用右侧栏页面）。
 	var inspect_entries: Array = TableScript.hand_inspect_entries(table.get("state"))
 	_check(inspect_entries.size() == 3, "手牌一览包含全部玩家")
 	var visible_count := 0
@@ -1148,7 +1263,7 @@ func _test_feature_panel() -> void:
 	for entry in debug_entries:
 		if int(entry["seat"]) == neighbor_seat and entry["cards"] != null and str(entry["cards_text"]) != "":
 			debug_visible = true
-	_check(debug_visible, "调试身份可在手牌一览看到 AI 手牌")
+	_check(debug_visible, "调试身份可在手牌检查模型看到 AI 手牌")
 
 	# 导出：出完牌进入 ended 后启用，并输出与网页版一致的结构
 	var landlord_seat := int(room.landlordSeat)
@@ -1161,7 +1276,7 @@ func _test_feature_panel() -> void:
 	table.update_state(State.build_state(room, turn_id))
 	await process_frame
 	if export_button != null:
-		_check(not export_button.disabled, "结束后导出按钮启用")
+		_check(not export_button.disabled, "结束后右侧栏计分榜导出按钮启用")
 	var export_text: String = table.call("build_export_text")
 	_check(export_text.contains("斗地主对局记录"), "导出文本包含标题")
 	_check(export_text.contains("房间：%s" % code), "导出文本包含房间号")
@@ -1182,7 +1297,7 @@ func _test_feature_panel() -> void:
 		saved.close()
 	DirAccess.remove_absolute(probe_path)
 
-	# 结束后手牌一览应使用 remainingHands 显示所有未出完的玩家
+	# 结束后手牌检查模型应使用 remainingHands 显示所有未出完的玩家
 	var ended_entries: Array = TableScript.hand_inspect_entries(table.get("state"))
 	var ended_visible := 0
 	for entry in ended_entries:
@@ -1215,6 +1330,130 @@ func _test_feature_panel() -> void:
 		await process_frame
 		_check(board.is_settlement_visible(), "下一局结算会重新显示")
 	table.queue_free()
+
+
+func _test_hand_drag_selection() -> void:
+	print("=== 滑过选牌 ===")
+	var HandView = load("res://scripts/ui/hand_view.gd")
+	var hand = HandView.new()
+	hand.size = Vector2(200, 110)
+	root.add_child(hand)
+	await process_frame
+	var cards: Array = []
+	for index in 5:
+		cards.append({ "id": "drag-%d" % index, "rank": index + 3, "label": str(index + 3), "suit": "S" })
+	hand.set_cards(cards, true)
+	await process_frame
+	hand.call("_layout")
+	var views: Array = hand.get("_views")
+	if views.size() != 5:
+		_check(false, "滑过选牌测试生成 5 张手牌")
+		hand.queue_free()
+		return
+	# 手牌按点数从大到小排列，因此视图顺序为 drag-4、drag-3……drag-0。
+	var ids: Array = []
+	for view in views:
+		ids.append(str(view.card_id()))
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = hand.get_global_transform() * hand.call("_card_hit_rect", views[0]).get_center()
+	views[0].call("_gui_input", press)
+	_check(hand.is_drag_active() and hand.selected_ids() == [ids[0]], "按下首张手牌即选中并开启拖动选择")
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = hand.get_global_transform() * hand.call("_card_hit_rect", views[2]).get_center()
+	hand.call("_input", motion)
+	_check(hand.selected_ids() == [ids[0], ids[1], ids[2]], "按住左键从首张滑到第三张会连续选中")
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.position = motion.position
+	hand.call("_input", release)
+	_check(not hand.is_drag_active(), "松开左键后结束滑过选牌")
+
+	# 从已选中的牌开始滑：经过的牌全部取消选择。
+	press.position = hand.get_global_transform() * hand.call("_card_hit_rect", views[0]).get_center()
+	views[0].call("_gui_input", press)
+	_check(hand.selected_ids() == [ids[1], ids[2]], "从已选牌按下会取消该牌")
+	motion.position = hand.get_global_transform() * hand.call("_card_hit_rect", views[2]).get_center()
+	hand.call("_input", motion)
+	_check(hand.selected_ids().is_empty(), "从已选牌开始向右滑动会连续取消选择")
+	hand.call("_input", release)
+
+	# 快速拖动：直接跳到远端也要补齐中间经过的牌。
+	hand.set_selection([])
+	press.position = hand.get_global_transform() * hand.call("_card_hit_rect", views[0]).get_center()
+	views[0].call("_gui_input", press)
+	motion.position = hand.get_global_transform() * hand.call("_card_hit_rect", views[4]).get_center()
+	hand.call("_input", motion)
+	_check(hand.selected_ids() == ids, "快速拖到远端会补齐中间所有手牌")
+	hand.call("_input", release)
+
+	# 非本家回合不可选牌，也不能开启拖动。
+	hand.set_cards(cards, false)
+	press.position = hand.get_global_transform() * hand.call("_card_hit_rect", views[0]).get_center()
+	views[0].call("_gui_input", press)
+	_check(hand.selected_ids().is_empty() and not hand.is_drag_active(), "不可选牌阶段不会触发滑过选牌")
+	hand.queue_free()
+
+func _test_background_petals() -> void:
+	print("=== 背景花絮 ===")
+	var PetalModel = load("res://scripts/ui/background_petal_model.gd")
+	var PetalField = load("res://scripts/ui/background_petal_field.gd")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261220
+	var field_size := Vector2(1280, 800)
+	var petals: Array = []
+	for index in 36:
+		petals.append(PetalModel.make_petal(rng, field_size, index))
+	_check(petals.size() == 36, "花絮模型可批量生成随机花絮")
+	var shapes: Dictionary = {}
+	var colors: Dictionary = {}
+	var all_elongated := true
+	var all_fall_and_fade := true
+	for petal in petals:
+		var length := float(petal.get("length", 0.0))
+		var width := float(petal.get("width", 0.0))
+		if length < 12.0 or width <= 0.0 or length / width < 4.0:
+			all_elongated = false
+		shapes["%.1f:%.1f:%.2f:%.2f" % [
+			length, width, float(petal.get("curvature", 0.0)), float(petal.get("shapePower", 0.0))
+		]] = true
+		colors[str(petal.get("color", Color.WHITE))] = true
+		var pose_start: Dictionary = PetalModel.pose_at(petal, field_size, 0.0)
+		var duration := float(petal.get("duration", 1.0))
+		var pose_fade: Dictionary = PetalModel.pose_at(petal, field_size, duration * 0.86)
+		var pose_end: Dictionary = PetalModel.pose_at(petal, field_size, duration)
+		var start_pos: Vector2 = pose_start.get("position", Vector2.ZERO)
+		var end_pos: Vector2 = pose_end.get("position", Vector2.ZERO)
+		if end_pos.y <= start_pos.y + field_size.y * 0.15 \
+				or float(pose_start.get("alpha", 0.0)) <= 0.5 \
+				or float(pose_fade.get("alpha", 1.0)) >= float(pose_start.get("alpha", 0.0)) \
+				or float(pose_end.get("alpha", 1.0)) > 0.02:
+			all_fall_and_fade = false
+	_check(all_elongated, "随机花絮全部保持长条形状")
+	_check(shapes.size() >= 20, "花絮的长度、宽度、弯曲和收尖规则随机且不完全相同")
+	_check(colors.size() >= 2, "花絮随机使用淡粉色和白色")
+	_check(all_fall_and_fade, "花絮会飘落到一定高度后逐渐变淡消失")
+	var alpha_start := float(PetalModel.pose_at(petals[0], field_size, 0.0).get("alpha", 0.0))
+	var alpha_mid := float(PetalModel.pose_at(petals[0], field_size, float(petals[0]["duration"]) * 0.4).get("alpha", 0.0))
+	_check(absf(alpha_start - alpha_mid) < 0.001, "花絮下落前半程保持稳定可见，之后才开始淡出")
+
+	var field = PetalField.new()
+	field.size = Vector2(640, 360)
+	root.add_child(field)
+	await process_frame
+	_check(field.mouse_filter == Control.MOUSE_FILTER_IGNORE, "花絮绘制层不拦截鼠标")
+	field.set_process(false)
+	field.call("reset_field")
+	field.call("spawn_petal")
+	_check(int(field.call("get_petal_count")) == 1, "花絮场可生成单条花絮")
+	field.call("_process", 0.1)
+	var count_before_expire := int(field.call("get_petal_count"))
+	field.call("_process", 100.0)
+	_check(count_before_expire == 1 and int(field.call("get_petal_count")) == 0, "花絮超过寿命后自动清理")
+	field.queue_free()
 
 
 func _test_hand_hover_animation() -> void:
@@ -1457,12 +1696,24 @@ func _node_text_contains(node, needle: String) -> bool:
 
 func _status_lines_are_single_line(table) -> bool:
 	var lines = _ui_part(table, "_status_lines")
-	if typeof(lines) != TYPE_ARRAY or lines.size() != 3:
+	if typeof(lines) != TYPE_ARRAY or lines.size() != 1:
 		return false
 	for line in lines:
 		if line is Label and str(line.text).contains("\n"):
 			return false
 	return true
+
+
+func _status_line_is_clean(table) -> bool:
+	var lines = _ui_part(table, "_status_lines")
+	if typeof(lines) != TYPE_ARRAY or lines.size() != 1:
+		return false
+	var line = lines[0]
+	if not (line is Label) or str(line.text).strip_edges() == "":
+		return false
+	var text := str(line.text)
+	return not text.contains("地主：未确定") and not text.contains("炸弹 0") \
+		and not text.contains("—") and not text.contains("名额")
 
 
 func _find_button(node, prefix: String) -> Button:
@@ -1489,7 +1740,7 @@ func _test_gift_fx(table, room, turn_id: String, target: int) -> void:
 	table.update_state(State.build_state(room, turn_id))
 	_check(sent.ok and room.turnDeadline == deadline and room.turnSeat == source, "出牌中送礼不改变计时和行动权")
 	_check(board.get_seat_panel(target) == before and before.tooltip_text.contains("积分 101"), "送礼原地更新积分和悬停文字")
-	_check(table.get_hand_panel().get_hint_label().text.contains("积分 99"), "送礼同步本家手牌区积分")
+	_check(not table.get_hand_panel().get_hint_label().text.contains("积分"), "本家手牌区不再重复显示积分")
 	_check(table.get_hand_panel().get_selected_ids().has(first_id), "送礼保留已选手牌")
 	_check(layer._active.is_empty(), "快照及历史不补播礼物")
 	table.handle_event("gift", sent.gift)
@@ -1577,8 +1828,6 @@ func _ui_part(table, name: String):
 	match name:
 		"_actions":
 			return table.get_hand_panel().get_actions()
-		"_auto_hint_check":
-			return table.get_hand_panel().get_auto_hint_check()
 		"_hand_hint":
 			return table.get_hand_panel().get_hint_label()
 		"_hand_view":
@@ -1593,12 +1842,12 @@ func _ui_part(table, name: String):
 			return table.get_top_bar().get_status_lines()
 		"_rules_button":
 			return table.get_top_bar().get_rules_button()
-		"_scoreboard_button":
-			return table.get_top_bar().get_scoreboard_button()
 		"_export_button":
-			return table.get_top_bar().get_export_button()
+			return table.get_right_rail().get_scoreboard_export_button()
 		"_settings_button":
 			return table.get_top_bar().get_settings_button()
+		"_rail_scrim":
+			return table.get_rail_scrim()
 		"_seat_layer":
 			return table.get_table_board().get_seat_layer()
 		"_felt_panel":
@@ -1637,8 +1886,10 @@ func _ui_part(table, name: String):
 			return table.get_right_rail().get_history_panel()
 		"_chat_panel":
 			return table.get_right_rail().get_chat_panel()
-		"_hand_inspect_box":
-			return table.get_right_rail().get_hand_inspect_box()
+		"_scoreboard_panel":
+			return table.get_right_rail().get_scoreboard_panel()
+		"_scoreboard_export_button":
+			return table.get_right_rail().get_scoreboard_export_button()
 		"_info_tabs":
 			return table.get_right_rail().get_info_tabs()
 		"_gift_popup":

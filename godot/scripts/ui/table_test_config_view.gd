@@ -31,7 +31,7 @@ static func render(
 	var farmer_need = config.get("farmerWinNeed")
 	var farmer_index := 0
 	if farmer_need != null and str(farmer_need) != "auto":
-		farmer_index = maxi(0, int(farmer_need) - 2)
+		farmer_index = clampi(int(farmer_need) - 1, 1, 2)
 	controls["farmerWinNeed"] = make_option(
 		["农民自动", "农民需 2 人", "农民需 3 人"],
 		farmer_index

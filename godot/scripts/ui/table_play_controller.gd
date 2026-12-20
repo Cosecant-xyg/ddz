@@ -69,8 +69,9 @@ func recover_combo_choices(details: Dictionary, hand_panel) -> Array:
 	return details["combos"]
 
 
-func maybe_auto_hint(room_state: Dictionary, hand_panel, send_action: Callable) -> bool:
-	if hand_panel == null or not hand_panel.is_auto_hint_enabled():
+## 自动提示开关归设置弹窗管理；同一回合只主动请求一次推荐。
+func maybe_auto_hint(room_state: Dictionary, auto_hint_enabled: bool, send_action: Callable) -> bool:
+	if not auto_hint_enabled:
 		return false
 	if str(room_state.get("phase", "")) != "playing":
 		return false

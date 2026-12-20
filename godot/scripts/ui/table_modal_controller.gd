@@ -9,15 +9,17 @@ const TableExportModel = preload("res://scripts/ui/table_export_model.gd")
 var _modal_component = null
 var _export_dialog = null
 var _play_voice = null
+var _right_rail = null
 var _archives: Array = []
 var _archives_loaded := false
 var _archives_count := -1
 
 
-func setup(modal_component, export_dialog, play_voice) -> void:
+func setup(modal_component, export_dialog, play_voice, right_rail = null) -> void:
 	_modal_component = modal_component
 	_export_dialog = export_dialog
 	_play_voice = play_voice
+	_right_rail = right_rail
 
 
 func handle_archives(data: Dictionary, room_state: Dictionary) -> void:
@@ -25,7 +27,9 @@ func handle_archives(data: Dictionary, room_state: Dictionary) -> void:
 	_archives = received if typeof(received) == TYPE_ARRAY else []
 	_archives_loaded = true
 	_archives_count = int(room_state.get("archiveCount", _archives.size()))
-	if _modal_component != null and _modal_component.is_open() \
+	if _right_rail != null:
+		_right_rail.render_scoreboard(_archives, room_state.get("players", []))
+	elif _modal_component != null and _modal_component.is_open() \
 			and _modal_component.get_mode() == "scoreboard":
 		_modal_component.show_scoreboard(_archives, room_state.get("players", []))
 
@@ -36,6 +40,14 @@ func open_rules(room_state: Dictionary) -> void:
 
 
 func open_scoreboard(room_state: Dictionary, send_action: Callable) -> void:
+	if _right_rail != null:
+		if not _archives_loaded or _archives_count != int(room_state.get("archiveCount", -1)):
+			_archives_loaded = false
+			_right_rail.render_scoreboard_loading()
+			send_action.call({ "action": "archives" })
+			return
+		_right_rail.render_scoreboard(_archives, room_state.get("players", []))
+		return
 	if _modal_component == null:
 		return
 	if not _archives_loaded or _archives_count != int(room_state.get("archiveCount", -1)):
@@ -47,19 +59,53 @@ func open_scoreboard(room_state: Dictionary, send_action: Callable) -> void:
 
 
 func render_scoreboard(room_state: Dictionary) -> void:
+	if _right_rail != null:
+		_right_rail.render_scoreboard(_archives, room_state.get("players", []))
+		return
 	if _modal_component != null:
 		_modal_component.show_scoreboard(_archives, room_state.get("players", []))
 
 
-func open_settings() -> void:
+func open_settings(
+	latency_ms: int = -1,
+	room_state: Dictionary = {},
+	auto_hint_enabled: bool = false,
+	on_auto_hint_changed: Callable = Callable(),
+	on_test_config_submitted: Callable = Callable()
+) -> void:
 	if _modal_component == null:
 		return
 	if _play_voice == null:
 		return
 	var effects = _play_voice.effects
-	var settings = _modal_component.show_settings(_play_voice.get_volume_percent(), effects.volume_percent)
+	var settings = _modal_component.show_settings(
+		_play_voice.get_volume_percent(),
+		effects.volume_percent,
+		latency_ms,
+		room_state,
+		auto_hint_enabled
+	)
 	settings.volume_changed.connect(_play_voice.set_volume_percent)
 	settings.effects_changed.connect(effects.set_volume_percent)
+	if on_auto_hint_changed.is_valid():
+		settings.auto_hint_changed.connect(on_auto_hint_changed)
+	if on_test_config_submitted.is_valid():
+		settings.test_config_submitted.connect(on_test_config_submitted)
+
+
+func set_settings_latency(ms: int) -> void:
+	if _modal_component != null:
+		_modal_component.set_settings_latency(ms)
+
+
+func render_settings_test_config(room_state: Dictionary) -> void:
+	if _modal_component != null:
+		_modal_component.render_settings_test_config(room_state)
+
+
+func invalidate_settings_test_config() -> void:
+	if _modal_component != null:
+		_modal_component.invalidate_settings_test_config()
 
 
 func open_export_dialog(room_state: Dictionary, report_error: Callable) -> void:

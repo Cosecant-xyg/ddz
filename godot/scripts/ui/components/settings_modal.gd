@@ -1,43 +1,112 @@
 extends VBoxContainer
-## 设置弹窗内容组件：只负责音量滑块的渲染、百分比更新与信号提交。
+## 设置弹窗内容组件：系统设置（延迟/语音/音效/测试配置）与操作设置（自动提示/滑过选牌）。
 
 signal volume_changed(percent: int)
 signal effects_changed(percent: int)
+signal auto_hint_changed(enabled: bool)
+signal test_config_submitted(config: Dictionary)
 
-@onready var _effects_slider: HSlider = %EffectsSlider
-@onready var _effects_label: Label = %EffectsValueLabel
+const TableTestConfigView = preload("res://scripts/ui/table_test_config_view.gd")
 
+@onready var _tabs: TabContainer = %SettingsTabs
 @onready var _volume_slider: HSlider = %VolumeSlider
 @onready var _volume_value_label: Label = %VolumeValueLabel
+@onready var _effects_slider: HSlider = %EffectsSlider
+@onready var _effects_value_label: Label = %EffectsValueLabel
+@onready var _latency_label: Label = %LatencyValueLabel
+@onready var _auto_hint_check: CheckBox = %AutoHintCheck
+@onready var _test_panel: PanelContainer = %TestPanel
+@onready var _test_box: VBoxContainer = %TestBox
 
 var _rendering := false
+var _test_controls: Dictionary = {}
+var _last_room_state: Dictionary = {}
 
 
 func _ready() -> void:
-	_volume_slider.value_changed.connect(_on_volume_changed)
-	_effects_slider.value_changed.connect(func(value: float) -> void:
-		_effects_label.text = "%d%%" % int(value)
-		effects_changed.emit(int(value)))
+	_tabs.set_tab_title(0, "系统设置")
+	_tabs.set_tab_title(1, "操作设置")
+	_volume_slider.value_changed.connect(_on_volume_slider_changed)
+	_effects_slider.value_changed.connect(_on_effects_slider_changed)
+	_auto_hint_check.set_pressed_no_signal(false)
+	_auto_hint_check.toggled.connect(_on_auto_hint_toggled)
 
 
-func render(volume_percent: int, effects_percent: int) -> void:
-	_effects_slider.set_value_no_signal(effects_percent)
-	_effects_label.text = "%d%%" % int(_effects_slider.value)
+func render(
+	volume_percent: int,
+	effects_percent: int,
+	latency_ms: int = -1,
+	room_state: Dictionary = {},
+	auto_hint_enabled: bool = false
+) -> void:
 	_rendering = true
 	_volume_slider.set_value_no_signal(float(clampi(volume_percent, 0, 100)))
+	_volume_value_label.text = "%d%%" % int(_volume_slider.value)
+	_effects_slider.set_value_no_signal(float(clampi(effects_percent, 0, 100)))
+	_effects_value_label.text = "%d%%" % int(_effects_slider.value)
+	_auto_hint_check.set_pressed_no_signal(auto_hint_enabled)
 	_rendering = false
-	_refresh_label(int(_volume_slider.value))
+	set_latency(latency_ms)
+	render_test_config(room_state)
 
 
-func _on_volume_changed(value: float) -> void:
-	_refresh_label(int(value))
-	if _rendering:
+func set_latency(ms: int) -> void:
+	_latency_label.text = "延迟 %d ms" % ms if ms >= 0 else "延迟 --"
+
+
+func render_test_config(state: Dictionary) -> void:
+	_last_room_state = state.duplicate(true)
+	var editable := bool(state.get("canEditTestConfig", false))
+	_test_panel.visible = editable
+	_test_controls = {}
+	for child in _test_box.get_children():
+		_test_box.remove_child(child)
+		child.queue_free()
+	if not editable:
 		return
-	volume_changed.emit(int(value))
+	TableTestConfigView.render(
+		_test_panel,
+		_test_box,
+		state,
+		_test_controls,
+		_on_test_config_apply
+	)
 
 
-func _refresh_label(value: int) -> void:
-	_volume_value_label.text = "%d%%" % clampi(value, 0, 100)
+func invalidate_test_panel() -> void:
+	if not _last_room_state.is_empty():
+		render_test_config(_last_room_state)
+
+
+func _on_test_config_apply() -> void:
+	test_config_submitted.emit(TableTestConfigView.payload(_test_controls))
+
+
+func _on_volume_slider_changed(value: float) -> void:
+	var percent := clampi(int(value), 0, 100)
+	_volume_value_label.text = "%d%%" % percent
+	if not _rendering:
+		volume_changed.emit(percent)
+
+
+func _on_effects_slider_changed(value: float) -> void:
+	var percent := clampi(int(value), 0, 100)
+	_effects_value_label.text = "%d%%" % percent
+	if not _rendering:
+		effects_changed.emit(percent)
+
+
+func _on_auto_hint_toggled(enabled: bool) -> void:
+	if not _rendering:
+		auto_hint_changed.emit(enabled)
+
+
+func is_auto_hint_enabled() -> bool:
+	return _auto_hint_check != null and _auto_hint_check.button_pressed
+
+
+func get_latency_value_label() -> Label:
+	return _latency_label
 
 
 func get_volume_slider() -> HSlider:
@@ -46,3 +115,27 @@ func get_volume_slider() -> HSlider:
 
 func get_volume_value_label() -> Label:
 	return _volume_value_label
+
+
+func get_effects_slider() -> HSlider:
+	return _effects_slider
+
+
+func get_effects_value_label() -> Label:
+	return _effects_value_label
+
+
+func get_auto_hint_check() -> CheckBox:
+	return _auto_hint_check
+
+
+func get_tabs() -> TabContainer:
+	return _tabs
+
+
+func get_test_panel() -> PanelContainer:
+	return _test_panel
+
+
+func get_test_box() -> VBoxContainer:
+	return _test_box

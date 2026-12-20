@@ -4,14 +4,14 @@
 
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_timer_bg"]
-bg_color = Color(0.043, 0.082, 0.067, 0.72)
+bg_color = Color(0.34, 0.18, 0.17, 0.28)
 corner_radius_top_left = 99
 corner_radius_top_right = 99
 corner_radius_bottom_right = 99
 corner_radius_bottom_left = 99
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_timer_fill"]
-bg_color = Color(0.91, 0.725, 0.365, 1)
+bg_color = Color(0.86, 0.46, 0.36, 1)
 corner_radius_top_left = 99
 corner_radius_top_right = 99
 corner_radius_bottom_right = 99
@@ -71,7 +71,7 @@ theme_override_constants/separation = 8
 [node name="PlayedName" type="Label" parent="TableArea/FeltPanel/Felt/TrickHeader"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_colors/font_color = Color(0.38, 0.29, 0.29, 1)
 theme_override_font_sizes/font_size = 13
 text = "本轮未开牌"
 [node name="TrickSpacer" type="Control" parent="TableArea/FeltPanel/Felt/TrickHeader"]
@@ -104,13 +104,13 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_colors/font_color = Color(0.55, 0.25, 0.24, 1)
 theme_override_font_sizes/font_size = 13
 text = ""
 [node name="TurnSeconds" type="Label" parent="TableArea/FeltPanel/Felt/TrickHeader/TurnTimerPanel/TurnTimerBox/TurnTimerText"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_colors/font_color = Color(0.55, 0.25, 0.24, 1)
 theme_override_font_sizes/font_size = 19
 text = "剩余 30 秒"
 horizontal_alignment = 2
@@ -161,7 +161,7 @@ theme_override_constants/separation = -15
 [node name="PlayedCombo" type="Label" parent="TableArea/FeltPanel/Felt/PlayedCenter"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_colors/font_color = Color(0.55, 0.25, 0.24, 1)
 theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
 [node name="ComboBox" type="VBoxContainer" parent="TableArea/FeltPanel/Felt"]
@@ -182,7 +182,7 @@ theme_override_constants/separation = 5
 [node name="OpenHandTitle" type="Label" parent="TableArea/OpenHandPopup/OpenHandBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_colors/font_color = Color(0.55, 0.25, 0.24, 1)
 theme_override_font_sizes/font_size = 12
 text = "明牌"
 mouse_filter = 2

@@ -1,5 +1,7 @@
 extends RefCounted
-## 圆桌纯布局计算：只处理尺寸、半径、席位位置与椭圆采样，不依赖场景节点。
+## 牌桌纯布局计算：圆角矩形 U 形席位排列、背景框与公共区尺寸，不依赖场景节点。
+
+const SIDE_ANCHOR_RATIO := 0.68
 
 
 static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) -> Dictionary:
@@ -12,17 +14,26 @@ static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) ->
 			"seatPositions": [],
 			"seatAngles": [],
 			"ringIndices": [],
+			"tableFrame": Rect2(),
+			"uPath": PackedVector2Array(),
 		}
 	var card_size := seat_card_size(total)
-	# 牌桌优先铺满中央可用区域；再用席位尺寸限制半径，避免卡片被裁切。
-	var max_rx := maxf(72.0, table_size.x * 0.5 - card_size.x * 0.5 - 12.0)
-	var max_ry := maxf(62.0, table_size.y * 0.5 - card_size.y * 0.5 - 10.0)
-	# 0.48 在常规窗口下会命中 max_rx/max_ry，同时保留极窄窗口的缩放余量。
-	var radius := Vector2(
-		clampf(table_size.x * 0.48, minf(120.0, max_rx), max_rx),
-		clampf(table_size.y * 0.48, minf(85.0, max_ry), max_ry)
-	)
+	var half_card := card_size * 0.5
+	var edge_margin := 8.0
+	var left := minf(table_size.x * 0.5, half_card.x + edge_margin)
+	var right := maxf(left, table_size.x - half_card.x - edge_margin)
+	var top := minf(table_size.y * 0.5, half_card.y + 6.0)
+	var bottom := maxf(top, table_size.y - half_card.y - 6.0)
 	var center := table_size * 0.5
+	# 除本家外，其他席位沿“左侧上升 -> 顶部横排 -> 右侧下降”的 U 形路径均匀分布。
+	var side_bottom := lerpf(top, bottom, SIDE_ANCHOR_RATIO)
+	var u_rect := Rect2(left, top, maxf(0.0, right - left), maxf(0.0, side_bottom - top))
+	var corner := minf(minf(card_size.x * 0.38, u_rect.size.x * 0.24), maxf(8.0, u_rect.size.y * 0.45))
+	var u_path := u_shape_points(u_rect, corner, 6)
+	if viewer_seat >= 0 and total > 2 and u_path.size() > 1:
+		# 本家固定在下方时，路径让出最右端底部位置，侧边席位严格落在左右两侧。
+		u_path = _trimmed_u_path(u_rect, corner, 0.08)
+	var bottom_center := Vector2(center.x, bottom)
 	var seat_positions: Array = []
 	var seat_angles: Array = []
 	var ring_indices: Array = []
@@ -30,22 +41,38 @@ static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) ->
 		var order_index := seat
 		if viewer_seat >= 0:
 			order_index = posmod(seat - viewer_seat, total)
-		var angle := PI * 0.5 + TAU * float(order_index) / float(total)
-		seat_positions.append(center + Vector2(cos(angle) * radius.x, sin(angle) * radius.y))
-		seat_angles.append(angle)
+		var position := bottom_center
+		if total > 1:
+			if viewer_seat >= 0 and order_index == 0:
+				position = bottom_center
+			else:
+				var t := 0.5
+				if viewer_seat >= 0:
+					if total > 2:
+						t = float(order_index - 1) / float(total - 2)
+				else:
+					t = float(order_index) / float(total - 1)
+				position = point_on_polyline(u_path, t)
+		seat_positions.append(position)
+		seat_angles.append((position - center).angle())
 		ring_indices.append(order_index)
+	var table_frame := Rect2(6.0, 6.0, maxf(0.0, table_size.x - 12.0), maxf(0.0, table_size.y - 12.0))
+	var available_width := maxf(0.0, right - left)
+	var available_height := maxf(0.0, bottom - top)
 	var felt_size := Vector2(
-		clampf(radius.x * 1.12, 230.0, 420.0),
-		clampf(radius.y * 1.18, 112.0, 176.0)
+		clampf(available_width * 0.46, 230.0, 420.0),
+		clampf(available_height * 0.48, 112.0, 176.0)
 	)
 	return {
 		"center": center,
-		"radius": radius,
+		"radius": Vector2(available_width * 0.5, available_height * 0.5),
 		"cardSize": card_size,
 		"feltSize": felt_size,
 		"seatPositions": seat_positions,
 		"seatAngles": seat_angles,
 		"ringIndices": ring_indices,
+		"tableFrame": table_frame,
+		"uPath": u_path,
 	}
 
 
@@ -61,6 +88,126 @@ static func seat_card_size(total: int) -> Vector2:
 	return Vector2(104, 58)
 
 
+## 生成从左侧底部上行、经过顶部、再沿右侧下行的 U 形折线，供席位采样与测试。
+static func u_shape_points(rect: Rect2, corner_radius: float, segments_per_corner: int = 8) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var left := rect.position.x
+	var top := rect.position.y
+	var right := rect.end.x
+	var bottom := rect.end.y
+	var radius := clampf(corner_radius, 0.0, minf(rect.size.x, rect.size.y) * 0.5)
+	points.append(Vector2(left, bottom))
+	if segments_per_corner <= 0 or radius <= 0.01:
+		points.append(Vector2(left, top))
+		points.append(Vector2(right, top))
+		points.append(Vector2(right, bottom))
+		return points
+	points.append(Vector2(left, top + radius))
+	var top_left := Vector2(left + radius, top + radius)
+	for index in range(1, segments_per_corner + 1):
+		var angle := PI + PI * 0.5 * float(index) / float(segments_per_corner)
+		points.append(top_left + Vector2(cos(angle), sin(angle)) * radius)
+	var top_right := Vector2(right - radius, top + radius)
+	for index in range(1, segments_per_corner + 1):
+		var angle := -PI * 0.5 + PI * 0.5 * float(index) / float(segments_per_corner)
+		points.append(top_right + Vector2(cos(angle), sin(angle)) * radius)
+	points.append(Vector2(right, bottom))
+	return points
+
+
+## 生成完整圆角矩形周长点，用于绘制与粉色桌布协调的柔和桌面边框。
+static func rounded_rect_points(rect: Rect2, corner_radius: float, segments_per_corner: int = 8) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	if rect.size.x <= 0.0 or rect.size.y <= 0.0 or segments_per_corner <= 0:
+		return points
+	var left := rect.position.x
+	var top := rect.position.y
+	var right := rect.end.x
+	var bottom := rect.end.y
+	var radius := clampf(corner_radius, 0.0, minf(rect.size.x, rect.size.y) * 0.5)
+	if radius <= 0.01:
+		points.append(Vector2(left, top))
+		points.append(Vector2(right, top))
+		points.append(Vector2(right, bottom))
+		points.append(Vector2(left, bottom))
+		return points
+	var centers := [
+		Vector2(left + radius, top + radius),
+		Vector2(right - radius, top + radius),
+		Vector2(right - radius, bottom - radius),
+		Vector2(left + radius, bottom - radius),
+	]
+	var starts := [PI, -PI * 0.5, 0.0, PI * 0.5]
+	for corner in 4:
+		var corner_center: Vector2 = centers[corner]
+		var start_angle: float = starts[corner]
+		for index in range(segments_per_corner + 1):
+			var angle := start_angle + PI * 0.5 * float(index) / float(segments_per_corner)
+			points.append(corner_center + Vector2(cos(angle), sin(angle)) * radius)
+	return points
+
+
+## 为本家固定下方留出路径端部余量，避免侧边席位与底部中央席位重叠。
+static func _trimmed_u_path(rect: Rect2, corner_radius: float, inset_ratio: float) -> PackedVector2Array:
+	var full := u_shape_points(rect, corner_radius, 6)
+	if full.size() < 2:
+		return full
+	var total_length := 0.0
+	for index in full.size() - 1:
+		total_length += full[index].distance_to(full[index + 1])
+	if total_length <= 0.0001:
+		return full
+	var trim := clampf(inset_ratio, 0.0, 0.45) * total_length
+	var points := PackedVector2Array()
+	var walked := 0.0
+	for index in full.size() - 1:
+		var start := full[index]
+		var finish := full[index + 1]
+		var segment := start.distance_to(finish)
+		if segment <= 0.0001:
+			continue
+		var seg_start := walked
+		var seg_end := walked + segment
+		if seg_end <= trim or seg_start >= total_length - trim:
+			walked = seg_end
+			continue
+		var a := start.lerp(finish, clampf((trim - seg_start) / segment, 0.0, 1.0))
+		var b := start.lerp(finish, clampf((total_length - trim - seg_start) / segment, 0.0, 1.0))
+		if points.is_empty() or points[points.size() - 1].distance_to(a) > 0.01:
+			points.append(a)
+		if b.distance_to(a) > 0.01:
+			points.append(b)
+		walked = seg_end
+	return points
+
+
+static func point_on_polyline(points: PackedVector2Array, t: float) -> Vector2:
+	if points.is_empty():
+		return Vector2.ZERO
+	if points.size() == 1 or t <= 0.0:
+		return points[0]
+	if t >= 1.0:
+		return points[points.size() - 1]
+	var total_length := 0.0
+	for index in points.size() - 1:
+		total_length += points[index].distance_to(points[index + 1])
+	if total_length <= 0.0001:
+		return points[0]
+	var target := clampf(t, 0.0, 1.0) * total_length
+	var walked := 0.0
+	for index in points.size() - 1:
+		var start := points[index]
+		var finish := points[index + 1]
+		var segment := start.distance_to(finish)
+		if walked + segment >= target:
+			if segment <= 0.0001:
+				return start
+			return start.lerp(finish, (target - walked) / segment)
+		walked += segment
+	return points[points.size() - 1]
+
+
+## 保留旧接口，避免外部脚本仍引用椭圆采样时解析失败；新牌桌不再使用该形状。
 static func ellipse_points(
 	center: Vector2,
 	radius_x: float,

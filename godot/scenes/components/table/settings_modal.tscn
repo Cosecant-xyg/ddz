@@ -1,6 +1,13 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/settings_modal.gd" id="1_settings"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_system_page"]
+bg_color = Color(0, 0, 0, 0)
+content_margin_left = 14.0
+content_margin_right = 14.0
+content_margin_top = 14.0
+content_margin_bottom = 14.0
 
 [node name="SettingsModal" type="VBoxContainer"]
 layout_mode = 2
@@ -8,18 +15,63 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 12
 script = ExtResource("1_settings")
 
-[node name="VolumeHeading" type="Label" parent="."]
+[node name="SettingsTabs" type="TabContainer" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 390)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="SystemSettings" type="MarginContainer" parent="SettingsTabs"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="SystemBox" type="VBoxContainer" parent="SettingsTabs/SystemSettings"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LatencyRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="LatencyHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemBox/LatencyRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
+theme_override_font_sizes/font_size = 15
+text = "当前网络延迟"
+
+[node name="LatencySpacer" type="Control" parent="SettingsTabs/SystemSettings/SystemBox/LatencyRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LatencyValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemBox/LatencyRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
+theme_override_font_sizes/font_size = 15
+text = "延迟 --"
+horizontal_alignment = 2
+
+[node name="LatencySeparator" type="HSeparator" parent="SettingsTabs/SystemSettings/SystemBox"]
+layout_mode = 2
+
+[node name="VolumeHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
 theme_override_font_sizes/font_size = 16
 text = "叫分和出牌语音"
 
-[node name="VolumeRow" type="HBoxContainer" parent="."]
+[node name="VolumeRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
-[node name="VolumeSlider" type="HSlider" parent="VolumeRow"]
+[node name="VolumeSlider" type="HSlider" parent="SettingsTabs/SystemSettings/SystemBox/VolumeRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
@@ -31,7 +83,7 @@ step = 1.0
 value = 80.0
 scrollable = false
 
-[node name="VolumeValueLabel" type="Label" parent="VolumeRow"]
+[node name="VolumeValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemBox/VolumeRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(56, 0)
 layout_mode = 2
@@ -40,18 +92,18 @@ theme_override_font_sizes/font_size = 16
 text = "80%"
 horizontal_alignment = 2
 
-[node name="EffectsHeading" type="Label" parent="."]
+[node name="EffectsHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
 theme_override_font_sizes/font_size = 16
 text = "落牌和礼物音效"
 
-[node name="EffectsRow" type="HBoxContainer" parent="."]
+[node name="EffectsRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
-[node name="EffectsSlider" type="HSlider" parent="EffectsRow"]
+[node name="EffectsSlider" type="HSlider" parent="SettingsTabs/SystemSettings/SystemBox/EffectsRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
@@ -63,7 +115,7 @@ step = 1.0
 value = 55.0
 scrollable = false
 
-[node name="EffectsValueLabel" type="Label" parent="EffectsRow"]
+[node name="EffectsValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemBox/EffectsRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(56, 0)
 layout_mode = 2
@@ -72,9 +124,61 @@ theme_override_font_sizes/font_size = 16
 text = "55%"
 horizontal_alignment = 2
 
-[node name="VolumeHint" type="Label" parent="."]
+[node name="VolumeHint" type="Label" parent="SettingsTabs/SystemSettings/SystemBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
 theme_override_font_sizes/font_size = 12
 text = "分别调节，设置自动保存。调至 0% 可静音。"
+autowrap_mode = 3
+
+[node name="TestPanel" type="PanelContainer" parent="SettingsTabs/SystemSettings/SystemBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"CardPanel"
+
+[node name="TestBox" type="VBoxContainer" parent="SettingsTabs/SystemSettings/SystemBox/TestPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="OperationSettings" type="MarginContainer" parent="SettingsTabs"]
+visible = false
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="OperationBox" type="VBoxContainer" parent="SettingsTabs/OperationSettings"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="AutoHintCheck" type="CheckBox" parent="SettingsTabs/OperationSettings/OperationBox"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "轮到你出牌时自动选中推荐牌（不会自动出牌）"
+text = "出牌时自动选中推荐牌（不会自动出牌）"
+
+[node name="AutoHintHint" type="Label" parent="SettingsTabs/OperationSettings/OperationBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_font_sizes/font_size = 12
+text = "开启后，每次轮到你出牌时自动请求并选中推荐牌；只会选牌，不会替你出牌。"
+autowrap_mode = 3
+
+[node name="Separator" type="HSeparator" parent="SettingsTabs/OperationSettings/OperationBox"]
+layout_mode = 2
+
+[node name="DragHeading" type="Label" parent="SettingsTabs/OperationSettings/OperationBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
+theme_override_font_sizes/font_size = 16
+text = "滑过选牌"
+
+[node name="DragHint" type="Label" parent="SettingsTabs/OperationSettings/OperationBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
+theme_override_font_sizes/font_size = 13
+text = "按住鼠标左键滑过手牌，可连续选择多张牌；从已选中的牌开始滑动时会连续取消选择。"
 autowrap_mode = 3

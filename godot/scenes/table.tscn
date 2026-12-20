@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/table.gd" id="1_table"]
 [ext_resource type="PackedScene" path="res://scenes/components/table/top_bar_panel.tscn" id="2_top"]
@@ -10,6 +10,8 @@
 [ext_resource type="PackedScene" path="res://scenes/components/table/export_dialog.tscn" id="8_export"]
 [ext_resource type="PackedScene" path="res://scenes/components/table/gift_popup.tscn" id="9_gift"]
 [ext_resource type="PackedScene" path="res://scenes/components/table/play_voice.tscn" id="10_voice"]
+[ext_resource type="Texture2D" path="res://art/background/background.png" id="11_bg"]
+[ext_resource type="Script" path="res://scripts/ui/background_petal_field.gd" id="12_petals"]
 
 [node name="TableScreen" type="Control"]
 layout_mode = 3
@@ -20,7 +22,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_table")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -28,17 +30,19 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.043, 0.082, 0.067, 1)
+texture = ExtResource("11_bg")
+expand_mode = 1
+stretch_mode = 6
 
-[node name="TopGlow" type="ColorRect" parent="."]
+[node name="BackgroundPetals" type="Control" parent="."]
 layout_mode = 1
-anchors_preset = 10
+anchors_preset = 15
 anchor_right = 1.0
-offset_bottom = 180.0
+anchor_bottom = 1.0
 grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 2
-color = Color(0.08, 0.19, 0.15, 0.38)
-
+script = ExtResource("12_petals")
 [node name="PageMargin" type="MarginContainer" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -59,24 +63,57 @@ theme_override_constants/separation = 12
 unique_name_in_owner = true
 layout_mode = 2
 
-[node name="Main" type="HBoxContainer" parent="PageMargin/Root"]
-layout_mode = 2
-size_flags_vertical = 3
-theme_override_constants/separation = 12
-
-[node name="LeftRail" parent="PageMargin/Root/Main" instance=ExtResource("4_left")]
+[node name="Main" type="Control" parent="PageMargin/Root"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_vertical = 3
+clip_contents = false
 
 [node name="TableBoard" parent="PageMargin/Root/Main" instance=ExtResource("3_board")]
 unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="RailScrim" type="ColorRect" parent="PageMargin/Root/Main"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.05, 0.03, 0.05, 0.28)
+
+[node name="LeftRail" parent="PageMargin/Root/Main" instance=ExtResource("4_left")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 34.0
+offset_bottom = 0.0
+grow_vertical = 2
 
 [node name="RightRail" parent="PageMargin/Root/Main" instance=ExtResource("5_right")]
 unique_name_in_owner = true
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -34.0
+offset_top = 0.0
+offset_right = 0.0
+offset_bottom = 0.0
+grow_horizontal = 0
+grow_vertical = 2
 
 [node name="HandPanel" parent="PageMargin/Root" instance=ExtResource("6_hand")]
 unique_name_in_owner = true

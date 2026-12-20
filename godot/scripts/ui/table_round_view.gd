@@ -1,5 +1,5 @@
 extends RefCounted
-## 圆桌视图：负责席位节点、圆桌布局和桌面环绘制，复用纯布局与席位工厂模块。
+## 牌桌视图：负责席位节点、U 形布局和圆角桌面边框绘制，复用纯布局与席位工厂模块。
 
 const RoundTableLayout = preload("res://scripts/ui/round_table_layout.gd")
 const SeatPanelFactory = preload("res://scripts/ui/seat_panel_factory.gd")
@@ -126,28 +126,24 @@ static func draw(
 	table_area: Control,
 	state: Dictionary
 ) -> void:
-	if table_ring == null or seat_layer == null or seat_layer.get_child_count() == 0:
+	if table_ring == null or seat_layer == null or table_area == null or seat_layer.get_child_count() == 0:
 		return
 	var metrics := RoundTableLayout.calculate(
 		table_area.size,
 		seat_layer.get_child_count(),
 		int(state.get("viewerSeat", -1))
 	)
-	var center: Vector2 = metrics["center"]
-	var radius: Vector2 = metrics["radius"]
-	var outer := RoundTableLayout.ellipse_points(center, radius.x + 10.0, radius.y + 10.0)
-	table_ring.draw_colored_polygon(outer, Color("#071a13"))
-	var rim := RoundTableLayout.ellipse_points(center, radius.x + 4.0, radius.y + 4.0)
-	table_ring.draw_colored_polygon(rim, Color("#2b5d48"))
-	var felt := RoundTableLayout.ellipse_points(center, radius.x - 2.0, radius.y - 2.0)
-	table_ring.draw_colored_polygon(felt, Color("#153b2b"))
-	var accent := RoundTableLayout.ellipse_points(center, radius.x + 4.0, radius.y + 4.0)
-	accent.append(accent[0])
-	table_ring.draw_polyline(accent, Color(0.55, 0.82, 0.66, 0.22), 1.5, true)
-	var inner := RoundTableLayout.ellipse_points(center, radius.x * 0.69, radius.y * 0.69)
-	inner.append(inner[0])
-	table_ring.draw_polyline(inner, Color(0.48, 0.75, 0.59, 0.12), 1.0, true)
-
+	var frame: Rect2 = metrics["tableFrame"]
+	if frame.size.x <= 0.0 or frame.size.y <= 0.0:
+		return
+	var outer := RoundTableLayout.rounded_rect_points(frame, 30.0, 8)
+	if outer.size() >= 2:
+		outer.append(outer[0])
+		table_ring.draw_polyline(outer, Color(0.56, 0.27, 0.27, 0.30), 2.2, true)
+	var inner := RoundTableLayout.rounded_rect_points(frame.grow(-7.0), 24.0, 8)
+	if inner.size() >= 2:
+		inner.append(inner[0])
+		table_ring.draw_polyline(inner, Color(1.0, 0.94, 0.89, 0.48), 1.4, true)
 
 static func clear(container: Node) -> void:
 	for child in container.get_children():

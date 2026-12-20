@@ -1,5 +1,6 @@
 extends Control
 ## 手牌区：横向排列可点击的牌，悬停/选中牌平滑上浮，牌多时自动重叠。
+## 按住左键滑过手牌可连续选择或取消选择；滑得再快也会补齐经过的牌。
 
 signal selection_changed(ids: Array)
 
@@ -19,9 +20,17 @@ var _lift_values: Dictionary = {}
 var _layout_step := 0.0
 var _layout_active := false
 var _signature := ""
+var _drag_active := false
+var _drag_selecting := false
+var _drag_last_index := -1
+
+
+func _ready() -> void:
+	set_process_input(false)
 
 
 func set_cards(cards: Array, selectable: bool = true) -> void:
+	end_drag_selection()
 	var signature_result := _make_signature(cards, selectable)
 	var same_hand := signature_result == _signature
 	_selectable = selectable
@@ -47,6 +56,7 @@ func set_cards(cards: Array, selectable: bool = true) -> void:
 
 
 func clear_selection() -> void:
+	end_drag_selection()
 	_selected.clear()
 	for view in _views:
 		_sync_view(view)
@@ -55,6 +65,7 @@ func clear_selection() -> void:
 
 
 func set_selection(ids: Array) -> void:
+	end_drag_selection()
 	_selected.clear()
 	for id in ids:
 		_selected[str(id)] = true
@@ -73,7 +84,19 @@ func selected_ids() -> Array:
 	return ids
 
 
+func is_drag_active() -> bool:
+	return _drag_active
+
+
+func end_drag_selection() -> void:
+	_drag_active = false
+	_drag_selecting = false
+	_drag_last_index = -1
+	set_process_input(false)
+
+
 func _rebuild() -> void:
+	end_drag_selection()
 	for view in _views:
 		view.queue_free()
 	_views.clear()
@@ -96,23 +119,97 @@ func _sync_view(view) -> void:
 	view.set_selected(_selected.has(view.card_id()))
 
 
-func _on_card_clicked(_id: String) -> void:
+func _on_card_clicked(id: String) -> void:
+	if not _selectable:
+		return
+	# CardView 已经在按下时切换自身状态；这里把结果同步为整副手牌的唯一真值。
 	_selected.clear()
-	for view in _views:
+	var clicked_index := -1
+	for index in _views.size():
+		var view = _views[index]
 		if view.selected:
 			_selected[view.card_id()] = true
+		if str(view.card_id()) == id:
+			clicked_index = index
+	_drag_selecting = false
+	if clicked_index >= 0:
+		_drag_selecting = bool(_views[clicked_index].selected)
+		_drag_active = true
+		_drag_last_index = clicked_index
+		_hovered_id = ""
+		set_process_input(true)
+		_apply_layout_positions()
 	_layout()
 	selection_changed.emit(selected_ids())
 
 
+func _input(event: InputEvent) -> void:
+	if not _drag_active:
+		return
+	if event is InputEventMouseButton \
+			and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+		end_drag_selection()
+		return
+	if not (event is InputEventMouseMotion):
+		return
+	if (event.button_mask & MOUSE_BUTTON_MASK_LEFT) == 0:
+		return
+	var local_point := _event_local_position(event)
+	var index := _drag_index_at(local_point)
+	if index < 0:
+		return
+	_drag_to_index(index)
+
+
+func _drag_to_index(index: int) -> void:
+	if index < 0 or _views.is_empty():
+		return
+	if _drag_last_index < 0:
+		_drag_last_index = index
+	var from_index := mini(_drag_last_index, index)
+	var to_index := maxi(_drag_last_index, index)
+	var changed := false
+	for view_index in range(from_index, to_index + 1):
+		var view = _views[view_index]
+		var id: String = str(view.card_id())
+		if _drag_selecting:
+			if not _selected.has(id):
+				_selected[id] = true
+				changed = true
+		elif _selected.has(id):
+			_selected.erase(id)
+			changed = true
+		_sync_view(view)
+	_drag_last_index = index
+	if changed:
+		_layout()
+		selection_changed.emit(selected_ids())
+
+
+func _event_local_position(event: InputEvent) -> Vector2:
+	return get_global_transform().affine_inverse() * event.position
+
+
+func _drag_index_at(local_point: Vector2) -> int:
+	# 手牌从左到右叠放，后加入的牌位于更上层，因此倒序命中。
+	for index in range(_views.size() - 1, -1, -1):
+		if _card_hit_rect(_views[index]).has_point(local_point):
+			return index
+	return -1
+
+
 func _on_card_mouse_entered(view) -> void:
+	if _drag_active:
+		return
 	# 悬停上浮只负责视觉反馈，不依赖当前是否能点击选牌。
 	_hovered_id = view.card_id()
 	_apply_layout_positions()
 
 
 func _on_card_mouse_exited(view) -> void:
-	# 牌上浮时 Control 的矩形会移动；鼠标仍在“原位 + 上浮位”的并集内时不算移开，避免底边抖动。
+	if _drag_active:
+		return
+	# 牌上浮时 Control 的矩形会移动；鼠标仍在“原位 + 上浮位”并集内时不算移开，避免底边抖动。
 	if _card_hit_rect(view).has_point(_pointer_local_position()):
 		return
 	if _hovered_id == view.card_id():
@@ -161,7 +258,7 @@ func _apply_layout_positions() -> void:
 	if count == 0:
 		return
 	var card_h: float = CardView.CARD_SIZE.y
-	var step := _layout_step if _layout_step > 0.0 else CardView.CARD_SIZE.x + 6.0
+	var step: float = _layout_step if _layout_step > 0.0 else CardView.CARD_SIZE.x + 6.0
 	for index in count:
 		var view: CardView = _views[index]
 		var lift := float(_lift_values.get(view.card_id(), 0.0))
@@ -173,7 +270,7 @@ func _apply_layout_positions() -> void:
 
 func _target_lift(view) -> float:
 	var target := SELECT_LIFT if view.selected else 0.0
-	if view.card_id() == _hovered_id:
+	if not _drag_active and view.card_id() == _hovered_id:
 		target = maxf(target, HOVER_LIFT)
 	return target
 

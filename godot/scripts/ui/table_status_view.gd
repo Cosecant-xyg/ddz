@@ -1,5 +1,5 @@
 extends RefCounted
-## 顶栏与对局概览：把状态快照映射为纯文本，不持有场景节点。
+## 顶栏状态映射：把状态快照压成房间身份、阶段徽标和一行关键状态。
 
 const PHASE_TEXT: Dictionary = {
 	"waiting": "等待开局",
@@ -15,18 +15,20 @@ const PHASE_TEXT: Dictionary = {
 
 static func render_topbar(
 	room_label: Label,
-	mode_label: Label,
+	mode_button: Button,
 	phase_label: Label,
 	state: Dictionary
 ) -> void:
 	var mode: Dictionary = state.get("mode", {})
-	room_label.text = "房间 %s" % str(state.get("roomCode", ""))
-	mode_label.text = "%s · 第 %d 局" % [
-		str(mode.get("name", "")),
-		maxi(1, int(state.get("round", 0))),
-	]
+	var round_text := "第 %d 局" % maxi(1, int(state.get("round", 0)))
+	room_label.text = "房间 %s · %s" % [str(state.get("roomCode", "")), round_text]
+	mode_button.text = "%s  ▾" % str(mode.get("name", "模式"))
 	var phase := str(state.get("phase", "waiting"))
-	phase_label.text = str(PHASE_TEXT.get(phase, phase))
+	var phase_text := str(PHASE_TEXT.get(phase, phase))
+	var settlement = state.get("settlement")
+	if phase == "ended" and typeof(settlement) == TYPE_DICTIONARY:
+		phase_text = "地主获胜" if bool(settlement.get("landlordWon", false)) else "农民获胜"
+	phase_label.text = phase_text
 
 
 static func render_overview(
@@ -35,41 +37,62 @@ static func render_overview(
 	seat_name: Callable,
 	format_score: Callable
 ) -> void:
-	if lines.size() < 3:
+	if lines.is_empty() or not (lines[0] is Label):
 		return
-	var mode: Dictionary = state.get("mode", {})
-	var landlord_names: PackedStringArray = []
-	for player in state.get("players", []):
-		if bool(player.get("isLandlord", false)):
-			landlord_names.append(str(player.get("name", "")))
-	var landlord_text := "、".join(landlord_names) if not landlord_names.is_empty() else "未确定"
-	var current := "—"
+	var phase := str(state.get("phase", "waiting"))
+	var summary_parts: PackedStringArray = []
+	if phase == "waiting":
+		var occupied := 0
+		for player in state.get("players", []):
+			if typeof(player) == TYPE_DICTIONARY and not bool(player.get("empty", false)):
+				occupied += 1
+		var total := int(state.get("mode", {}).get("playerCount", 0))
+		if total > 0:
+			summary_parts.append("已入座 %d/%d" % [occupied, total])
+		else:
+			summary_parts.append("已入座 %d 人" % occupied)
+	elif phase == "ended":
+		var settlement = state.get("settlement")
+		if typeof(settlement) == TYPE_DICTIONARY:
+			var data: Dictionary = settlement
+			summary_parts.append("胜者：%s" % ("地主" if bool(data.get("landlordWon", false)) else "农民"))
+			if data.get("poolScore") != null:
+				summary_parts.append("总分 %s" % str(format_score.call(data.get("poolScore"))))
+			if data.get("multiplier") != null:
+				summary_parts.append("倍率 ×%s" % str(format_score.call(data.get("multiplier"))))
+	else:
+		var current := _current_actor_text(state, seat_name)
+		if current != "":
+			summary_parts.append(current)
+		var landlord_need := int(state.get("landlordWinNeed", 0))
+		var farmer_need := int(state.get("farmerWinNeed", 0))
+		if landlord_need > 0:
+			summary_parts.append("地主 %d/%d" % [int(state.get("landlordFinishedMarkers", 0)), landlord_need])
+		if farmer_need > 0:
+			summary_parts.append("农民 %d/%d" % [int(state.get("farmerFinishedCount", 0)), farmer_need])
+		if state.get("roundScore") != null:
+			summary_parts.append("总分 %s" % str(format_score.call(state.get("roundScore"))))
+		if state.get("multiplier") != null:
+			summary_parts.append("倍率 ×%s" % str(format_score.call(state.get("multiplier"))))
+	if summary_parts.is_empty():
+		summary_parts.append("等待牌局状态")
+	var status_label: Label = lines[0]
+	status_label.text = " · ".join(summary_parts)
+
+
+static func _current_actor_text(state: Dictionary, seat_name: Callable) -> String:
 	if state.get("turnSeat") != null:
-		current = "%s 出牌" % str(seat_name.call(int(state["turnSeat"])))
-	elif state.get("bidTurnSeat") != null:
-		current = "%s 叫分" % str(seat_name.call(int(state["bidTurnSeat"])))
-	elif state.get("pendingAssignmentSeat") != null:
-		current = "%s 指定地主" % str(seat_name.call(int(state["pendingAssignmentSeat"])))
-	elif str(state.get("phase", "")) == "landlordCardSelection":
-		current = "地主选牌"
-	elif str(state.get("phase", "")) == "postLandlordDecision":
-		current = "加倍/明牌询问"
-	elif str(state.get("phase", "")) == "firstPlayerSelection":
-		current = "决定先手"
-	lines[0].text = "地主：%s · 名额 %s" % [
-		landlord_text,
-		str(mode.get("landlordSlots", 1)),
-	]
-	lines[1].text = "当前：%s · 地主 %s/%s · 农民 %s/%s" % [
-		current,
-		str(state.get("landlordFinishedMarkers", 0)),
-		str(state.get("landlordWinNeed", "?")),
-		str(state.get("farmerFinishedCount", 0)),
-		str(state.get("farmerWinNeed", "?")),
-	]
-	lines[2].text = "总分 %s · 倍率 x%s · 炸弹 %d · 胜者 %s" % [
-		str(format_score.call(state.get("baseScore", 0))),
-		str(format_score.call(state.get("multiplier", 1))),
-		int(state.get("bombCount", 0)),
-		str(seat_name.call(int(state.get("winnerSeat", -1)))) if state.get("winnerSeat") != null else "—",
-	]
+		return "当前：%s 出牌" % str(seat_name.call(int(state["turnSeat"])))
+	if state.get("bidTurnSeat") != null:
+		return "当前：%s 叫分" % str(seat_name.call(int(state["bidTurnSeat"])))
+	if state.get("pendingAssignmentSeat") != null:
+		return "当前：%s 指定地主" % str(seat_name.call(int(state["pendingAssignmentSeat"])))
+	var phase := str(state.get("phase", ""))
+	match phase:
+		"landlordCardSelection":
+			return "当前：地主选牌"
+		"postLandlordDecision":
+			return "当前：加倍/明牌询问"
+		"firstPlayerSelection":
+			return "当前：决定先手"
+	return ""
