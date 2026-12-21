@@ -10,12 +10,18 @@ const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd
 
 
 ## 创建或复用房间并完成一次加入。返回 room 供调用方构建快照；不返回 state。
-static func join(rooms: Dictionary, body: Dictionary, now: int = -1) -> Dictionary:
+static func join(
+	rooms: Dictionary,
+	body: Dictionary,
+	now: int = -1,
+	enforce_session: bool = false,
+) -> Dictionary:
 	var room_code := RoomMembership.normalize_room_code(body.get("roomCode"))
 	if room_code == "":
 		room_code = RoomMembership.generate_room_code()
 	var name := RoomMembership.normalize_name(body.get("name"))
 	var player_id := RoomMembership.normalize_player_id(body.get("playerId"))
+	var session_token := str(body.get("sessionToken", ""))
 	var wants_test: bool = body.get("testMode", false) == true
 	var room: Room = rooms.get(room_code)
 	var created := false
@@ -32,6 +38,8 @@ static func join(rooms: Dictionary, body: Dictionary, now: int = -1) -> Dictiona
 		body.get("debug", false) == true,
 		body.has("debug"),
 		now,
+		session_token,
+		enforce_session,
 	)
 	if not bool(membership.get("ok", false)):
 		return membership
@@ -43,6 +51,7 @@ static func join(rooms: Dictionary, body: Dictionary, now: int = -1) -> Dictiona
 		"seat": room.seat_of(player_id),
 		"created": created,
 		"reconnected": bool(membership.get("reconnected", false)),
+		"sessionToken": str(membership.get("sessionToken", "")),
 		# 旧结果字段保留，GameServer 门面据此取消结束后安排的自动重开。
 		"clearAutoRestart": bool(membership.get("clearAutoRestart", false)),
 	}

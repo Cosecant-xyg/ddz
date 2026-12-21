@@ -4,6 +4,7 @@ extends Control
 signal clicked(card_id: String)
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 
 const CARD_SIZE := Vector2(48, 72)
 const JOKER_TEXTURES := {
@@ -86,6 +87,10 @@ func _draw() -> void:
 		draw_style_box(glow, rect.grow(-1.0))
 
 
+func art_assets_changed() -> void:
+	queue_redraw()
+
+
 func _draw_back(rect: Rect2) -> void:
 	var style := UiTheme.panel_style(Color("#8f5560"), Color("#d9a7ad"), 6)
 	style.content_margin_left = 0.0
@@ -99,9 +104,14 @@ func _draw_back(rect: Rect2) -> void:
 
 
 func _draw_face() -> void:
+	var custom_face := ArtAssetStore.get_card_texture(card)
+	var suit := str(card.get("suit", ""))
+	var original_joker: Texture2D = JOKER_TEXTURES.get(suit)
+	if custom_face != null and (original_joker == null or custom_face.resource_path != original_joker.resource_path):
+		draw_texture_rect(custom_face, Rect2(Vector2.ZERO, view_size), false)
+		return
 	var font := get_theme_default_font()
 	var scale := view_size.y / CARD_SIZE.y
-	var suit := str(card.get("suit", ""))
 	var color: Color = SUIT_COLOR.get(suit, Color("#262a2f"))
 	if JOKER_TEXTURES.has(suit):
 		draw_texture_rect_region(

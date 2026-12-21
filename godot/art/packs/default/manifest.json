@@ -1,0 +1,27 @@
+{
+  "id": "default",
+  "name": "默认桃花牌桌",
+  "version": 1,
+  "background": "res://art/background/background.png",
+  "card_faces": {
+    "SJ": "res://art/small king.png",
+    "BJ": "res://art/king.png"
+  },
+  "avatars": {
+    "farmer": "res://art/Farmer-nobg.png",
+    "bot": "res://art/New Asset-nobg.png"
+  },
+  "fonts": {
+    "latin": "res://art/word/Romance-Frances-2.ttf",
+    "cjk": "res://art/word/YeZiGongChangYouLongXingKai-2.ttf"
+  },
+  "audio": {
+    "voice_dir": "res://audio/voice",
+    "effects_dir": "res://audio/effects",
+    "music": "res://audio/music/peach-table.ogg"
+  },
+  "table_ui": {
+    "surface": "#fff5f0",
+    "accent": "#7c3547"
+  }
+}

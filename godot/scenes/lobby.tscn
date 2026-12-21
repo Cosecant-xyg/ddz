@@ -1,74 +1,8 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/lobby.gd" id="1_lobby"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBackground"]
-bg_color = Color(0.043, 0.082, 0.067, 1)
-border_width_left = 0
-border_width_top = 0
-border_width_right = 0
-border_width_bottom = 0
-
-[sub_resource type="StyleBoxFlat" id="StyleHero"]
-bg_color = Color(0.063, 0.153, 0.122, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.18, 0.35, 0.27, 1)
-corner_radius_top_left = 24
-corner_radius_top_right = 24
-corner_radius_bottom_right = 24
-corner_radius_bottom_left = 24
-content_margin_left = 40.0
-content_margin_top = 40.0
-content_margin_right = 40.0
-content_margin_bottom = 40.0
-shadow_color = Color(0, 0, 0, 0.28)
-shadow_size = 18
-shadow_offset = Vector2(0, 8)
-
-[sub_resource type="StyleBoxFlat" id="StyleForm"]
-bg_color = Color(0.082, 0.169, 0.137, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.19, 0.34, 0.27, 1)
-corner_radius_top_left = 20
-corner_radius_top_right = 20
-corner_radius_bottom_right = 20
-corner_radius_bottom_left = 20
-content_margin_left = 32.0
-content_margin_top = 28.0
-content_margin_right = 32.0
-content_margin_bottom = 28.0
-shadow_color = Color(0, 0, 0, 0.24)
-shadow_size = 14
-shadow_offset = Vector2(0, 6)
-
-[sub_resource type="StyleBoxFlat" id="StylePill"]
-bg_color = Color(0.91, 0.725, 0.365, 0.08)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.91, 0.725, 0.365, 0.22)
-corner_radius_top_left = 99
-corner_radius_top_right = 99
-corner_radius_bottom_right = 99
-corner_radius_bottom_left = 99
-content_margin_left = 14.0
-content_margin_top = 6.0
-content_margin_right = 14.0
-content_margin_bottom = 6.0
-
-[sub_resource type="StyleBoxFlat" id="StyleLine"]
-bg_color = Color(0.91, 0.725, 0.365, 0.9)
-corner_radius_top_left = 2
-corner_radius_top_right = 2
-corner_radius_bottom_right = 2
-corner_radius_bottom_left = 2
+[ext_resource type="Texture2D" path="res://art/background/background.png" id="2_background"]
 
 [node name="Lobby" type="Control"]
 layout_mode = 3
@@ -79,7 +13,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_lobby")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -87,23 +21,9 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.043, 0.082, 0.067, 1)
-
-[node name="AmbientGlow" type="ColorRect" parent="."]
-layout_mode = 1
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -560.0
-offset_top = -360.0
-offset_right = 560.0
-offset_bottom = 360.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-color = Color(0.07, 0.21, 0.16, 0.42)
+texture = ExtResource("2_background")
+expand_mode = 1
+stretch_mode = 6
 
 [node name="PageMargin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -112,258 +32,222 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 48
-theme_override_constants/margin_top = 36
-theme_override_constants/margin_right = 48
-theme_override_constants/margin_bottom = 36
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
 
-[node name="PageScroll" type="ScrollContainer" parent="PageMargin"]
-layout_mode = 2
-horizontal_scroll_mode = 0
-
-[node name="ContentCenter" type="CenterContainer" parent="PageMargin/PageScroll"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-
-[node name="Content" type="HBoxContainer" parent="PageMargin/PageScroll/ContentCenter"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(1080, 640)
-layout_mode = 2
-theme_override_constants/separation = 24
-
-[node name="Hero" type="PanelContainer" parent="PageMargin/PageScroll/ContentCenter/Content"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_stretch_ratio = 1.12
-theme_override_styles/panel = SubResource("StyleHero")
-
-[node name="HeroContent" type="VBoxContainer" parent="PageMargin/PageScroll/ContentCenter/Content/Hero"]
-layout_mode = 2
-theme_override_constants/separation = 18
-
-[node name="BrandSpacer" type="Control" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent"]
-custom_minimum_size = Vector2(0, 28)
-layout_mode = 2
-
-[node name="Badge" type="PanelContainer" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent"]
-layout_mode = 2
-size_flags_horizontal = 0
-theme_override_styles/panel = SubResource("StylePill")
-
-[node name="BadgeText" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent/Badge"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.91, 0.725, 0.365, 1)
-theme_override_font_sizes/font_size = 13
-text = "多人斗地主 · Godot 桌面版"
-
-[node name="Title" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
-theme_override_font_sizes/font_size = 46
-text = "围桌，开局。"
-
-[node name="GoldRule" type="Panel" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent"]
-custom_minimum_size = Vector2(72, 3)
-layout_mode = 2
-size_flags_horizontal = 0
-theme_override_styles/panel = SubResource("StyleLine")
-
-[node name="Description" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 86)
-layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
-theme_override_font_sizes/font_size = 18
-text = "一套为多人扩展而设计的斗地主。\n从三人经典局，到六人、十二人的多地主牌桌。"
-autowrap_mode = 2
-vertical_alignment = 1
-
-[node name="FeatureList" type="VBoxContainer" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent"]
+[node name="Page" type="VBoxContainer" parent="PageMargin"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="Feature1" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent/FeatureList"]
+[node name="SettingsButton" type="Button" parent="PageMargin/Page"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(128, 42)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.88, 0.84, 1)
-theme_override_font_sizes/font_size = 16
-text = "01   多人数牌桌，人数与牌副模板化"
+size_flags_horizontal = 8
+theme_type_variation = &"TableOutlineButton"
+text = "设置"
+theme_override_font_sizes/font_size = 18
 
-[node name="Feature2" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent/FeatureList"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.88, 0.84, 1)
-theme_override_font_sizes/font_size = 16
-text = "02   局域网开房，朋友输入地址即可加入"
-
-[node name="Feature3" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent/FeatureList"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.88, 0.84, 1)
-theme_override_font_sizes/font_size = 16
-text = "03   轻量 AI 补齐空位，单人也能试玩"
-
-[node name="HeroSpacer" type="Control" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent"]
+[node name="PageScroll" type="ScrollContainer" parent="PageMargin/Page"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
+horizontal_scroll_mode = 0
 
-[node name="ConnectionNote" type="PanelContainer" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent"]
-layout_mode = 2
-theme_override_styles/panel = SubResource("StylePill")
-
-[node name="NoteText" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Hero/HeroContent/ConnectionNote"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
-theme_override_font_sizes/font_size = 13
-text = "局域网提示：朋友们使用同一网络时，输入主机的内网 IP 与端口。"
-
-[node name="Form" type="PanelContainer" parent="PageMargin/PageScroll/ContentCenter/Content"]
+[node name="Content" type="HBoxContainer" parent="PageMargin/Page/PageScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 0.88
-theme_override_styles/panel = SubResource("StyleForm")
+size_flags_vertical = 3
+alignment = 1
 
-[node name="FormContent" type="VBoxContainer" parent="PageMargin/PageScroll/ContentCenter/Content/Form"]
+[node name="LeftSpace" type="Control" parent="PageMargin/Page/PageScroll/Content"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="Form" type="PanelContainer" parent="PageMargin/Page/PageScroll/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"LobbyFormPanel"
+
+[node name="FormContent" type="VBoxContainer" parent="PageMargin/Page/PageScroll/Content/Form"]
+layout_mode = 2
+theme_override_constants/separation = 13
+
+[node name="Title" type="Label" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 52
+text = "多人斗地主"
+horizontal_alignment = 1
+
+[node name="Description" type="Label" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
+layout_mode = 2
+theme_type_variation = &"TableMutedLabel"
+theme_override_font_sizes/font_size = 19
+text = "3～12 人联机，可添加 AI 补齐座位"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Divider" type="HSeparator" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
+layout_mode = 2
+
+[node name="IdentityRow" type="HBoxContainer" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
 layout_mode = 2
 theme_override_constants/separation = 14
 
-[node name="FormTitle" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
+[node name="NameField" type="VBoxContainer" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/IdentityRow"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.957, 0.922, 0.867, 1)
-theme_override_font_sizes/font_size = 26
-text = "进入牌桌"
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
 
-[node name="FormSubtitle" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
+[node name="Label" type="Label" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/IdentityRow/NameField"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
-theme_override_font_sizes/font_size = 14
-text = "创建新房间，或加入朋友的房间。"
-
-[node name="Divider" type="HSeparator" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
-layout_mode = 2
-
-[node name="NameField" type="VBoxContainer" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
-layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="Label" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/NameField"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
-theme_override_font_sizes/font_size = 13
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 16
 text = "昵称"
 
-[node name="NameInput" type="LineEdit" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/NameField"]
+[node name="NameInput" type="LineEdit" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/IdentityRow/NameField"]
+theme_type_variation = &"TableLineEdit"
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 placeholder_text = "例如：小明"
+theme_override_font_sizes/font_size = 20
 
-[node name="RoomField" type="VBoxContainer" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
+[node name="RoomField" type="VBoxContainer" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/IdentityRow"]
 layout_mode = 2
-theme_override_constants/separation = 6
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
 
-[node name="Label" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/RoomField"]
+[node name="Label" type="Label" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/IdentityRow/RoomField"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
-theme_override_font_sizes/font_size = 13
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 16
 text = "房间码"
 
-[node name="RoomInput" type="LineEdit" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/RoomField"]
+[node name="RoomInput" type="LineEdit" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/IdentityRow/RoomField"]
+theme_type_variation = &"TableLineEdit"
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 placeholder_text = "留空则创建新房间"
+theme_override_font_sizes/font_size = 20
 
-[node name="ModeField" type="VBoxContainer" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
+[node name="ModeField" type="VBoxContainer" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 8
 
-[node name="Label" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/ModeField"]
+[node name="Label" type="Label" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/ModeField"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
-theme_override_font_sizes/font_size = 13
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 16
 text = "游戏模式（创建时生效）"
 
-[node name="ModeSelect" type="OptionButton" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/ModeField"]
+[node name="ModeSelect" type="OptionButton" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/ModeField"]
+theme_type_variation = &"TableOptionButton"
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
+theme_override_font_sizes/font_size = 20
 
-[node name="ModeHint" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
+[node name="ModeHint" type="Label" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.373, 0.78, 0.604, 1)
-theme_override_font_sizes/font_size = 13
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 16
 text = "3 人 · 1 副牌 · 1 个地主名额"
 autowrap_mode = 2
 
-[node name="ToggleRow" type="HBoxContainer" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
+[node name="ToggleRow" type="HBoxContainer" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
 layout_mode = 2
 theme_override_constants/separation = 18
 
-[node name="TestCheck" type="CheckBox" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/ToggleRow"]
+[node name="TestCheck" type="CheckBox" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/ToggleRow"]
+theme_type_variation = &"TableCheckBox"
 unique_name_in_owner = true
 layout_mode = 2
 text = "测试模式"
 tooltip_text = "6 人 · 3 副 · 2 地主，主机可调参数"
+theme_override_font_sizes/font_size = 18
 
-[node name="DebugCheck" type="CheckBox" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/ToggleRow"]
+[node name="DebugCheck" type="CheckBox" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/ToggleRow"]
+theme_type_variation = &"TableCheckBox"
 unique_name_in_owner = true
 layout_mode = 2
 text = "调试者模式"
 tooltip_text = "可查看其他 AI 手牌"
+theme_override_font_sizes/font_size = 18
 
-[node name="NetworkLabel" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
+[node name="NetworkLabel" type="Label" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
-theme_override_font_sizes/font_size = 13
-text = "服务器地址"
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 16
+text = "服务器地址与端口"
+tooltip_text = "同一局域网内，请填写主机的内网 IP 与端口。"
 
-[node name="NetworkRow" type="HBoxContainer" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
+[node name="NetworkRow" type="HBoxContainer" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="HostInput" type="LineEdit" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/NetworkRow"]
+[node name="HostInput" type="LineEdit" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/NetworkRow"]
+theme_type_variation = &"TableLineEdit"
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 50)
 layout_mode = 2
 size_flags_horizontal = 3
 placeholder_text = "127.0.0.1"
+theme_override_font_sizes/font_size = 20
 
-[node name="PortInput" type="SpinBox" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/NetworkRow"]
+[node name="PortInput" type="SpinBox" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/NetworkRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(130, 42)
+custom_minimum_size = Vector2(164, 50)
 layout_mode = 2
 min_value = 1.0
 max_value = 65535.0
 value = 27960.0
 
-[node name="FormSpacer" type="Control" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
+[node name="ActionRow" type="HBoxContainer" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
 layout_mode = 2
-size_flags_vertical = 3
+theme_override_constants/separation = 14
 
-[node name="ActionRow" type="HBoxContainer" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="JoinButton" type="Button" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/ActionRow"]
+[node name="JoinButton" type="Button" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"PrimaryButton"
+theme_type_variation = &"TablePrimaryButton"
 text = "创建 / 加入房间"
+theme_override_font_sizes/font_size = 20
 
-[node name="HostButton" type="Button" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent/ActionRow"]
+[node name="HostButton" type="Button" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/ActionRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 56)
 layout_mode = 2
 size_flags_horizontal = 3
+theme_type_variation = &"TableOutlineButton"
 text = "本机开服并加入"
+theme_override_font_sizes/font_size = 20
 
-[node name="Status" type="Label" parent="PageMargin/PageScroll/ContentCenter/Content/Form/FormContent"]
+[node name="Status" type="Label" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.659, 0.729, 0.682, 1)
-theme_override_font_sizes/font_size = 13
-text = "首次进入会自动创建房间；把房间码发给朋友即可。"
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 16
+text = "局域网联机时，请向朋友分享主机的内网 IP、端口和房间码。"
 autowrap_mode = 2
+
+[node name="ThemeWarning" type="Label" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableAccentTag"
+visible = false
+autowrap_mode = 3
+
+[node name="RightSpace" type="Control" parent="PageMargin/Page/PageScroll/Content"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2

@@ -86,7 +86,21 @@ func _initialize() -> void:
 	_check(a.room_code.length() == 6, "房间号为 6 位（实际 %s）" % a.room_code)
 	_check(a.seat == 0, "主机坐在 0 号位（实际 %d）" % a.seat)
 	_check(a.player_id == "p1", "playerId 回传正确")
+	_check(a.session_token.length() == 64, "加入时收到服务端会话令牌")
 	_check(not a.state.is_empty(), "joined 携带初始状态")
+	_check(not a.state.has("sessionToken"), "会话令牌不进入公共状态")
+
+	# 伪造已有 playerId 时必须拒绝，不能接管房主会话。
+	var impostor = _make_client()
+	var impostor_errors: Array = []
+	impostor.server_error.connect(func(message: String, code: int, action: String) -> void:
+		impostor_errors.append({ "message": message, "code": code, "action": action }))
+	_check(impostor.connect_to("127.0.0.1", port, {
+		"roomCode": a.room_code, "name": "冒用者", "playerId": "p1", "mode": "classic3",
+	}) == OK, "冒用者发起连接")
+	_check(_pump([a, impostor], 5000, func() -> bool: return not impostor_errors.is_empty()), "冒用 playerId 收到拒绝")
+	_check(not impostor_errors.is_empty() and int(impostor_errors[0]["code"]) == 403, "冒用 playerId 返回 403")
+	impostor.disconnect_from()
 
 	var room_code: String = a.room_code
 

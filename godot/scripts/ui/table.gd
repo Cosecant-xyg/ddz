@@ -4,8 +4,10 @@ extends Control
 
 signal action_requested(body: Dictionary)
 signal leave_requested
+signal appearance_changed(refresh_assets: bool)
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const TableBoard = preload("res://scripts/ui/components/table_board.gd")
 const TablePlayController = preload("res://scripts/ui/table_play_controller.gd")
 const TableModalController = preload("res://scripts/ui/table_modal_controller.gd")
@@ -31,6 +33,8 @@ var _gift_controller := TableGiftController.new()
 var _latency_ms := -1
 var _auto_hint_enabled := false
 
+@onready var _background: TextureRect = $Background
+@onready var _default_background: Texture2D = _background.texture
 @onready var _top_bar = %TopBar
 @onready var _table_board = %TableBoard
 @onready var _rail_scrim: ColorRect = %RailScrim
@@ -44,6 +48,8 @@ var _auto_hint_enabled := false
 
 
 func _ready() -> void:
+	theme = UiTheme.make_theme()
+	apply_art_assets()
 	_top_bar.rules_requested.connect(_open_rules)
 	_top_bar.settings_requested.connect(_open_settings)
 	_top_bar.leave_requested.connect(func() -> void: leave_requested.emit())
@@ -73,6 +79,12 @@ func _ready() -> void:
 	_gift_popup.avatar_change_requested.connect(_on_avatar_change_requested)
 
 	_modal_layer = _modal_component.get_layer()
+	_modal_layer.visibility_changed.connect(func() -> void:
+		if _modal_layer.is_visible_in_tree():
+			_hand_panel.get_hand_view().end_drag_selection()
+			_gift_popup.hide_popup()
+			_table_board.hide_open_hand()
+	)
 	_modal_panel = _modal_component.get_panel()
 	_modal_title = _modal_component.get_title_label()
 	_modal_body = _modal_component.get_body()
@@ -468,7 +480,7 @@ func _open_modal(title_text: String, mode: String) -> VBoxContainer:
 
 
 func _close_modal() -> void:
-	_modal_component.close()
+	close_modal()
 
 # ---------------------------------------------------------------------------
 # 规则说明（对齐网页版 rules-history.js 文案）
@@ -509,13 +521,27 @@ static func archive_delta_for(archive: Dictionary, player: Dictionary) -> Varian
 # ---------------------------------------------------------------------------
 
 func _open_settings() -> void:
+	_open_settings_for(_modal_component, state, _latency_ms)
+
+
+func open_lobby_settings(layer: Control) -> void:
+	_open_settings_for(layer, {}, -1)
+
+
+func _open_settings_for(layer: Control, room_state: Dictionary, latency_ms: int) -> void:
 	_modal_controller.open_settings(
-		_latency_ms,
-		state,
+		layer,
+		latency_ms,
+		room_state,
 		_auto_hint_enabled,
 		_on_auto_hint_changed,
-		_on_test_config_submitted
+		_on_test_config_submitted,
+		appearance_changed.emit
 	)
+
+
+func close_modal() -> void:
+	_modal_component.close()
 
 
 func _open_export_dialog() -> void:
@@ -582,6 +608,21 @@ func _on_auto_hint_changed(enabled: bool) -> void:
 
 func _on_test_config_submitted(config: Dictionary) -> void:
 	_send({ "action": "setTestConfig", "config": config })
+
+
+func apply_art_assets() -> void:
+	_background.texture = ArtAssetStore.get_texture("background", _default_background)
+	for node in _all_descendants(self):
+		if node.has_method("art_assets_changed"):
+			node.art_assets_changed()
+
+
+func _all_descendants(root: Node) -> Array[Node]:
+	var result: Array[Node] = []
+	for child in root.get_children():
+		result.append(child)
+		result.append_array(_all_descendants(child))
+	return result
 
 
 func _maybe_auto_hint() -> void:

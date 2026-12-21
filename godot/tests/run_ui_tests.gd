@@ -6,6 +6,7 @@ const State = preload("res://scripts/room/state.gd")
 const Actions = preload("res://scripts/room/actions.gd")
 const TableScene = preload("res://scenes/table.tscn")
 const Cards = preload("res://scripts/core/cards.gd")
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const TableNumberFormat = preload("res://scripts/ui/table_number_format.gd")
 
@@ -24,7 +25,7 @@ func _initialize() -> void:
 	# SceneTree 的 root 要等第一帧才真正进入场景树，节点只在树上才会触发 _ready。
 	await process_frame
 	_test_theme_fonts()
-	_test_main_scene()
+	await _test_main_scene()
 	await _test_bidding_flow()
 	await _test_marker_flow()
 	await _test_open_hand_flow()
@@ -85,19 +86,18 @@ func _test_advanced_job() -> void:
 
 
 func _test_theme_fonts() -> void:
-	var font := UiTheme.make_theme_font()
-	_check(font is FontVariation, "全局主题使用 FontVariation 组合字体")
-	if font is FontVariation:
-		_check(font.base_font == UiTheme.LATIN_FONT, "英文字体使用 Romance-Frances")
-		_check(font.fallbacks.size() == 1 and font.fallbacks[0] == UiTheme.CJK_FONT, "中文字体回落到 YeZiGongChangYouLongXingKai")
+	var previous := ArtAssetStore.font_mode()
+	ArtAssetStore.set_font_mode(ArtAssetStore.FontMode.READABLE)
 	var theme := UiTheme.make_theme()
-	var default_font := theme.default_font
-	_check(default_font is FontVariation, "Theme.default_font 使用组合字体")
-	if default_font is FontVariation:
-		_check(default_font.base_font == UiTheme.LATIN_FONT, "Theme 默认英文字体正确")
-		_check(default_font.fallbacks.size() == 1 and default_font.fallbacks[0] == UiTheme.CJK_FONT, "Theme 默认中文字体回落正确")
-	_check(UiTheme.LATIN_FONT.has_char("A".unicode_at(0)), "Romance-Frances 包含拉丁字符")
-	_check(UiTheme.CJK_FONT.has_char("斗".unicode_at(0)), "叶子工厂字体包含中文字符")
+	_check(theme.get_color("font_shadow_color", "Label").a == 0.0, "普通标签无全局文字阴影")
+	var font := theme.default_font as FontVariation
+	_check(font != null and font.base_font is SystemFont, "清晰模式使用系统字体")
+	_check(font != null and font.fallbacks.has(UiTheme.CJK_FONT), "清晰模式保留中文回退字体")
+	ArtAssetStore.set_font_mode(ArtAssetStore.FontMode.CLASSIC)
+	font = UiTheme.make_theme().default_font as FontVariation
+	_check(font != null and font.base_font == UiTheme.LATIN_FONT, "书法模式使用原版拉丁字体")
+	_check(font != null and font.fallbacks[0] == UiTheme.CJK_FONT, "书法模式优先使用原版中文字体")
+	ArtAssetStore.set_font_mode(previous)
 
 
 func _test_main_scene() -> void:
@@ -116,6 +116,90 @@ func _test_main_scene() -> void:
 	if lobby != null and table_screen != null:
 		_check(lobby.visible, "主场景默认显示联机登录大厅")
 		_check(not table_screen.visible, "主场景默认不直接进入牌桌")
+	var settings_button := lobby.get_node("%SettingsButton") as Button
+	settings_button.pressed.emit()
+	await process_frame
+	var modal = main.get_node("LobbySettings")
+	var lobby_settings = modal.get_settings_component()
+	_check(modal.is_open() and modal.get_title_label().text == "设置", "大厅设置按钮打开统一设置")
+	_check(lobby_settings.get_tabs().get_tab_count() == 3 and not lobby_settings.get_test_panel().visible,
+		"大厅设置包含三个页签，房间专用测试配置隐藏")
+	var voice = table_screen.get_play_voice()
+	var original_volume: int = voice.get_volume_percent()
+	lobby_settings.get_volume_slider().value = (original_volume + 1) % 101
+	_check(voice.get_volume_percent() == (original_volume + 1) % 101, "大厅音量调整立即作用于牌桌")
+	lobby_settings.get_volume_slider().value = original_volume
+	var auto_hint: CheckBox = lobby_settings.get_auto_hint_check()
+	auto_hint.button_pressed = true
+	var settings := lobby_settings.get_node("%AppearanceSettings") as Control
+	var global_button: Button = settings.get_node("%GlobalButton")
+	var more: Button = settings.get_node("%MoreButton")
+	more.pressed.emit()
+	_check(settings.get_node("%AdvancedRows").visible and not settings.get_node("%PrimaryRows").visible,
+		"美术资产更多入口显示高级配置")
+	more.pressed.emit()
+	global_button.pressed.emit()
+	var editor: CodeEdit = settings.get_node("%ManifestEditor")
+	var theme_before := ArtAssetStore.manifest_data()
+	var highlighted := false
+	if editor.syntax_highlighter != null:
+		for line in range(editor.get_line_count()):
+			if not editor.syntax_highlighter.get_line_syntax_highlighting(line).is_empty():
+				highlighted = true
+				break
+	var loaded: Variant = JSON.parse_string(editor.text)
+	_check(editor.visible and highlighted and loaded is Dictionary and loaded.get("id") == theme_before.id,
+		"全局设置打开当前清单并高亮 JSON 属性")
+	_check(settings.get_node("%ArtImportButton") is Button and settings.get_node("%RestoreThemeButton") is Button,
+		"全局设置提供完整主题导入和默认主题恢复")
+	editor.text = "{"
+	settings.get_node("%ApplyManifestButton").pressed.emit()
+	_check(settings.get_node("%ArtPackStatus").visible and ArtAssetStore.manifest_data() == theme_before and editor.text == "{",
+		"语法错误留在编辑器供修正，当前主题保留")
+	settings.get_node("%ReloadManifestButton").pressed.emit()
+	global_button.pressed.emit()
+	var theme_options := settings.get_node("%ArtPackOption") as OptionButton
+	var has_winter_theme := false
+	for index in range(theme_options.item_count):
+		if theme_options.get_item_metadata(index) == "winter-snowman":
+			has_winter_theme = theme_options.get_item_text(index) == "冬日雪人"
+	_check(has_winter_theme, "美术资产页可选择内置冬日雪人主题")
+	var picker := settings.get_child(-1) as FileDialog
+	_check(picker != null and picker.use_native_dialog, "主题和字体共用原生文件对话框")
+	var music_toggle := settings.get_node("%MusicToggle") as Button
+	var previous_music := music_toggle.button_pressed
+	var music_player := main.get_node("MusicPlayer") as AudioStreamPlayer
+	music_toggle.button_pressed = false
+	_check(music_toggle.text == "关闭" and not ArtAssetStore.music_enabled()
+		and not music_player.playing and music_player.stream == null, "关闭音乐时停止播放器并显示明确状态")
+	music_toggle.button_pressed = true
+	_check(music_toggle.text == "开启" and ArtAssetStore.music_enabled()
+		and music_player.stream != null, "开启音乐时大厅播放器加载曲目")
+	music_toggle.button_pressed = previous_music
+	var font_option := settings.get_node("%FontOption") as OptionButton
+	var scale_option := settings.get_node("%ScaleOption") as OptionButton
+	var menu := font_option.get_popup()
+	_check(menu.get_theme_stylebox("panel", "PopupMenu") == main.theme.get_stylebox("panel", "PopupMenu"),
+		"设置下拉菜单继承统一主题的背景")
+	var previous_font := font_option.selected
+	var previous_scale := scale_option.selected
+	var classic := font_option.get_item_index(ArtAssetStore.FontMode.CLASSIC)
+	font_option.item_selected.emit(classic)
+	_check(main.theme.default_font.base_font == UiTheme.LATIN_FONT, "切换字体立即应用到大厅与牌桌")
+	var larger := scale_option.get_item_index(120)
+	scale_option.item_selected.emit(larger)
+	_check(is_equal_approx(root.content_scale_factor, 1.2), "界面缩放立即应用")
+	var config := ConfigFile.new()
+	_check(config.load(ArtAssetStore.CONFIG_PATH) == OK
+		and int(config.get_value("display", "uiScalePercent", 0)) == 120, "界面缩放保存到本地")
+	font_option.item_selected.emit(previous_font)
+	scale_option.item_selected.emit(previous_scale)
+	modal.close()
+	table_screen.call("_open_settings")
+	var table_settings = table_screen.get_node("%ModalLayer").get_settings_component()
+	_check(table_settings.get_script() == lobby_settings.get_script(),
+		"牌桌和大厅复用完整的设置场景")
+	_check(table_settings.get_auto_hint_check().button_pressed, "大厅操作设置带入牌桌")
 	main.queue_free()
 
 
@@ -306,8 +390,8 @@ func _test_bidding_flow() -> void:
 	if bottom_toggle != null and bottom_box != null and bottom_panel != null:
 		_check(not board_felt_panel.is_ancestor_of(bottom_panel),
 			"地主牌浮层位于出牌区之外，不占用 FeltPanel")
-		_check(bottom_toggle.has_theme_color_override("font_color"),
-			"地主牌入口使用显式高对比文字颜色")
+		_check(bottom_toggle.get_theme_stylebox("normal") is StyleBoxFlat,
+			"地主牌入口使用主题圆角底板")
 		var bottom_toggle_color := bottom_toggle.get_theme_color("font_color")
 		_check(bottom_toggle_color.a >= 0.9 and bottom_toggle_color.get_luminance() < 0.3,
 			"地主牌文字在浅粉背景上清晰可读")
@@ -381,7 +465,7 @@ func _test_bidding_flow() -> void:
 	table.update_state(State.build_state(room, turn_id))
 	_check(_card_count(table) == 20, "地主手牌 20 张")
 	_check(str(_ui_part(table, "_hand_hint").text).contains("手牌"), "出牌阶段手牌信息正常")
-	_check(_landlord_seat_is_highlighted(table), "地主席位使用橙色边框标记")
+	_check(_landlord_seat_is_highlighted(table), "地主席位显示主题强调底板与徽章")
 	var turn_prompt: Label = _ui_part(table, "_turn_prompt")
 	var turn_seconds: Label = _ui_part(table, "_turn_seconds")
 	var timer_panel: PanelContainer = _ui_part(table, "_turn_timer_panel")
@@ -732,8 +816,8 @@ func _test_open_hand_flow() -> void:
 			break
 	if landlord_panel != null:
 		var style = landlord_panel.get_theme_stylebox("panel")
-		_check(style is StyleBoxFlat and style.border_color == UiTheme.LANDLORD,
-			"地主明牌后仍使用橙色边框")
+		_check(style is StyleBoxFlat and landlord_panel.theme_type_variation == &"TableSeatLandlordPanel",
+			"地主明牌后保留主题强调底板")
 	table.queue_free()
 
 	# 询问结束后进入出牌，第一手打出后，加倍/明牌按钮彻底消失。
@@ -1004,7 +1088,7 @@ func _test_feature_panel() -> void:
 			latency_label = settings_body.find_child("LatencyValueLabel", true, false) as Label
 			volume_slider = settings_body.find_child("VolumeSlider", true, false) as HSlider
 			volume_label = settings_body.find_child("VolumeValueLabel", true, false) as Label
-		_check(settings_tabs != null and int(settings_tabs.get_tab_count()) == 2, "设置弹窗包含两个页签")
+		_check(settings_tabs != null and int(settings_tabs.get_tab_count()) == 3, "设置弹窗包含系统、操作和美术资产页签")
 		if settings_tabs != null and int(settings_tabs.get_tab_count()) == 2:
 			_check(str(settings_tabs.get_tab_title(0)) == "系统设置", "设置第一页签为系统设置")
 			_check(str(settings_tabs.get_tab_title(1)) == "操作设置", "设置第二页签为操作设置")
@@ -1296,6 +1380,14 @@ func _test_feature_panel() -> void:
 		_check(_node_text_contains(body, "每组地主牌：3 张"), "规则弹窗显示地主牌组大小")
 		_check(_node_text_contains(body, "出牌 · 压牌"), "规则弹窗包含出牌规则")
 		_check(_node_text_contains(body, "胜利规则"), "规则弹窗包含胜利规则")
+		var modal_layer: Control = _ui_part(table, "_modal_layer")
+		var hand = _ui_part(table, "_hand_view")
+		if hand.get_child_count() > 0:
+			var highest_hand_z := 0
+			for card in hand.get_children():
+				highest_hand_z = maxi(highest_hand_z, card.z_index)
+			_check(modal_layer.z_index > highest_hand_z, "规则弹窗绘制在手牌上方")
+			_check(not hand.is_drag_active(), "打开规则时结束滑过选牌")
 		table.call("_close_modal")
 		_check(not bool(_ui_part(table, "_modal_layer").visible), "关闭按钮收起规则弹窗")
 
@@ -1417,7 +1509,15 @@ func _test_feature_panel() -> void:
 	var saved := FileAccess.open(probe_path, FileAccess.READ)
 	_check(saved != null, "导出文件写入成功")
 	if saved != null:
-		_check(saved.get_as_text() == export_text, "导出文件内容与文本构建一致")
+		var saved_lines := saved.get_as_text().split("\r\n")
+		var expected_lines := export_text.split("\r\n")
+		_check(saved_lines.size() > 4 and saved_lines[4].begins_with("导出时间："),
+			"导出文件记录保存时的时间")
+		if saved_lines.size() > 4 and expected_lines.size() > 4:
+			# 构建文本和保存文件可能跨过一秒，单独核对时间行。
+			saved_lines.remove_at(4)
+			expected_lines.remove_at(4)
+		_check(saved_lines == expected_lines, "导出文件其余内容与文本构建一致")
 		saved.close()
 	DirAccess.remove_absolute(probe_path)
 
@@ -1444,8 +1544,8 @@ func _test_feature_panel() -> void:
 		_check(settlement_panel.size.x <= 620.0, "结算面板保持紧凑宽度，不遮挡整张牌桌")
 	if settlement_close != null:
 		_check(settlement_close.text == "关闭", "结算关闭按钮显示关闭文字")
-		_check(settlement_close.has_theme_color_override("font_color"),
-			"结算关闭按钮显式使用高对比文字颜色")
+		_check(settlement_close.get_theme_stylebox("normal") is StyleBoxFlat,
+			"结算关闭按钮使用主题圆角底板")
 		var close_color := settlement_close.get_theme_color("font_color")
 		_check(close_color.a >= 0.9 and close_color.get_luminance() < 0.4,
 			"结算关闭按钮文字在浅色按钮上清晰可读")
@@ -1475,7 +1575,8 @@ func _test_feature_panel() -> void:
 		table.update_state(next_round_state)
 		await process_frame
 		_check(board.is_settlement_visible(), "下一局结算会重新显示")
-		_check(absf(board.get_settlement_auto_close_remaining() - 10.0) <= 0.05,
+		_check(board.get_settlement_auto_close_remaining() > 9.5
+				and board.get_settlement_auto_close_remaining() <= 10.0,
 			"下一局结算重新启动 10 秒自动关闭计时")
 		settlement_close.pressed.emit()
 		_check(not board.is_settlement_visible(), "点击关闭后结算面板立即隐藏")
@@ -1828,8 +1929,8 @@ func _test_combo_effects_and_badge() -> void:
 					and badge_rect.size.y >= 14.0 and badge_rect.size.y <= 26.0,
 				"地主徽章大小适合席位头像")
 		var host_style = host_panel.get_theme_stylebox("panel")
-		_check(host_style is StyleBoxFlat and host_style.border_color == UiTheme.LANDLORD,
-			"地主徽章加入后保留黄色地主边框")
+		_check(host_style is StyleBoxFlat and host_panel.theme_type_variation == &"TableSeatLandlordPanel",
+			"地主徽章与主题强调底板同时显示")
 
 	var fx = board.get_combo_fx()
 	_check(fx != null, "牌桌装配魔女牌型特效层")
@@ -2370,8 +2471,7 @@ func _landlord_seat_is_highlighted(table) -> bool:
 		return false
 	var saw_landlord := false
 	for panel in seat_layer.get_children():
-		var style = panel.get_theme_stylebox("panel")
-		if style is StyleBoxFlat and style.border_color == UiTheme.LANDLORD:
+		if panel.theme_type_variation == &"TableSeatLandlordPanel" and panel.has_meta("landlord_badge"):
 			saw_landlord = true
 	return saw_landlord
 

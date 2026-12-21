@@ -15,12 +15,13 @@ theme_override_constants/separation = 8
 
 [node name="HistoryHint" type="Label" parent="HistoryBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 11
 text = "按时间顺序记录出牌与阶段变化。"
 autowrap_mode = 2
 
 [node name="HistoryLog" type="RichTextLabel" parent="HistoryBox"]
+theme_type_variation = &"TableHistory"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3

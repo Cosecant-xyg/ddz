@@ -15,7 +15,7 @@ layout_mode = 2
 
 [node name="Title" type="Label" parent="Counter/Header"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.725, 0.337, 0.392, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 15
 text = "记牌器"
 
@@ -26,7 +26,7 @@ size_flags_horizontal = 3
 [node name="CounterSub" type="Label" parent="Counter/Header"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "外部余牌"
 

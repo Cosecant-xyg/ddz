@@ -5,6 +5,7 @@ signal volume_changed(percent: int)
 signal effects_changed(percent: int)
 signal auto_hint_changed(enabled: bool)
 signal test_config_submitted(config: Dictionary)
+signal appearance_changed(refresh_assets: bool)
 
 const TableTestConfigView = preload("res://scripts/ui/table_test_config_view.gd")
 
@@ -18,6 +19,7 @@ const TableTestConfigView = preload("res://scripts/ui/table_test_config_view.gd"
 @onready var _test_panel: PanelContainer = %TestPanel
 @onready var _test_box: VBoxContainer = %TestBox
 
+
 var _rendering := false
 var _test_controls: Dictionary = {}
 var _last_room_state: Dictionary = {}
@@ -26,10 +28,12 @@ var _last_room_state: Dictionary = {}
 func _ready() -> void:
 	_tabs.set_tab_title(0, "系统设置")
 	_tabs.set_tab_title(1, "操作设置")
+	_tabs.set_tab_title(2, "美术资产")
 	_volume_slider.value_changed.connect(_on_volume_slider_changed)
 	_effects_slider.value_changed.connect(_on_effects_slider_changed)
 	_auto_hint_check.set_pressed_no_signal(false)
 	_auto_hint_check.toggled.connect(_on_auto_hint_toggled)
+	%AppearanceSettings.changed.connect(appearance_changed.emit)
 
 
 func render(

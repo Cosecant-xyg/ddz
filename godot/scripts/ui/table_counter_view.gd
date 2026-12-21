@@ -30,7 +30,7 @@ static func render(grid: GridContainer, played_counts, decks: int, hand: Array =
 		if value.text != str(left):
 			value.text = str(left)
 			value.tooltip_text = "%s：外面还剩 %d 张" % [rank, left]
-			value.add_theme_color_override("font_color", UiTheme.TABLE_MUTED if left == 0 else UiTheme.TABLE_TEXT)
+			value.theme_type_variation = &"TableMutedLabel" if left == 0 else &"TableLabel"
 
 
 static func build_cells(played_counts, decks: int, hand: Array = []) -> Array:

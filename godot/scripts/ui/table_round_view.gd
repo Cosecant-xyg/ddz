@@ -114,6 +114,8 @@ static func layout(
 		panel.set_meta("ringIndex", int(ring_indices[index]))
 	var center: Vector2 = metrics["center"]
 	var felt_size: Vector2 = metrics["feltSize"]
+	if state.get("phase", "waiting") == "waiting":
+		felt_size = felt_panel.get_combined_minimum_size()
 	felt_panel.position = center - felt_size * 0.5
 	felt_panel.size = felt_size
 

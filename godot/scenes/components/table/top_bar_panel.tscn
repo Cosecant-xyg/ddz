@@ -3,25 +3,26 @@
 [ext_resource type="Script" path="res://scripts/ui/components/top_bar_panel.gd" id="1_top"]
 
 [node name="TopBarPanel" type="PanelContainer"]
-custom_minimum_size = Vector2(0, 52)
-size_flags_horizontal = 3
-theme_type_variation = &"TableChromePanel"
+custom_minimum_size = Vector2(0, 38)
+size_flags_horizontal = 4
+theme_type_variation = &"TableHeaderPanel"
 script = ExtResource("1_top")
 
 [node name="TopBarContent" type="HBoxContainer" parent="."]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
-[node name="Brand" type="VBoxContainer" parent="TopBarContent"]
+[node name="Brand" type="HBoxContainer" parent="TopBarContent"]
 layout_mode = 2
-theme_override_constants/separation = 1
+theme_override_constants/separation = 8
 
 [node name="RoomLabel" type="Label" parent="TopBarContent/Brand"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
-theme_override_font_sizes/font_size = 17
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 14
 text = "房间 —— · 第 1 局"
+vertical_alignment = 1
 
 [node name="ModeButton" type="Button" parent="TopBarContent/Brand"]
 unique_name_in_owner = true
@@ -33,18 +34,18 @@ theme_type_variation = &"TableTextButton"
 text = "模式  ▾"
 
 [node name="StatusPanel" type="PanelContainer" parent="TopBarContent"]
-custom_minimum_size = Vector2(180, 0)
 layout_mode = 2
 size_flags_horizontal = 3
-theme_type_variation = &"TableInfoPanel"
+theme_type_variation = &"TableChromePanel"
 
 [node name="StatusLine1" type="Label" parent="TopBarContent/StatusPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 13
 text = "已入座 0/3"
+vertical_alignment = 1
 clip_text = true
 text_overrun_behavior = 3
 
@@ -55,9 +56,10 @@ theme_type_variation = &"TablePillPanel"
 [node name="PhaseLabel" type="Label" parent="TopBarContent/PhasePill"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.725, 0.337, 0.392, 1)
+theme_type_variation = &"TableAccentLabel"
 theme_override_font_sizes/font_size = 14
 text = "等待加入"
+vertical_alignment = 1
 
 [node name="SettingsButton" type="Button" parent="TopBarContent"]
 unique_name_in_owner = true
@@ -65,7 +67,7 @@ custom_minimum_size = Vector2(44, 34)
 layout_mode = 2
 tooltip_text = "设置、音量与网络延迟"
 theme_type_variation = &"TableTextButton"
-text = "⚙"
+text = "设置"
 
 [node name="LeaveButton" type="Button" parent="TopBarContent"]
 unique_name_in_owner = true

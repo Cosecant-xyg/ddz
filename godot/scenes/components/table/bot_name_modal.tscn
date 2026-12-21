@@ -20,7 +20,7 @@ clear_button_enabled = true
 [node name="NameHint" type="Label" parent="."]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 13
 text = "最多 16 个字符，房间内所有人都能看到。"
 autowrap_mode = 3

@@ -78,6 +78,8 @@ static func render_overview(
 		summary_parts.append("等待牌局状态")
 	var status_label: Label = lines[0]
 	status_label.text = " · ".join(summary_parts)
+	status_label.tooltip_text = status_label.text
+	status_label.custom_minimum_size.x = 86 if phase == "waiting" else 335
 
 
 static func _current_actor_text(state: Dictionary, seat_name: Callable) -> String:

@@ -187,6 +187,7 @@ func _refresh_bottom_and_groups(seat_name: Callable) -> void:
 
 
 func _refresh_played(seat_name: Callable) -> void:
+	%PlayedCenter.visible = _state.get("phase", "waiting") != "waiting"
 	TableCenterView.render_played(
 		_played_name,
 		_played_row,

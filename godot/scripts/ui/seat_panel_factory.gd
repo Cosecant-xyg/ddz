@@ -22,23 +22,12 @@ static func occupied(
 	var is_active: bool = active_seat != null and int(active_seat) == seat
 	var connected := bool(player.get("connected", true))
 	var is_landlord := bool(player.get("isLandlord", false))
-	var border: Color = UiTheme.TABLE_DANGER if not connected else (
-		UiTheme.LANDLORD if is_landlord else (
-			UiTheme.TABLE_ACCENT if is_active else UiTheme.TABLE_LINE
-		)
-	)
-	var bg: Color = UiTheme.TABLE_PANEL_ACTIVE if is_active else UiTheme.TABLE_PANEL_SOFT
-	var style := UiTheme.panel_style(
-		bg,
-		border,
-		10,
-		2 if is_active or is_landlord or not connected else 1
-	)
-	style.content_margin_left = 5.0
-	style.content_margin_right = 6.0
-	style.content_margin_top = 4.0
-	style.content_margin_bottom = 4.0
-	var panel := UiTheme.make_panel(style)
+	var panel := UiTheme.make_panel()
+	panel.theme_type_variation = &"TableSeatPanel"
+	if is_landlord:
+		panel.theme_type_variation = &"TableSeatLandlordPanel"
+	elif is_active:
+		panel.theme_type_variation = &"TableSeatActivePanel"
 	panel.clip_contents = true
 	var layout := HBoxContainer.new()
 	layout.add_theme_constant_override("separation", 5)
@@ -175,6 +164,9 @@ static func occupied(
 		detail.clip_text = true
 		detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		info.add_child(detail)
+	if is_active or is_landlord:
+		for label in panel.find_children("*", "Label", true, false):
+			label.theme_type_variation = &"TableAccentLabel"
 	update_score(panel, player, viewer_seat)
 	_ignore_passive_mouse(panel)
 	return panel
@@ -208,28 +200,7 @@ static func _make_seat_action(text: String, danger: bool, compact: bool) -> Butt
 	button.custom_minimum_size = Vector2(18, 16) if compact else Vector2(24, 19)
 	button.add_theme_font_size_override("font_size", 8 if compact else 9)
 	button.focus_mode = Control.FOCUS_NONE
-	var normal_border: Color = Color(UiTheme.TABLE_DANGER, 0.72) if danger else Color(0, 0, 0, 0)
-	var normal_font: Color = UiTheme.TABLE_DANGER if danger else UiTheme.TABLE_TEXT
-	var hover_bg: Color = Color(UiTheme.TABLE_DANGER, 0.16) if danger else Color(UiTheme.TABLE_ACCENT, 0.10)
-	var hover_border: Color = UiTheme.TABLE_DANGER if danger else Color(0, 0, 0, 0)
-	var pressed_bg: Color = Color(UiTheme.TABLE_DANGER, 0.25) if danger else Color(UiTheme.TABLE_ACCENT, 0.18)
-	var pressed_border: Color = UiTheme.TABLE_DANGER if danger else Color(0, 0, 0, 0)
-	var states := {
-		"normal": [Color(0, 0, 0, 0), normal_border, normal_font],
-		"hover": [hover_bg, hover_border, UiTheme.TABLE_DANGER if danger else UiTheme.TABLE_ACCENT],
-		"pressed": [pressed_bg, pressed_border, UiTheme.TABLE_DANGER.darkened(0.12) if danger else UiTheme.TABLE_ACCENT.darkened(0.12)],
-		"focus": [Color(0, 0, 0, 0), Color(UiTheme.TABLE_LINE, 0.72), normal_font],
-		"disabled": [Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(UiTheme.TABLE_MUTED, 0.46)],
-	}
-	for state_name in states.keys():
-		var values: Array = states[state_name]
-		var style := UiTheme.panel_style(values[0], values[1], 6, 1)
-		style.content_margin_left = 2.0
-		style.content_margin_right = 2.0
-		style.content_margin_top = 1.0
-		style.content_margin_bottom = 1.0
-		button.add_theme_stylebox_override(state_name, style)
-		button.add_theme_color_override("font_%s_color" % state_name, values[2])
+	button.theme_type_variation = &"TableSeatPrimaryButton" if danger else &"TableSeatButton"
 	return button
 
 
@@ -241,12 +212,8 @@ static func empty(
 	on_add_bot: Callable,
 	on_switch_seat: Callable
 ) -> Control:
-	var style := UiTheme.panel_style(UiTheme.TABLE_PANEL_SOFT, UiTheme.TABLE_LINE, 10)
-	style.content_margin_left = 7.0
-	style.content_margin_right = 7.0
-	style.content_margin_top = 6.0
-	style.content_margin_bottom = 6.0
-	var panel := UiTheme.make_panel(style)
+	var panel := UiTheme.make_panel()
+	panel.theme_type_variation = &"TableSeatPanel"
 	panel.clip_contents = true
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
@@ -267,7 +234,7 @@ static func empty(
 		switch_seat.pressed.connect(func() -> void: on_switch_seat.call(seat))
 		box.add_child(switch_seat)
 	if can_manage:
-		var add_bot := UiTheme.make_table_button("添加经典AI", "text")
+		var add_bot := _make_seat_action("添加 AI" if compact else "添加经典AI", false, compact)
 		add_bot.add_theme_font_size_override("font_size", 9 if compact else 10)
 		add_bot.pressed.connect(func() -> void: on_add_bot.call())
 		box.add_child(add_bot)

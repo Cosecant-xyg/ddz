@@ -105,7 +105,8 @@ func _handle_join(peer: ENetPacketPeer, message: Dictionary) -> void:
 		"mode": message.get("mode", "classic3"),
 		"testMode": message.get("testMode", false),
 		"debug": message.get("debug", false),
-	})
+		"sessionToken": message.get("sessionToken", ""),
+	}, true)
 	if not bool(result.get("ok", false)):
 		_send(peer, {
 			"t": "error",
@@ -127,10 +128,14 @@ func _handle_join(peer: ENetPacketPeer, message: Dictionary) -> void:
 		"seq": 1,
 		"lastState": result["state"],
 	}
+	var room: Room = game.rooms.get(str(result["roomCode"]))
+	if room != null:
+		room.connections[player_id] = _session_key(peer)
 	_send(peer, {
 		"t": "joined",
 		"roomCode": result["roomCode"],
 		"playerId": player_id,
+		"sessionToken": result.get("sessionToken", ""),
 		"seat": result["seat"],
 		"seq": 1,
 		"state": result["state"],
@@ -224,6 +229,8 @@ func _on_peer_disconnected(peer: ENetPacketPeer) -> void:
 	var player_id := str(session["playerId"])
 	if game.rooms.has(room_code):
 		var room: Room = game.rooms[room_code]
+		if int(room.connections.get(player_id, -1)) == key:
+			room.connections.erase(player_id)
 		if bool(RoomMembership.mark_disconnected(room, player_id).get("handled", false)):
 			game.broadcast(room)
 	peer_left.emit(peer.get_instance_id(), player_id)

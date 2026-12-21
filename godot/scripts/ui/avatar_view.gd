@@ -3,6 +3,7 @@ extends Control
 ## 组件只负责绘制和贴图缓存，播放状态由 TableBoard 的 AvatarAnimation 统一管理。
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const AvatarAnimation = preload("res://scripts/ui/avatar_animation.gd")
 const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
 
@@ -61,22 +62,24 @@ func apply_animation_state(clip: String, frame: int) -> void:
 	queue_redraw()
 
 
+func art_assets_changed() -> void:
+	queue_redraw()
+
+
 func _draw() -> void:
 	var side := minf(size.x, size.y)
 	if side <= 1.0:
 		return
 	var box := Rect2(Vector2.ZERO, Vector2(side, side))
-	var background := StyleBoxFlat.new()
-	background.bg_color = Color(1.0, 0.94, 0.95, 0.96)
-	background.border_color = Color(UiTheme.TABLE_LINE, 0.92)
-	background.set_border_width_all(1)
-	background.set_corner_radius_all(8)
-	draw_style_box(background, box)
-
 	if _is_host and _draw_hero_avatar(side):
 		_draw_double_marker(side)
 		return
-	_draw_default_avatar(side)
+	var avatar_kind := "bot" if bool(_player.get("isBot", false)) else "farmer"
+	var custom_avatar := ArtAssetStore.get_avatar_texture(avatar_kind)
+	if custom_avatar != null:
+		draw_texture_rect(custom_avatar, box, false)
+	else:
+		_draw_default_avatar(side)
 	_draw_double_marker(side)
 
 

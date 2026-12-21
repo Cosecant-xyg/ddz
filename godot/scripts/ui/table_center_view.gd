@@ -73,7 +73,8 @@ static func _group_panel(
 	seat_name: Callable,
 	claim_group: Callable
 ) -> Control:
-	var panel := UiTheme.make_panel(UiTheme.panel_style(UiTheme.TABLE_PANEL_SOFT, UiTheme.TABLE_LINE, 9))
+	var panel := UiTheme.make_panel()
+	panel.theme_type_variation = &"TableInfoPanel"
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	panel.add_child(box)

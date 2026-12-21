@@ -4,6 +4,7 @@
 
 [node name="ModalLayer" type="Control"]
 visible = false
+z_index = 2000
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -22,7 +23,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 0
-color = Color(0.34, 0.18, 0.18, 0.3)
+color = Color(0, 0, 0, 0.38)
 
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
@@ -59,7 +60,7 @@ theme_override_constants/separation = 12
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 20
 text = "弹窗"
 
@@ -75,6 +76,7 @@ text = "关闭"
 layout_mode = 2
 
 [node name="Scroll" type="ScrollContainer" parent="Center/Panel/Margin/Layout"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0

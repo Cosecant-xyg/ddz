@@ -2,6 +2,7 @@ extends Control
 ## 客户端入口：大厅 ↔ 牌桌切换，持有网络客户端与可选的“本机开服”服务器。
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const GameClient = preload("res://scripts/net/game_client.gd")
 const LocalServerHost = preload("res://scripts/net/local_server_host.gd")
 const ClientIdentityStore = preload("res://scripts/ui/client_identity_store.gd")
@@ -13,11 +14,14 @@ const DEFAULT_HOST := "127.0.0.1"
 var client: Node
 var local_server: Node = null
 @onready var lobby: Control = $Lobby
+@onready var _lobby_settings = $LobbySettings
+@onready var _music_player: AudioStreamPlayer = $MusicPlayer
 @onready var table_screen: Control = $TableScreen
 var _ping_timer: Timer
 var _leave_timer: Timer
 var _player_name := ""
 var _player_id := ""
+var _session_token := ""
 var _last_host := DEFAULT_HOST
 var _last_port := DEFAULT_PORT
 var _launch_args: Dictionary = {}
@@ -25,11 +29,12 @@ var _identity_account := ""
 
 
 func _ready() -> void:
-	theme = UiTheme.make_theme()
 	_launch_args = LaunchArgs.parse(OS.get_cmdline_user_args())
 	if bool(_launch_args.get("server", false)):
 		_start_dedicated_server(int(_launch_args.get("port", DEFAULT_PORT)))
 		return
+	_music_player.finished.connect(_restart_music)
+	_apply_appearance(false)
 	_identity_account = str(_launch_args.get("account", ""))
 	_load_identity()
 
@@ -52,8 +57,10 @@ func _ready() -> void:
 	client.reconnect_failed.connect(_on_reconnect_failed)
 
 	lobby.submitted.connect(_on_lobby_submit)
+	lobby.settings_requested.connect(_open_lobby_settings)
 
 	table_screen.action_requested.connect(func(body: Dictionary) -> void: client.send_action(body))
+	table_screen.appearance_changed.connect(_apply_appearance)
 	table_screen.leave_requested.connect(_on_leave_pressed)
 
 	_ping_timer = Timer.new()
@@ -70,6 +77,33 @@ func _ready() -> void:
 
 	lobby.prefill(_player_name, "", _last_host, _last_port)
 	_apply_launch_args()
+
+
+func _open_lobby_settings() -> void:
+	table_screen.open_lobby_settings(_lobby_settings)
+
+
+func _apply_appearance(refresh_assets: bool) -> void:
+	theme = UiTheme.make_theme()
+	table_screen.theme = theme
+	get_window().content_scale_factor = ArtAssetStore.ui_scale_percent() / 100.0
+	if refresh_assets:
+		lobby.apply_art_assets()
+		table_screen.apply_art_assets()
+	_sync_music()
+
+
+func _sync_music() -> void:
+	var stream := ArtAssetStore.load_music() if ArtAssetStore.music_enabled() else null
+	if _music_player.stream != stream:
+		_music_player.stop()
+		_music_player.stream = stream
+	_restart_music()
+
+
+func _restart_music() -> void:
+	if DisplayServer.get_name() != "headless" and _music_player.stream != null and not _music_player.playing:
+		_music_player.play()
 
 
 # ---------------------------------------------------------------------------
@@ -93,6 +127,7 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 		"roomCode": str(body.get("roomCode", "")),
 		"name": _player_name,
 		"playerId": _player_id,
+		"sessionToken": _session_token,
 		"mode": str(body.get("mode", "classic3")),
 		"testMode": bool(body.get("testMode", false)),
 		"debug": bool(body.get("debug", false)),
@@ -178,6 +213,9 @@ func _on_reconnect_failed(reason: String) -> void:
 
 
 func _on_joined(payload: Dictionary) -> void:
+	_session_token = str(payload.get("sessionToken", ""))
+	_save_identity()
+	_lobby_settings.close()
 	lobby.visible = false
 	table_screen.visible = true
 	table_screen.update_state(payload.get("state", {}))
@@ -233,6 +271,7 @@ func _force_back_to_lobby() -> void:
 
 
 func _back_to_lobby(message: String, is_error: bool) -> void:
+	table_screen.close_modal()
 	table_screen.visible = false
 	table_screen.get_play_voice().reset_session()
 	lobby.visible = true
@@ -253,6 +292,7 @@ func _ping_if_connected() -> void:
 func _load_identity() -> void:
 	var identity := ClientIdentityStore.load_identity(_identity_account)
 	_player_id = str(identity.get("playerId", ""))
+	_session_token = str(identity.get("sessionToken", ""))
 	_player_name = str(identity.get("name", ""))
 
 
@@ -262,7 +302,8 @@ func _save_identity() -> void:
 		_player_name,
 		_last_host,
 		_last_port,
-		_identity_account
+		_identity_account,
+		_session_token
 	)
 
 

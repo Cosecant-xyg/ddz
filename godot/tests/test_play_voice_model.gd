@@ -2,8 +2,8 @@ extends RefCounted
 ## 出牌语音纯逻辑模型测试：保证牌型映射、去重签名和文本解释稳定。
 
 const PlayVoiceModel = preload("res://scripts/ui/play_voice_model.gd")
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
-const VOICE_DIR := "res://audio/voice/"
 
 
 static func title() -> String:
@@ -149,29 +149,19 @@ static func run(t) -> bool:
 	_assert(t, PlayVoiceModel.clip_plan(pair_k) == ["pair_rank_13"], "对 K 映射为“对K”语音")
 	_assert(t, PlayVoiceModel.announcement_text(pair_k) == "对K", "对子文本为“对K”")
 
-	var cleaned := ["pass", "plane", "bid_pass", "bid_1", "bid_2", "bid_3", "double_card", "open_hand"]
+	var voice_keys := ["pass", "plane", "bid_pass", "bid_1", "bid_2", "bid_3",
+		"double_card", "open_hand", "pair_rank_3", "pair_rank_13", "attach_4_none",
+		"king_bomb_3", "bomb_cry", "number_4", "rank_3"]
 	for rank in range(3, 18):
-		cleaned.append("single_rank_%d" % rank)
-	for key in cleaned:
-		var variants := _voice_variant_paths(key)
-		_assert(t, not variants.is_empty(), "%s 至少存在一个编号男声变体" % key)
+		voice_keys.append("single_rank_%d" % rank)
+	for key in voice_keys:
+		var variants := ArtAssetStore.default_voice_variant_paths(key)
+		_assert(t, variants.size() >= 2, "%s 有多个默认语音变体" % key)
 		for path in variants:
 			var stream := load(path) as AudioStream
 			_assert(t, stream != null and stream.get_length() > 0.15 and stream.get_length() < 4.0,
-				"%s 导入后语音时长在合理范围内" % path.get_file())
-
-	_assert(t, not _voice_variant_paths("single_rank_13").is_empty(), "存在单张 K 男声语音资源")
-	_assert(t, not _voice_variant_paths("single_rank_15").is_empty(), "存在单张 2 男声语音资源")
-	_assert(t, not _voice_variant_paths("pass").is_empty(), "存在“不要”男声语音资源")
-	_assert(t, not _voice_variant_paths("plane").is_empty(), "存在“飞机”男声语音资源")
-	_assert(t, not _voice_variant_paths("pair_rank_3").is_empty(), "存在对三男声语音资源")
-	_assert(t, not _voice_variant_paths("pair_rank_13").is_empty(), "存在对 K 男声语音资源")
-	_assert(t, not _voice_variant_paths("bid_pass").is_empty(), "存在“不叫”男声语音资源")
-	_assert(t, not _voice_variant_paths("bid_1").is_empty(), "存在“一分”男声语音资源")
-	_assert(t, not _voice_variant_paths("bid_2").is_empty(), "存在“二分”男声语音资源")
-	_assert(t, not _voice_variant_paths("bid_3").is_empty(), "存在“三分”男声语音资源")
-	_assert(t, not _voice_variant_paths("double_card").is_empty(), "存在“加倍”男声语音资源")
-	_assert(t, not _voice_variant_paths("open_hand").is_empty(), "存在“明牌”男声语音资源")
+				"%s 导入后语音时长正常" % path.get_file())
+	_assert(t, ArtAssetStore.default_voice_variant_paths("bid_1").size() == 4, "一分语音匹配对应的四个变体")
 
 	_assert(t, is_equal_approx(AudioSettingsStore.volume_db_from_percent(0), -80.0),
 		"音量为 0% 时转换为 -80 dB 静音")
@@ -198,19 +188,6 @@ static func run(t) -> bool:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_config))
 
 	return true
-
-
-static func _voice_variant_paths(key: String) -> Array[String]:
-	var paths: Array[String] = []
-	var prefix := key + "_"
-	for file_name in DirAccess.get_files_at(VOICE_DIR):
-		if not file_name.begins_with(prefix) or not file_name.ends_with(".wav"):
-			continue
-		var number := file_name.trim_prefix(prefix).trim_suffix(".wav")
-		if number.is_valid_int() and int(number) > 0:
-			paths.append(VOICE_DIR + file_name)
-	paths.sort()
-	return paths
 
 
 static func _assert(t, condition: bool, message: String) -> void:

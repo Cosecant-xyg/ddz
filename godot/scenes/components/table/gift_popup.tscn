@@ -44,7 +44,7 @@ theme_override_constants/separation = 4
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 13
 text = "玩家信息"
 clip_text = true
@@ -74,20 +74,20 @@ columns = 2
 
 [node name="CharmName" type="Label" parent="Panel/Margin/Layout/ProfilePanel/ProfileRows"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "魅力值"
 
 [node name="CharmValue" type="Label" parent="Panel/Margin/Layout/ProfilePanel/ProfileRows"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "—"
 
 [node name="BeansName" type="Label" parent="Panel/Margin/Layout/ProfilePanel/ProfileRows"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "欢乐豆"
 
@@ -95,13 +95,13 @@ text = "欢乐豆"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "—"
 
 [node name="ScoreName" type="Label" parent="Panel/Margin/Layout/ProfilePanel/ProfileRows"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "当前积分"
 
@@ -109,33 +109,33 @@ text = "当前积分"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.725, 0.337, 0.392, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "—"
 
 [node name="RankName" type="Label" parent="Panel/Margin/Layout/ProfilePanel/ProfileRows"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "段位"
 
 [node name="RankValue" type="Label" parent="Panel/Margin/Layout/ProfilePanel/ProfileRows"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "—"
 
 [node name="WinRateName" type="Label" parent="Panel/Margin/Layout/ProfilePanel/ProfileRows"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "胜率"
 
 [node name="WinRateValue" type="Label" parent="Panel/Margin/Layout/ProfilePanel/ProfileRows"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "—"
 
@@ -170,7 +170,7 @@ theme_override_constants/separation = 4
 
 [node name="Hint" type="Label" parent="Panel/Margin/Layout"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 10
 text = "右键头像查看信息 · 点击礼物赠送 · Esc 关闭"
 mouse_filter = 2

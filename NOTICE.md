@@ -29,3 +29,10 @@
 ## 4. 致谢
 
 感谢 summer581 开源的 ddz-html 项目，为本项目提供了完整可运行的联机斗地主框架。
+
+
+## 5. 游戏语音与引擎
+
+默认中文牌桌语音同步自 [项目主分支的语音更新](https://github.com/Cosecant-xyg/ddz/tree/45f9c11d1e931fac6aefff711890d3d1b0f75e1c/godot/audio/voice)。
+
+导出程序使用 Godot Engine。Godot 的许可文本随发布包提供。

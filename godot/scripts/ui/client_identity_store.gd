@@ -16,14 +16,16 @@ static func identity_path(account: String = "") -> String:
 
 static func load_identity(account: String = "") -> Dictionary:
 	var player_id := ""
+	var session_token := ""
 	var player_name := ""
 	var config := ConfigFile.new()
 	if config.load(identity_path(account)) == OK:
 		player_id = str(config.get_value("identity", "playerId", ""))
+		session_token = str(config.get_value("identity", "sessionToken", ""))
 		player_name = str(config.get_value("identity", "name", ""))
 		if player_id == "":
 			player_id = make_player_id()
-	return { "playerId": player_id, "name": player_name }
+	return { "playerId": player_id, "sessionToken": session_token, "name": player_name }
 
 
 static func save_identity(
@@ -31,13 +33,15 @@ static func save_identity(
 	player_name: String,
 	host: String,
 	port: int,
-	account: String = ""
+	account: String = "",
+	session_token: String = ""
 ) -> String:
 	var saved_id := player_id
 	if saved_id == "":
 		saved_id = make_player_id()
 	var config := ConfigFile.new()
 	config.set_value("identity", "playerId", saved_id)
+	config.set_value("identity", "sessionToken", session_token)
 	config.set_value("identity", "name", player_name)
 	config.set_value("identity", "host", host)
 	config.set_value("identity", "port", port)

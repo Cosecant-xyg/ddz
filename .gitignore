@@ -22,3 +22,6 @@ replays/*.txt
 .godot/
 .godot-test-run/
 .godot-test-run-*/
+
+# ---- 本地 Godot 发布包 ----
+/dist/
