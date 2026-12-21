@@ -20,11 +20,11 @@ static func run(t) -> bool:
 
 
 static func _card_sizes(t) -> void:
-	t.eq(RoundTableLayout.seat_card_size(3), Vector2(148, 78), "3~4 人席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(5), Vector2(136, 72), "5~6 人席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(8), Vector2(126, 66), "7~8 人席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(10), Vector2(116, 62), "9~10 人席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(12), Vector2(104, 58), "12 人席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(3), Vector2(148, 82), "3~4 人席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(5), Vector2(136, 78), "5~6 人席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(8), Vector2(126, 76), "7~8 人席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(10), Vector2(116, 66), "9~10 人席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(12), Vector2(104, 62), "12 人席位尺寸")
 
 
 static func _viewer_at_bottom(t) -> void:

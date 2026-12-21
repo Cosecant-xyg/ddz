@@ -30,6 +30,7 @@ func _initialize() -> void:
 	await _test_open_hand_flow()
 	await _test_room_management_ui()
 	await _test_feature_panel()
+	await _test_host_avatar_animation()
 	await _test_hand_hover_animation()
 	await _test_hand_drag_selection()
 	await _test_hand_centering()
@@ -865,32 +866,34 @@ func _test_room_management_ui() -> void:
 	empty_room.seats[2] = bot_id
 	empty_room.players[bot_id] = bot_player
 
+	# AI 名字改由系统随机生成，界面不再提供改名按钮或弹窗入口。
 	table.update_state(State.build_state(room, "m1"))
 	await process_frame
 	var bot_card: Control = table.get_table_board().get_seat_panel(2)
 	var left := InputEventMouseButton.new()
 	left.button_index = MOUSE_BUTTON_LEFT
 	left.pressed = true
-	bot_card.gui_input.emit(left)
+	_check(bot_card != null and _find_button(bot_card, "改名") == null,
+		"AI 席位不再显示改名按钮")
+	if bot_card != null:
+		bot_card.gui_input.emit(left)
 	var rename_layer = table.get("_modal_component")
-	_check(rename_layer.get_mode() == "renameBot", "房主左键 AI 卡片打开改名")
-	var name_input := rename_layer.get_body().find_child("BotNameInput", true, false) as LineEdit
-	if name_input != null:
-		_check(name_input.text == bot_player.name, "改名初始化当前名字")
-		name_input.text = "战神"
-		name_input.text_submitted.emit("战神")
-		_check(requests.back() == { "action": "renameBot", "targetId": bot_id, "name": "战神" }, "回车提交对应 AI 的新名字")
-		table.handle_result("renameBot", { "targetId": bot_id, "name": "战神" })
-		_check(not rename_layer.is_open(), "收到改名成功回执后关闭弹窗")
-	else:
-		_check(false, "改名输入框可用")
+	_check(rename_layer != null and rename_layer.get_mode() != "renameBot",
+		"房主左键 AI 卡片不会打开改名弹窗")
+	_check(_count_action(requests, "renameBot") == 0, "房主界面不会发送 renameBot 请求")
 
-	# 非房主看不到踢人按钮，但可以去空位或与已入座玩家交换。
+	# 非房主看不到踢人按钮和改名入口，但可以去空位或与已入座玩家交换。
 	table.update_state(State.build_state(room, "m2"))
 	await process_frame
 	seat_layer = _ui_part(table, "_seat_layer")
-	table.get_table_board().get_seat_panel(2).gui_input.emit(left)
-	_check(not rename_layer.is_open(), "非房主点击 AI 不能改名")
+	var guest_bot_card: Control = table.get_table_board().get_seat_panel(2)
+	_check(guest_bot_card != null and _find_button(guest_bot_card, "改名") == null,
+		"非房主视角同样没有 AI 改名入口")
+	if guest_bot_card != null:
+		guest_bot_card.gui_input.emit(left)
+	_check(rename_layer != null and rename_layer.get_mode() != "renameBot",
+		"非房主点击 AI 卡片不会打开改名弹窗")
+	_check(_count_action(requests, "renameBot") == 0, "非房主界面不会发送 renameBot 请求")
 	_check(_find_button(seat_layer, "踢") == null, "非房主看不到踢出按钮")
 	for panel in seat_layer.get_children():
 		var seat := int(panel.get_meta("seat", -1))
@@ -1086,8 +1089,9 @@ func _test_feature_panel() -> void:
 		table.update_state(State.build_state(room, turn_id))
 		await process_frame
 
-	# 席位头像与信息：每个占用席位显示方形默认头像，积分位于头像下方。
+	# 席位头像与信息：每个占用席位显示 44px 方形头像，积分位于头像下方。
 	var occupied_panels: Array = []
+	var hero_avatar_count := 0
 	for panel in _ui_part(table, "_seat_layer").get_children():
 		var seat_value := int(panel.get_meta("seat", -1))
 		if seat_value < 0 or not panel.has_meta("avatar"):
@@ -1097,12 +1101,22 @@ func _test_feature_panel() -> void:
 		var score_label: Label = panel.get_meta("score_label")
 		_check(avatar != null and avatar.size.x == avatar.size.y,
 			"占用席位 %d 显示方形头像" % seat_value)
-		_check(avatar != null and avatar.size.x >= 24.0 and avatar.size.x <= 32.0,
-			"占用席位 %d 头像尺寸适合席位卡" % seat_value)
+		_check(avatar != null and avatar.size.x >= 40.0 and avatar.size.x <= 48.0,
+			"占用席位 %d 头像放大且不挤占席位卡" % seat_value)
+		_check(avatar != null and avatar.mouse_filter == Control.MOUSE_FILTER_STOP,
+			"占用席位 %d 头像可接收悬停和右键事件" % seat_value)
+		var is_host_seat := str(room.seats[seat_value]) == str(room.hostId)
+		var is_hero := avatar != null and avatar.has_method("is_hero_avatar") \
+				and bool(avatar.call("is_hero_avatar"))
+		_check(is_hero == is_host_seat,
+			"占用席位 %d 仅房主使用 Demon Princess 头像" % seat_value)
+		if is_hero:
+			hero_avatar_count += 1
 		_check(score_label != null and score_label.get_global_rect().position.y \
 				>= avatar.get_global_rect().end.y - 1.0,
 			"占用席位 %d 积分显示在头像下方" % seat_value)
 	_check(occupied_panels.size() == (room.seats as Array).size(), "所有占用席位都生成了头像和积分列")
+	_check(hero_avatar_count == 1, "房间里只有一个房主头像使用 Demon Princess")
 
 	# 送礼与个人信息入口：右键其他玩家头像打开紧凑浮层，非头像区域不触发。
 	_check(_find_button(_ui_part(table, "_actions"), "🎁 送 ") == null, "底部操作区不再显示送礼按钮")
@@ -1464,6 +1478,170 @@ func _test_feature_panel() -> void:
 		settlement_close.pressed.emit()
 		_check(not board.is_settlement_visible(), "点击关闭后结算面板立即隐藏")
 	table.queue_free()
+
+
+## 房主动作：首次不补播、悬停随机、出牌/不要/出完分别触发对应动作并只播一次。
+func _test_host_avatar_animation() -> void:
+	print("=== 房主头像动作 ===")
+	var server = GameServer.new()
+	var first = server.join({ "roomCode": "", "name": "房主", "playerId": "a1", "mode": "classic3" })
+	if not bool(first.get("ok", false)):
+		_check(false, "房主动画测试建房（%s）" % str(first.get("error", "")))
+		return
+	var code := str(first["roomCode"])
+	server.join({ "roomCode": code, "name": "客人甲", "playerId": "a2" })
+	server.join({ "roomCode": code, "name": "客人乙", "playerId": "a3" })
+	var room = server.rooms[code]
+	var table = TableScene.instantiate()
+	root.add_child(table)
+	var host_id := str(room.hostId)
+	var host_seat := int(room.seat_of(host_id))
+	var guest_seat := (host_seat + 1) % 3
+	var guest_id := str(room.seats[guest_seat])
+	var host_base := State.build_state(room, host_id)
+	var guest_base := State.build_state(room, guest_id)
+
+	# 第一次状态只建立动作序号基线，不补播历史动作。
+	table.update_state(_make_avatar_test_state(host_base, 7, "play", host_seat))
+	await process_frame
+	var board = table.get_table_board()
+	var animation = board.get_avatar_animation()
+	var host_avatar: Control = board.get_host_avatar()
+	var guest_panel: Control = board.get_seat_panel(guest_seat)
+	_check(host_avatar != null and host_avatar.has_method("is_hero_avatar") \
+			and bool(host_avatar.call("is_hero_avatar")), "房主席位加载 Demon Princess 头像")
+	_check(guest_panel != null and guest_panel.has_meta("avatar") \
+			and not bool(guest_panel.get_meta("avatar").call("is_hero_avatar")),
+		"其他玩家继续使用普通头像")
+	_check(animation.is_idle(), "首次快照不补播历史房主动作")
+
+	# 非房主悬停房主头像随机播放 act1/act2；播放中不重复覆盖。
+	table.update_state(_make_avatar_test_state(guest_base, 7, "play", host_seat))
+	await process_frame
+	host_avatar = board.get_host_avatar()
+	_check(host_avatar != null, "非房主视角缓存房主头像节点")
+	if host_avatar != null:
+		host_avatar.mouse_entered.emit()
+	var hover_clip := str(animation.get_clip())
+	_check(hover_clip == "act1" or hover_clip == "act2", "鼠标悬停随机播放 act1 或 act2")
+	_check(host_avatar != null and str(host_avatar.call("get_animation_clip")) == hover_clip,
+		"悬停动作同步到房主头像绘制层")
+	if host_avatar != null:
+		host_avatar.mouse_entered.emit()
+	_check(str(animation.get_clip()) == hover_clip, "播放入场动作时悬停不覆盖当前动作")
+	board.update_countdowns(3.0)
+	_check(animation.is_idle(), "悬停动作播放一次后自动回到 idle")
+	_check(host_avatar != null and str(host_avatar.call("get_animation_clip")) == "idle",
+		"动作结束后房主头像回到 idle 画面")
+
+	# 房主自己悬停不会触发动作。
+	table.update_state(_make_avatar_test_state(host_base, 7, "play", host_seat))
+	await process_frame
+	host_avatar = board.get_host_avatar()
+	if host_avatar != null:
+		host_avatar.mouse_entered.emit()
+	_check(animation.is_idle(), "房主自己悬停头像不播放动作")
+
+	# 普通出牌播放 come。
+	var come_state := _make_avatar_test_state(guest_base, 8, "play", host_seat)
+	table.update_state(come_state)
+	await process_frame
+	_check(str(animation.get_clip()) == "come" and animation.is_playing(), "房主普通出牌播放 come")
+	host_avatar = board.get_host_avatar()
+	_check(host_avatar != null and str(host_avatar.call("get_animation_clip")) == "come",
+		"come 动作同步到房主头像")
+	board.update_countdowns(0.20)
+	var frame_before_refresh: int = int(animation.get_frame())
+	table.update_state(come_state)
+	await process_frame
+	_check(animation.is_playing() and animation.get_frame() >= frame_before_refresh,
+		"相同动作序号刷新不会重播 come")
+	host_avatar = board.get_host_avatar()
+	if host_avatar != null:
+		host_avatar.mouse_entered.emit()
+	_check(str(animation.get_clip()) == "come", "come 播放中悬停不会抢占动作")
+	board.update_countdowns(3.0)
+	_check(animation.is_idle(), "come 播放一次后回到 idle")
+
+	# 其他座位动作不驱动房主头像；房主不要时播放 no。
+	table.update_state(_make_avatar_test_state(guest_base, 9, "pass", guest_seat))
+	await process_frame
+	_check(animation.is_idle(), "其他座位动作不驱动房主动画")
+	table.update_state(_make_avatar_test_state(guest_base, 10, "pass", host_seat))
+	await process_frame
+	_check(str(animation.get_clip()) == "no", "房主不要牌播放 no")
+	host_avatar = board.get_host_avatar()
+	_check(host_avatar != null and str(host_avatar.call("get_animation_clip")) == "no",
+		"no 动作同步到房主头像")
+	board.update_countdowns(3.0)
+	_check(animation.is_idle(), "no 播放一次后回到 idle")
+
+	# 房主出完牌播放 over，超时后回 idle。
+	var over_state := _make_avatar_test_state(
+		guest_base, 11, "play", host_seat, 0, 1, [host_seat]
+	)
+	table.update_state(over_state)
+	await process_frame
+	_check(str(animation.get_clip()) == "over", "房主出完牌播放 over")
+	host_avatar = board.get_host_avatar()
+	_check(host_avatar != null and str(host_avatar.call("get_animation_clip")) == "over",
+		"over 动作同步到房主头像")
+	board.update_countdowns(3.0)
+	_check(animation.is_idle(), "over 播放一次后自动回到 idle")
+
+	# 切换局数或房间时重置动画，且不会把旧动作补播到新一局。
+	table.update_state(_make_avatar_test_state(guest_base, 12, "pass", host_seat))
+	await process_frame
+	_check(str(animation.get_clip()) == "no", "新动作序号可再次触发房主动作")
+	var next_round_state := _make_avatar_test_state(guest_base, 12, "pass", host_seat)
+	next_round_state["round"] = int(guest_base.get("round", 0)) + 1
+	var next_round_action: Dictionary = next_round_state["lastAction"]
+	next_round_action["round"] = next_round_state["round"]
+	next_round_state["lastAction"] = next_round_action
+	table.update_state(next_round_state)
+	await process_frame
+	_check(animation.is_idle(), "切换局数时重置房主动画且不补播")
+	var room_reset_source := _make_avatar_test_state(next_round_state, 13, "pass", host_seat)
+	table.update_state(room_reset_source)
+	await process_frame
+	_check(str(animation.get_clip()) == "no", "新一局中的房主动作可正常播放")
+	var other_room_state := room_reset_source.duplicate(true)
+	other_room_state["roomCode"] = str(other_room_state.get("roomCode", "")) + "-other"
+	table.update_state(other_room_state)
+	await process_frame
+	_check(animation.is_idle(), "切换房间时重置房主动画且不补播")
+	table.queue_free()
+
+
+func _make_avatar_test_state(
+	base: Dictionary,
+	seq: int,
+	action_type: String,
+	actor_seat: int,
+	host_card_count: int = 5,
+	host_finished_position = null,
+	finished_seats: Array = []
+) -> Dictionary:
+	var next_state: Dictionary = base.duplicate(true)
+	var host_seat := -1
+	var players: Array = next_state.get("players", [])
+	for index in players.size():
+		var player: Dictionary = players[index]
+		if bool(player.get("isHost", false)):
+			host_seat = int(player.get("seat", -1))
+			player["cardCount"] = host_card_count
+			player["finishedPosition"] = host_finished_position
+			players[index] = player
+	next_state["players"] = players
+	next_state["finishedSeats"] = finished_seats.duplicate()
+	next_state["lastActionSeq"] = seq
+	next_state["lastAction"] = {
+		"seq": seq,
+		"type": action_type,
+		"seat": actor_seat,
+		"round": int(next_state.get("round", 0)),
+	}
+	return next_state
 
 
 func _test_hand_centering() -> void:

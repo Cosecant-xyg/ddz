@@ -81,25 +81,9 @@ static func move_seat(room: Room, player_id: String, body: Dictionary) -> Dictio
 	return _ok()
 
 
-## 名称属于机器人身份，换座不会让尚未提交的改名请求指向其他玩家。
-static func rename_bot(room: Room, player_id: String, body: Dictionary) -> Dictionary:
-	if room.hostId != player_id:
-		return _error("只有房主可以修改 AI 名字", 403)
-	var target_id := str(body.get("targetId", ""))
-	var bot = room.players.get(target_id)
-	if bot == null:
-		return _error("该 AI 已离开房间", 404)
-	if not bot.get("isBot", false):
-		return _error("只能修改 AI 的名字", 403)
-	if not body.get("name") is String:
-		return _error("请填写 AI 名字")
-	var new_name := str(body.name).strip_edges()
-	if new_name.is_empty() or new_name.length() > 16 or new_name != new_name.strip_escapes():
-		return _error("名字需为 1～16 个字符，不能包含换行或制表符")
-	if bot.name != new_name:
-		room.push_history("房主将 AI「%s」改名为「%s」" % [bot.name, new_name])
-		bot.name = new_name
-	return _ok({ "targetId": target_id, "name": new_name })
+## AI 昵称由系统随机生成；保留旧动作路由以兼容旧客户端，但服务端始终拒绝修改。
+static func rename_bot(_room: Room, _player_id: String, _body: Dictionary) -> Dictionary:
+	return _error("AI 名字由系统随机生成，不能修改", 403)
 
 
 static func kick(room: Room, player_id: String, player_seat: int, body: Dictionary) -> Dictionary:

@@ -118,25 +118,31 @@ func _initialize() -> void:
 	_check(not b_errors.is_empty() and int(b_errors[0]["code"]) == 400, "错误状态码为 400")
 	_check(not b_errors.is_empty() and str(b_errors[0]["action"]) == "chat", "错误回包带动作名")
 
-	# 由会话校验房主，不能通过操作载荷绕过。改名后的快照及回执分别验证。
+	# AI 名字由系统随机生成；旧改名动作对任何角色都返回 403。
 	a.send_action({ "action": "addBots", "aiLevel": "advanced" })
 	_check(_pump([a, b], 3000, func() -> bool: return b.state.players[2].get("isBot", false)), "B 收到 AI 补位")
 	var bot_id := str(b.state.players[2].get("id", ""))
+	var bot_name := str(b.state.players[2].get("name", ""))
 	var rename := { "action": "renameBot", "targetId": bot_id, "name": "战神" }
-	var renamed: Array = []
-	a.action_result.connect(func(action: String, result: Dictionary) -> void:
-		if action == "renameBot":
-			renamed.append(result))
+	var b_error_count: int = b_errors.size()
 	b.send_action(rename)
-	_check(_pump([a, b], 3000, func() -> bool: return b_errors.back().action == "renameBot" and b_errors.back().code == 403),
+	_check(_pump([a, b], 3000, func() -> bool:
+		return b_errors.size() > b_error_count \
+			and str(b_errors.back().get("action", "")) == "renameBot" \
+			and int(b_errors.back().get("code", 0)) == 403),
 		"非房主通过网络改名被拒绝")
+	var a_error_count: int = a_errors.size()
 	a.send_action(rename)
 	_check(_pump([a, b], 3000, func() -> bool:
-		return not renamed.is_empty() and b.state.players[2].get("name") == "战神" and a.state.players[2].get("name") == "战神"),
-		"改名回执与两端快照同步")
-	_check(not renamed.is_empty() and renamed[0].get("targetId") == bot_id, "回执对应正确的 AI")
+		return a_errors.size() > a_error_count \
+			and str(a_errors.back().get("action", "")) == "renameBot" \
+			and int(a_errors.back().get("code", 0)) == 403),
+		"房主通过网络改名同样被拒绝")
+	_check(str(a.state.players[2].get("name", "")) == bot_name \
+			and str(b.state.players[2].get("name", "")) == bot_name,
+		"被拒绝后两端快照中的 AI 名字均保持不变")
 	a.send_action({ "action": "adminKick", "seat": 2 })
-	_check(_pump([a, b], 3000, func() -> bool: return b.state.players[2].get("empty", false)), "改名后仍可踢出 AI")
+	_check(_pump([a, b], 3000, func() -> bool: return b.state.players[2].get("empty", false)), "AI 仍可被房主踢出")
 
 	# 6. 第三名玩家加入后掉线：服务器标记断线并广播
 	var c = _make_client()

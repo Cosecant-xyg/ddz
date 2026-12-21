@@ -67,10 +67,7 @@ func _ready() -> void:
 		_send({ "action": "claimLandlordGroup", "groupId": group_id }))
 	_table_board.combo_choice_requested.connect(_send_play_with_key)
 	_table_board.seat_right_clicked.connect(_on_seat_right_clicked)
-	_table_board.bot_rename_requested.connect(func(player: Dictionary) -> void:
-		if state.get("isHost", false) and player.get("isBot", false):
-			_gift_popup.hide_popup()
-			_modal_component.show_bot_name(player, _send))
+	# 旧客户端仍可能发送 renameBot；服务端会拒绝，界面不再提供改名入口。
 	_gift_popup.gift_selected.connect(_on_gift_selected)
 
 	_modal_layer = _modal_component.get_layer()
@@ -93,7 +90,6 @@ func update_state(new_state: Dictionary) -> void:
 	# GameClient 原地合并顶层补丁，保留上一帧的顶层引用供下次比较。
 	state = new_state.duplicate()
 	_close_gift_if_invalid()
-	_modal_component.sync_bot_name(state)
 	if bool(state.get("historyReset", false)):
 		_right_rail.reset_history()
 	_right_rail.append_history(state.get("history", []))
@@ -133,9 +129,7 @@ func handle_event(event: String, data: Dictionary) -> void:
 func handle_result(action: String, data: Dictionary) -> void:
 	if action == "recommend":
 		_apply_hint(data.get("recommendation"))
-	elif action == "renameBot":
-		_modal_component.bot_name_result(data)
-		set_status_line("AI 已改名为「%s」" % str(data.get("name", "")))
+
 	elif action == "addBots":
 		set_status_line("已添加 %d 个 AI" % int(data.get("added", 0)))
 	elif action == "setTestConfig":
@@ -147,8 +141,7 @@ func handle_result(action: String, data: Dictionary) -> void:
 
 func handle_error(action: String, message: String, details: Dictionary) -> void:
 	set_status_line(message, true)
-	if action == "renameBot":
-		_modal_component.bot_name_result(details, message)
+
 	if action == "play" and details.has("combos"):
 		var combos: Array = _play_controller.recover_combo_choices(details, _hand_panel)
 		_sync_play_mirror()

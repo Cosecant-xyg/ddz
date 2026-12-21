@@ -55,12 +55,18 @@ static func run(t) -> bool:
 	t.eq(invalid["ok"], false, "拒绝未知 AI 等级")
 	var added := Actions.handle(room, "host", { "action": "addBots", "aiLevel": "advanced" })
 	t.eq(added.get("added"), 2, "战术AI 可补齐空位")
-	t.eq(room.players[room.seats[1]].name, "战术AI·1", "第二种策略中性命名")
-	t.eq(room.players[room.seats[1]].aiLevel, "advanced", "等级保存在机器人身上")
+	var first_bot: Dictionary = room.players[room.seats[1]]
+	var second_bot: Dictionary = room.players[room.seats[2]]
+	t.ok(not str(first_bot.name).strip_edges().is_empty(), "机器人随机昵称非空")
+	t.ok(str(first_bot.name) != str(second_bot.name), "同一房间机器人昵称不重复")
+	t.eq(first_bot.aiLevel, "advanced", "等级保存在机器人身上")
+	t.eq(second_bot.aiLevel, "advanced", "补位机器人保存对应等级")
 	var original := Room.new("BASIC", "classic3")
 	original.add_simulated_users()
-	t.eq(original.players[original.seats[0]].name, "经典AI·1", "原始策略中性命名")
-	t.eq(original.players[original.seats[1]].aiLevel, "classic", "原补位入口仍用经典 AI")
+	t.ok(not str(original.players[original.seats[0]].name).is_empty(), "经典 AI 同样使用随机昵称")
+	t.eq(original.players[original.seats[0]].name == original.players[original.seats[1]].name, false,
+		"经典 AI 同房间昵称不重复")
+	t.eq(original.players[original.seats[0]].aiLevel, "classic", "原补位入口仍用经典 AI")
 
 	room = Room.new("TACTIC", "classic3")
 	room.add_simulated_users("advanced")

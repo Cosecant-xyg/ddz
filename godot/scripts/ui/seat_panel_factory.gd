@@ -16,10 +16,8 @@ static func occupied(
 	viewer_seat: int,
 	bids: Array,
 	on_swap_seat: Callable,
-	on_admin_kick: Callable,
-	on_rename: Callable = Callable()
+	on_admin_kick: Callable
 ) -> Control:
-	var rename := on_rename.is_valid() and bool(player.get("isBot", false))
 	var is_active: bool = active_seat != null and int(active_seat) == seat
 	var connected := bool(player.get("connected", true))
 	var is_landlord := bool(player.get("isLandlord", false))
@@ -41,23 +39,16 @@ static func occupied(
 	style.content_margin_bottom = 4.0
 	var panel := UiTheme.make_panel(style)
 	panel.clip_contents = true
-	if rename:
-		panel.set_meta("can_rename", true)
-		panel.mouse_filter = Control.MOUSE_FILTER_STOP
-		panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		panel.gui_input.connect(func(event: InputEvent) -> void:
-			if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-				on_rename.call(player))
 	var layout := HBoxContainer.new()
 	layout.add_theme_constant_override("separation", 5)
 	panel.add_child(layout)
 
 	var identity := VBoxContainer.new()
-	identity.custom_minimum_size.x = 24.0 if compact else 30.0
+	identity.custom_minimum_size.x = 32.0 if compact else 44.0
 	identity.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	identity.add_theme_constant_override("separation", 1)
 	layout.add_child(identity)
-	var avatar_size := 24.0 if compact else 30.0
+	var avatar_size := 32.0 if compact else 44.0
 	var avatar := AvatarView.new()
 	avatar.configure(player, avatar_size)
 	avatar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -90,8 +81,7 @@ static func occupied(
 	head.add_child(name_label)
 	if seat == viewer_seat:
 		head.add_child(UiTheme.make_label("我", 8 if compact else 9, UiTheme.TABLE_ACCENT))
-	var short_default := compact and (str(player.get("name", "")).begins_with("经典AI") or str(player.get("name", "")).begins_with("战术AI"))
-	if bool(player.get("isBot", false)) and not short_default:
+	if bool(player.get("isBot", false)):
 		head.add_child(UiTheme.make_label("AI", 8 if compact else 9, UiTheme.TABLE_MUTED))
 	if bool(player.get("isDoubleCard", false)):
 		head.add_child(UiTheme.make_label("加", 8 if compact else 9, UiTheme.LANDLORD))
@@ -119,12 +109,6 @@ static func occupied(
 			swap.tooltip_text = "与 %s 交换座位" % str(player.get("name", "?"))
 			swap.pressed.connect(func() -> void: on_swap_seat.call(seat))
 			manage_buttons.append(swap)
-		if rename:
-			var edit_name := _make_seat_action("改名", false, compact)
-			edit_name.tooltip_text = "修改 AI 名字"
-			edit_name.add_theme_color_override("font_color", UiTheme.TABLE_ACCENT)
-			edit_name.pressed.connect(func() -> void: on_rename.call(player))
-			manage_buttons.append(edit_name)
 		if can_manage:
 			var kick := _make_seat_action("踢", true, compact)
 			kick.tooltip_text = "将 %s 移出房间" % str(player.get("name", "?"))
@@ -281,5 +265,7 @@ static func _ignore_passive_mouse(root: Control) -> void:
 		if child is BaseButton:
 			continue
 		if child is Control:
+			if child.has_meta("avatar") or child.name == "AvatarView":
+				continue
 			child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_ignore_passive_mouse(child)

@@ -78,14 +78,14 @@ static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) ->
 
 static func seat_card_size(total: int) -> Vector2:
 	if total <= 4:
-		return Vector2(148, 78)
+		return Vector2(148, 82)
 	if total <= 6:
-		return Vector2(136, 72)
+		return Vector2(136, 78)
 	if total <= 8:
-		return Vector2(126, 66)
+		return Vector2(126, 76)
 	if total <= 10:
-		return Vector2(116, 62)
-	return Vector2(104, 58)
+		return Vector2(116, 66)
+	return Vector2(104, 62)
 
 
 ## 生成从左侧底部上行、经过顶部、再沿右侧下行的 U 形折线，供席位采样与测试。
