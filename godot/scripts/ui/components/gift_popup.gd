@@ -204,6 +204,18 @@ func _on_panel_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+func _input(event: InputEvent) -> void:
+	if not visible:
+		return
+	# 左键点击面板外时先于底层控件关闭浮层；面板内点击继续交给按钮和滚动条。
+	if event is InputEventMouseButton and event.pressed \
+			and event.button_index == MOUSE_BUTTON_LEFT \
+			and Engine.get_process_frames() > _opened_frame \
+			and not _panel.get_global_rect().has_point(event.position):
+		hide_popup()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return

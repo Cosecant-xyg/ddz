@@ -280,11 +280,11 @@ func _on_selection_changed(ids: Array) -> void:
 	_hand_panel.refresh_play_button(_selected_ids)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _hand_panel != null:
 		_hand_panel.update_preview_countdown()
 	if _table_board != null:
-		_table_board.update_countdowns()
+		_table_board.update_countdowns(delta)
 
 
 func _toggle_button(title: String, is_on: bool, action: String) -> Button:
@@ -314,6 +314,7 @@ func _input(event: InputEvent) -> void:
 			_collapse_rails()
 			get_viewport().set_input_as_handled()
 		return
+
 	# 席位卡片内可能有“换位/踢出”等按钮，右键由牌桌统一命中头像区域。
 	if not (event is InputEventMouseButton) or not event.pressed \
 			or event.button_index != MOUSE_BUTTON_RIGHT:

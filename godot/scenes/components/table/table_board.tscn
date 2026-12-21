@@ -85,7 +85,11 @@ layout_mode = 2
 size_flags_horizontal = 0
 tooltip_text = "查看地主牌"
 theme_type_variation = &"TableTextButton"
-theme_override_font_sizes/font_size = 11
+theme_override_colors/font_color = Color(0.36, 0.16, 0.2, 1)
+theme_override_colors/font_hover_color = Color(0.55, 0.22, 0.28, 1)
+theme_override_colors/font_pressed_color = Color(0.44, 0.16, 0.22, 1)
+theme_override_colors/font_focus_color = Color(0.36, 0.16, 0.2, 1)
+theme_override_font_sizes/font_size = 12
 text = "地主牌 ▸"
 [node name="TurnTimerPanel" type="PanelContainer" parent="TableArea/FeltPanel/Felt/TrickHeader"]
 unique_name_in_owner = true
@@ -124,14 +128,25 @@ theme_override_styles/fill = SubResource("StyleBoxFlat_timer_fill")
 max_value = 100.0
 value = 100.0
 show_percentage = false
-[node name="BottomBox" type="ScrollContainer" parent="TableArea/FeltPanel/Felt"]
+[node name="BottomCardsPanel" type="PanelContainer" parent="TableArea"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 48)
+z_index = 10
+layout_mode = 0
+offset_left = 10.0
+offset_top = 10.0
+offset_right = 74.0
+offset_bottom = 80.0
+mouse_filter = 1
+theme_type_variation = &"TableInfoPanel"
+[node name="BottomBox" type="ScrollContainer" parent="TableArea/BottomCardsPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
+mouse_filter = 1
 horizontal_scroll_mode = 1
 vertical_scroll_mode = 0
-[node name="BottomRow" type="HBoxContainer" parent="TableArea/FeltPanel/Felt/BottomBox"]
+[node name="BottomRow" type="HBoxContainer" parent="TableArea/BottomCardsPanel/BottomBox"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -246,8 +261,12 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(64, 30)
 layout_mode = 2
 tooltip_text = "关闭结算"
-theme_type_variation = &"TableTextButton"
-theme_override_font_sizes/font_size = 12
+theme_type_variation = &"TableSoftButton"
+theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
+theme_override_colors/font_hover_color = Color(0.55, 0.22, 0.28, 1)
+theme_override_colors/font_pressed_color = Color(0.32, 0.13, 0.17, 1)
+theme_override_colors/font_focus_color = Color(0.349, 0.204, 0.22, 1)
+theme_override_font_sizes/font_size = 13
 text = "关闭"
 
 [node name="SettlementDivider" type="HSeparator" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel/SettlementMargin/SettlementLayout"]

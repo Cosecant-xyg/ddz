@@ -291,19 +291,45 @@ func _test_bidding_flow() -> void:
 	# 回归：地主底牌是紧凑入口，默认不铺开；牌局中可随时查看。
 	var bottom_toggle: Button = _ui_part(table, "_bottom_toggle")
 	var bottom_box = _ui_part(table, "_bottom_box")
-	_check(bottom_toggle != null and bottom_box != null, "地主牌查看控件已绑定")
-	if bottom_toggle != null and bottom_box != null:
+	var bottom_panel = table.get_table_board().get_bottom_panel()
+	var board_felt_panel = _ui_part(table, "_felt_panel")
+	_check(bottom_toggle != null and bottom_box != null and bottom_panel != null,
+		"地主牌查看控件和独立浮层已绑定")
+	if bottom_toggle != null and bottom_box != null and bottom_panel != null:
+		_check(not board_felt_panel.is_ancestor_of(bottom_panel),
+			"地主牌浮层位于出牌区之外，不占用 FeltPanel")
+		_check(bottom_toggle.has_theme_color_override("font_color"),
+			"地主牌入口使用显式高对比文字颜色")
+		var bottom_toggle_color := bottom_toggle.get_theme_color("font_color")
+		_check(bottom_toggle_color.a >= 0.9 and bottom_toggle_color.get_luminance() < 0.3,
+			"地主牌文字在浅粉背景上清晰可读")
+		_check(bottom_toggle.get_theme_font_size("font_size") == 12,
+			"地主牌入口使用合适字号")
 		table.update_state(State.build_state(room, bid_player))
 		await process_frame
 		if not room.bottomCards.is_empty():
+			var felt_rect_before: Rect2 = board_felt_panel.get_global_rect()
 			_check(bottom_toggle.visible, "有底牌时显示地主牌入口")
 			_check(not bottom_box.visible, "地主牌默认收起")
+			_check(not bottom_panel.visible, "地主牌独立浮层默认隐藏")
 			_check(bottom_toggle.text.contains("▸"), "地主牌收起时显示展开箭头")
 			bottom_toggle.pressed.emit()
+			await process_frame
 			_check(bottom_box.visible, "点击地主牌入口可展开底牌")
+			_check(bottom_panel.visible, "收起的地主牌展开到独立浮层")
+			_check(board_felt_panel.get_global_rect().is_equal_approx(felt_rect_before),
+				"展开地主牌不改变出牌区尺寸")
+			var felt_rect: Rect2 = board_felt_panel.get_global_rect()
+			var bottom_rect: Rect2 = bottom_panel.get_global_rect()
+			_check(bottom_rect.position.x >= felt_rect.end.x,
+				"展开地主牌显示在出牌区右侧，不覆盖出牌区")
+			_check(bottom_rect.end.x <= table.get_table_board().get_table_area().get_global_rect().end.x + 0.5,
+				"展开地主牌保持在牌桌区域内")
 			_check(bottom_toggle.text.contains("▴"), "地主牌展开时显示收起箭头")
 			bottom_toggle.pressed.emit()
+			await process_frame
 			_check(not bottom_box.visible, "再次点击地主牌入口可收起底牌")
+			_check(not bottom_panel.visible, "再次点击后地主牌独立浮层隐藏")
 
 	# 回归：圆桌座位包含全部玩家，本家位于下方，席位必须显示积分。
 	var seat_layer = _ui_part(table, "_seat_layer")
@@ -1108,6 +1134,24 @@ func _test_feature_panel() -> void:
 		await process_frame
 		_check(bool(gift_popup.visible), "右键玩家头像打开信息与送礼浮层")
 		_check(gift_popup.get_target_seat() == target_seat, "浮层绑定被右键的玩家")
+		# 左键点在浮层内不关闭；点在浮层外关闭，并且不依赖底层控件是否消费事件。
+		var popup_panel: PanelContainer = gift_popup.get_panel()
+		var inside_click := InputEventMouseButton.new()
+		inside_click.button_index = MOUSE_BUTTON_LEFT
+		inside_click.pressed = true
+		inside_click.position = popup_panel.get_global_rect().get_center()
+		gift_popup.call("_input", inside_click)
+		_check(bool(gift_popup.visible), "左键点击信息浮层内部不会关闭浮层")
+		var outside_click := InputEventMouseButton.new()
+		outside_click.button_index = MOUSE_BUTTON_LEFT
+		outside_click.pressed = true
+		outside_click.position = Vector2(2, 2)
+		gift_popup.call("_input", outside_click)
+		_check(not bool(gift_popup.visible), "左键点击信息浮层外部会关闭浮层")
+		right_click.position = target_avatar.get_global_rect().get_center()
+		table.call("_input", right_click)
+		await process_frame
+		_check(bool(gift_popup.visible), "浮层由外部左键关闭后仍可再次打开")
 		_check(str(gift_popup.get_title_label().text).contains(target_name), "浮层标题包含玩家名")
 		var profile_panel: PanelContainer = gift_popup.get_profile_panel()
 		var profile_texts := ["魅力值", "欢乐豆", "当前积分", "段位", "胜率"]
@@ -1378,16 +1422,42 @@ func _test_feature_panel() -> void:
 		_check(panel_center.distance_to(board_center) <= 8.0, "结算面板在牌桌区域内居中")
 		_check(settlement_panel.size.x <= 620.0, "结算面板保持紧凑宽度，不遮挡整张牌桌")
 	if settlement_close != null:
-		settlement_close.pressed.emit()
-		_check(not board.is_settlement_visible(), "点击关闭后结算面板隐藏")
+		_check(settlement_close.text == "关闭", "结算关闭按钮显示关闭文字")
+		_check(settlement_close.has_theme_color_override("font_color"),
+			"结算关闭按钮显式使用高对比文字颜色")
+		var close_color := settlement_close.get_theme_color("font_color")
+		_check(close_color.a >= 0.9 and close_color.get_luminance() < 0.4,
+			"结算关闭按钮文字在浅色按钮上清晰可读")
+		_check(settlement_close.get_theme_font_size("font_size") >= 12,
+			"结算关闭按钮字号可读")
+		var initial_close_remaining: float = board.get_settlement_auto_close_remaining()
+		_check(initial_close_remaining > 9.0 and initial_close_remaining <= 10.0,
+			"结算面板出现时启动 10 秒自动关闭计时")
+		board.update_countdowns(4.0)
+		var after_four_seconds: float = board.get_settlement_auto_close_remaining()
+		_check(board.is_settlement_visible()
+				and absf(after_four_seconds - (initial_close_remaining - 4.0)) <= 0.05,
+			"结算自动关闭倒计时随时间推进")
 		table.update_state(State.build_state(room, turn_id))
 		await process_frame
-		_check(not board.is_settlement_visible(), "同一局状态刷新后结算面板不会重新弹出")
+		var after_refresh: float = board.get_settlement_auto_close_remaining()
+		_check(board.is_settlement_visible() and after_refresh > 0.0
+				and after_refresh <= after_four_seconds + 0.01,
+			"同一结算状态刷新不会重置自动关闭倒计时")
+		board.update_countdowns(after_refresh + 0.1)
+		_check(not board.is_settlement_visible(), "结算面板 10 秒后自动关闭")
+		table.update_state(State.build_state(room, turn_id))
+		await process_frame
+		_check(not board.is_settlement_visible(), "自动关闭后同一局刷新不会重新弹出")
 		var next_round_state: Dictionary = State.build_state(room, turn_id).duplicate(true)
 		next_round_state["round"] = int(next_round_state.get("round", 0)) + 1
 		table.update_state(next_round_state)
 		await process_frame
 		_check(board.is_settlement_visible(), "下一局结算会重新显示")
+		_check(absf(board.get_settlement_auto_close_remaining() - 10.0) <= 0.05,
+			"下一局结算重新启动 10 秒自动关闭计时")
+		settlement_close.pressed.emit()
+		_check(not board.is_settlement_visible(), "点击关闭后结算面板立即隐藏")
 	table.queue_free()
 
 

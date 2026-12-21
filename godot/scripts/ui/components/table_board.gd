@@ -21,6 +21,7 @@ const TableComboChoiceView = preload("res://scripts/ui/table_combo_choice_view.g
 @onready var _table_ring: Control = %TableRing
 @onready var _seat_layer: Control = %SeatLayer
 @onready var _felt_panel: PanelContainer = %FeltPanel
+@onready var _bottom_panel: PanelContainer = %BottomCardsPanel
 @onready var _bottom_row: HBoxContainer = %BottomRow
 @onready var _bottom_box: ScrollContainer = %BottomBox
 @onready var _bottom_toggle: Button = %BottomToggleButton
@@ -107,7 +108,7 @@ func play_gift(data: Dictionary) -> void:
 	_fx_controller.gifts.launch(data, source, target)
 
 
-func update_countdowns() -> void:
+func update_countdowns(delta: float = 0.0) -> void:
 	_countdown_controller.update_turn(
 		_state,
 		_turn_prompt,
@@ -115,6 +116,7 @@ func update_countdowns() -> void:
 		_turn_timer_bar,
 		_seat_name_from_state
 	)
+	_interaction.tick(_state, _settlement_overlay, delta)
 
 
 func show_open_hand(seat: int, seat_panel: Control) -> void:
@@ -157,6 +159,9 @@ func _refresh_bottom_and_groups(seat_name: Callable) -> void:
 		_state.get("bottomCards", []),
 		_bottom_expanded
 	)
+	if _bottom_panel != null:
+		_bottom_panel.visible = _bottom_box.visible
+		_layout_bottom_cards.call_deferred()
 	TableCenterView.render_groups(
 		_group_box,
 		_state,
@@ -223,6 +228,7 @@ func _hide_open_hand() -> void:
 
 func _layout_round_seats() -> void:
 	TableRoundView.layout(_seat_layer, _table_area, _felt_panel, _state)
+	_layout_bottom_cards()
 	_queue_table_ring_redraw()
 
 
@@ -238,6 +244,50 @@ func _draw_table_ring() -> void:
 func _set_bottom_cards_expanded(expanded: bool) -> void:
 	_bottom_expanded = expanded
 	TableCenterView.set_bottom_expanded(_bottom_box, _bottom_toggle, expanded)
+	if _bottom_panel != null:
+		_bottom_panel.visible = _bottom_box.visible
+		_layout_bottom_cards()
+
+
+func _layout_bottom_cards() -> void:
+	if _bottom_panel == null or _felt_panel == null or _table_area == null:
+		return
+	var area_size := _table_area.size
+	if area_size.x <= 1.0 or area_size.y <= 1.0:
+		return
+	var card_count := 0
+	for child in _bottom_row.get_children():
+		if child is Control and not child.is_queued_for_deletion():
+			card_count += 1
+	var row_width := 0.0
+	if card_count > 0:
+		row_width = float(card_count) * 30.0 + float(card_count - 1) * 2.0
+	var panel_width := clampf(row_width + 28.0, 64.0, 240.0)
+	var panel_height := maxf(70.0, _bottom_panel.get_combined_minimum_size().y)
+	var actual_size := Vector2(panel_width, panel_height)
+	var felt_rect := Rect2(_felt_panel.position, _felt_panel.size)
+	var right_limit := maxf(10.0, area_size.x - actual_size.x - 10.0)
+	var preferred_x := felt_rect.end.x + 10.0
+	# 桌面足够宽时贴在出牌区右侧；窄到放不下时改为出牌区下方，绝不压回出牌区。
+	var below_felt := preferred_x > right_limit
+	var x := preferred_x if not below_felt else clampf(
+		felt_rect.position.x + (felt_rect.size.x - actual_size.x) * 0.5,
+		10.0,
+		right_limit
+	)
+	var y := clampf(
+		felt_rect.position.y + (felt_rect.size.y - actual_size.y) * 0.5,
+		10.0,
+		maxf(10.0, area_size.y - actual_size.y - 10.0)
+	)
+	if below_felt:
+		y = clampf(
+			felt_rect.end.y + 10.0,
+			10.0,
+			maxf(10.0, felt_rect.position.y + (felt_rect.size.y - actual_size.y) * 0.5)
+		)
+	_bottom_panel.size = actual_size
+	_bottom_panel.position = Vector2(x, y)
 
 
 # ---------------------------------------------------------------------------
@@ -296,6 +346,10 @@ func get_bottom_box() -> ScrollContainer:
 	return _bottom_box
 
 
+func get_bottom_panel() -> PanelContainer:
+	return _bottom_panel
+
+
 func get_group_box() -> VBoxContainer:
 	return _group_box
 
@@ -350,6 +404,10 @@ func get_settlement_close_button() -> Button:
 
 func is_settlement_visible() -> bool:
 	return _settlement_overlay != null and _settlement_overlay.visible
+
+
+func get_settlement_auto_close_remaining() -> float:
+	return _interaction.auto_close_remaining
 
 
 func get_open_hand_popup() -> PanelContainer:
