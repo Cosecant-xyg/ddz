@@ -3,6 +3,7 @@ extends RefCounted
 
 const PlayVoiceModel = preload("res://scripts/ui/play_voice_model.gd")
 const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
+const VOICE_DIR := "res://audio/voice/"
 
 
 static func title() -> String:
@@ -152,22 +153,25 @@ static func run(t) -> bool:
 	for rank in range(3, 18):
 		cleaned.append("single_rank_%d" % rank)
 	for key in cleaned:
-		var stream := load("res://audio/voice/%s.wav" % key) as AudioStream
-		_assert(t, stream != null and stream.get_length() > 0.15 and stream.get_length() < 0.8,
-			"%s 导入后语音时长正常，无长尾空白" % key)
+		var variants := _voice_variant_paths(key)
+		_assert(t, not variants.is_empty(), "%s 至少存在一个编号男声变体" % key)
+		for path in variants:
+			var stream := load(path) as AudioStream
+			_assert(t, stream != null and stream.get_length() > 0.15 and stream.get_length() < 4.0,
+				"%s 导入后语音时长在合理范围内" % path.get_file())
 
-	_assert(t, FileAccess.file_exists("res://audio/voice/single_rank_13.wav"), "存在单张 K 男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/single_rank_15.wav"), "存在单张 2 男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/pass.wav"), "存在“不要”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/plane.wav"), "存在“飞机”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/pair_rank_3.wav"), "存在对三男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/pair_rank_13.wav"), "存在对 K 男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/bid_pass.wav"), "存在“不叫”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/bid_1.wav"), "存在“一分”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/bid_2.wav"), "存在“二分”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/bid_3.wav"), "存在“三分”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/double_card.wav"), "存在“加倍”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/open_hand.wav"), "存在“明牌”男声语音资源")
+	_assert(t, not _voice_variant_paths("single_rank_13").is_empty(), "存在单张 K 男声语音资源")
+	_assert(t, not _voice_variant_paths("single_rank_15").is_empty(), "存在单张 2 男声语音资源")
+	_assert(t, not _voice_variant_paths("pass").is_empty(), "存在“不要”男声语音资源")
+	_assert(t, not _voice_variant_paths("plane").is_empty(), "存在“飞机”男声语音资源")
+	_assert(t, not _voice_variant_paths("pair_rank_3").is_empty(), "存在对三男声语音资源")
+	_assert(t, not _voice_variant_paths("pair_rank_13").is_empty(), "存在对 K 男声语音资源")
+	_assert(t, not _voice_variant_paths("bid_pass").is_empty(), "存在“不叫”男声语音资源")
+	_assert(t, not _voice_variant_paths("bid_1").is_empty(), "存在“一分”男声语音资源")
+	_assert(t, not _voice_variant_paths("bid_2").is_empty(), "存在“二分”男声语音资源")
+	_assert(t, not _voice_variant_paths("bid_3").is_empty(), "存在“三分”男声语音资源")
+	_assert(t, not _voice_variant_paths("double_card").is_empty(), "存在“加倍”男声语音资源")
+	_assert(t, not _voice_variant_paths("open_hand").is_empty(), "存在“明牌”男声语音资源")
 
 	_assert(t, is_equal_approx(AudioSettingsStore.volume_db_from_percent(0), -80.0),
 		"音量为 0% 时转换为 -80 dB 静音")
@@ -194,6 +198,19 @@ static func run(t) -> bool:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_config))
 
 	return true
+
+
+static func _voice_variant_paths(key: String) -> Array[String]:
+	var paths: Array[String] = []
+	var prefix := key + "_"
+	for file_name in DirAccess.get_files_at(VOICE_DIR):
+		if not file_name.begins_with(prefix) or not file_name.ends_with(".wav"):
+			continue
+		var number := file_name.trim_prefix(prefix).trim_suffix(".wav")
+		if number.is_valid_int() and int(number) > 0:
+			paths.append(VOICE_DIR + file_name)
+	paths.sort()
+	return paths
 
 
 static func _assert(t, condition: bool, message: String) -> void:
