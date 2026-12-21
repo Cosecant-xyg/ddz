@@ -96,7 +96,7 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 2. 同一局域网内的其他玩家在大厅填写主机的内网 IP、相同的端口和房间码。
 3. 其他玩家点击“创建 / 加入房间”。
 
-也可以直接双击根目录的 `启动Godot联机.cmd`，选择“1. 本机开服并加入”或“2. 加入朋友已开的房间”。脚本会自动定位 `Godot_v4.x-stable_win64.exe`（即使配置的是 Godot 安装文件夹），并打印可直接发给朋友的房间码和地址。
+也可以直接双击根目录的 `启动Godot联机.cmd`：默认回车选择“3. 打开联机登录界面”（进入 `main.tscn` 大厅，不会自动跳到牌桌）；选“1. 本机开服并直接进入牌桌”或“2. 加入朋友已开的房间”才由启动参数自动联机。脚本会自动定位 `Godot_v4.x-stable_win64.exe`（即使配置的是 Godot 安装文件夹），并打印可直接发给朋友的房间码和地址。
 
 - 同一 Wi-Fi/局域网通常使用脚本列出的第一条 WLAN 或以太网地址。
 - 不在同一局域网时可双方加入同一个 Radmin VPN 等虚拟局域网，再使用脚本中带“Radmin VPN / 虚拟局域网工具”标签的地址。
@@ -310,7 +310,7 @@ $godot = 'H:\Downloads\Godot_v4.5.1-stable_win64.exe\Godot_v4.5.1-stable_win64_c
 
 本地测试缓存统一放在 `.godot-test-run*` 目录；这些目录与 Godot 导入缓存均已由 `.gitignore` 排除，不得提交。
 
-GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 push/PR 执行编辑器导入、核心测试、UI 测试和联机测试；仓库根目录的 `启动Godot联机.cmd` 与 `scripts/start-godot.ps1` 提供双击式本机开服、加入和专用服务器入口。
+GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 push/PR 执行编辑器导入、核心测试、UI 测试和联机测试；仓库根目录的 `启动Godot联机.cmd` 与 `scripts/start-godot.ps1` 提供双击式联机登录、本机开服、加入和专用服务器入口。`README.md` 必须保留 Godot 4.5 下载、解压后打开 `godot/project.godot` / 双击启动脚本、朋友加入步骤和常见打不开原因，避免访客把 GitHub 源码页误当成可直接运行的网页。
 
 测试入口：
 

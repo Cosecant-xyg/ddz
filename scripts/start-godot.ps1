@@ -252,16 +252,17 @@ if ($Join) { $Action = 'join' }
 if ($Action -eq 'menu') {
   Say ''
   Say ' 斗地主 Godot 版 —— 一键联机' 'Green'
-  Say '   1. 本机开服并加入（朋友加入你的 IP + 房间码）'
+  Say '   1. 本机开服并直接进入牌桌（朋友连接你的地址 + 房间码）'
   Say '   2. 加入朋友已开的房间'
-  Say '   3. 只打开游戏，自己在大厅里填'
+  Say '   3. 打开联机登录界面（默认，推荐；在 main 界面建房或加入）'
   Say '   4. 开专用服务器（只跑服务器，不开游戏窗口）'
-  $choice = Ask '请选择' '1'
+  $choice = Ask '请选择' ''
   switch ($choice) {
+    '' { $Action = 'play' }
+    '1' { $Action = 'host' }
     '2' { $Action = 'join' }
-    '3' { $Action = 'play' }
     '4' { $Action = 'server' }
-    default { $Action = 'host' }
+    default { $Action = 'play' }
   }
 }
 

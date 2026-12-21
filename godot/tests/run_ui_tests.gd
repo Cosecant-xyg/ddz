@@ -106,8 +106,13 @@ func _test_main_scene() -> void:
 		return
 	var main = scene.instantiate()
 	root.add_child(main)
-	_check(main.get("lobby") != null, "主场景创建了大厅")
-	_check(main.get("table_screen") != null, "主场景创建了牌桌")
+	var lobby = main.get("lobby")
+	var table_screen = main.get("table_screen")
+	_check(lobby != null, "主场景创建了大厅")
+	_check(table_screen != null, "主场景创建了牌桌")
+	if lobby != null and table_screen != null:
+		_check(lobby.visible, "主场景默认显示联机登录大厅")
+		_check(not table_screen.visible, "主场景默认不直接进入牌桌")
 	main.queue_free()
 
 

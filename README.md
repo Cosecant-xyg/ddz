@@ -1,49 +1,60 @@
 # MFL 多人斗地主（Multiplayer_Fight_the_Landlord）
 
-3~12 人多人斗地主（标准 6 人 / 3 副 / 2 地主 · 农民 26 张、地主组 3 张；另支持 12 人 / 6 副 / 4 地主 · 农民 26 张、地主组 3 张），Node.js 原生 HTTP + SSE，无第三方依赖。
+3~12 人多人斗地主，支持 `classic3`（3 人 1 副）、`five2`（5 人 2 副）、`six3`（6 人 3 副）、`six2`（6 人 2 副）、`twelve6`（12 人 6 副 4 地主）。当前主程序是 **Godot 4.5 工程**（`godot/`），仓库同时保留早期的 Node.js 版本（`MFL-html-main/`）作为历史参考。
 
-- **已实现模式**：`classic3`（3 人 1 副）、`five2`（5 人 2 副）、`six3`（6 人 3 副 · 平衡标准）、`six2`（6 人 2 副）、`twelve6`（12 人 6 副 4 地主 · 平衡标准）
-- **AI**：6 人平衡标准启发式 + 终局规划 + 记牌器特征 + 线性价值模型，已接入服务端机器人；12 人局复用现有 AI，未单独训练；旧 AI 指标基于 25/6 配置，已作废；通用 AI 实验见 `docs/AI训练-通用局面-v1.md`（默认关闭）
-- **UI**：v3 桌面一屏布局（1366×768 起），记牌板 / 结构化历史 / AI 托管 / 调试者模式
-- **未实现**：7~11 人模式
+## 先看这里：Godot 版怎么打开
 
-## 快速开始
+> GitHub 仓库页面只是源码下载页，不是可以直接点开游玩的网页；朋友需要在电脑上安装 Godot 或使用导出的 Windows 程序。
 
-需要 Node.js ≥ 18。
+### 方式一：直接运行源码（Windows，推荐先按这个排查）
 
-**一键开服（推荐）**：双击仓库根目录的 `启动游戏.cmd`，默认在 **18080** 端口启动服务（8080 会被运营商拦截）并自动检测公网 IP，窗口会打印「本机访问」和「发给朋友」两个地址。朋友通过公网地址访问，需要先在路由器做端口转发（公网 18080 → 本机内网 IP:18080），并允许 Windows 防火墙放行该端口（脚本会尝试自动添加规则）。进入页面后点「创建 / 加入」，再点右上角「复制邀请链接」发给朋友（链接会自动使用公网地址）。公网 IP 变化后需重新发送新地址。
+1. 在 GitHub 页面点击 **Code → Download ZIP**，解压到一个**不含中文和空格的短路径**，例如 `D:\games\ddz-main`。
+2. 安装 **Godot 4.5.x 标准版（Windows 64-bit）**：<https://godotengine.org/download/windows/>。安装后不需要单独打开编辑器。
+3. 双击仓库根目录的 **`启动Godot联机.cmd`**。
+   - 首次运行会自动导入美术资源（约 10~60 秒，只需一次）。
+   - 默认选择 **3. 打开联机登录界面**，此时会看到 `main` 联机大厅，而不是直接进入牌桌。
+   - 若自动找不到 Godot，脚本会要求粘贴 `Godot_v4.x-stable_win64.exe` 的完整路径。
+4. 也可以手动用 Godot 编辑器打开 `godot/project.godot`，点击右上角运行；主场景是 `res://scenes/main.tscn`。
 
-手动方式：
+### 方式二：联机步骤
+
+- **房主**：双击 `启动Godot联机.cmd`，选 `1`（本机开服并直接进入牌桌），把窗口显示的房间码和地址发给朋友。
+- **朋友**：双击同一个脚本，选 `2`（加入朋友已开的房间），填写房主发来的地址和房间码。
+- 同一 Wi-Fi / 同一局域网通常可以直接使用房主打印的 `192.168.*` 或 `10.*` 地址；跨公网需要放行 UDP 端口并在路由器做端口转发，也可以用 Radmin VPN / ZeroTier / Tailscale 等虚拟局域网工具。
+- 如果只是想先进大厅自己建房/加入，选 `3`。进入大厅后再使用界面上的“创建 / 加入”。
+
+### 朋友打不开时逐项检查
+
+- 确认朋友下载的是 **Code → Download ZIP** 的完整源码，而不是只保存了 GitHub 网页；不要只复制 `godot/` 里的单个文件。
+- 确认安装的是 **Godot 4.5.x**；Godot 3.x 无法打开此工程。
+- 解压后先检查根目录是否存在 `启动Godot联机.cmd` 和 `godot/project.godot`，不要在 ZIP 预览窗口里直接运行。
+- Windows 首次运行若提示“Windows 已保护你的电脑”，点“更多信息 → 仍要运行”；如果杀毒软件拦截了 `.cmd`，请允许运行。
+- 如果脚本找不到 Godot，双击后在提示处粘贴 Godot 可执行文件的完整路径，或设置环境变量 `GODOT_EXE`。
+- 如果打开后是黑屏/报缺少资源，删除解压目录中的 `godot/.godot` 后重新双击脚本，让脚本重新导入资源。
+- 如果只是 GitHub 网页打不开，请先确认网络能访问 `github.com`；连不上时应使用可访问的网络，或让房主把 ZIP 和 Godot 安装包通过网盘/聊天工具发给朋友。
+
+## 开发与测试（Godot）
 
 ```powershell
-cd MFL-html-main
-.\start.ps1            # 默认 http://localhost:3000/
-# 指定端口： .\start.ps1 -Port 3001
+cd godot
+& 'D:\software\Godot\Godot_v4.5.1-stable_win64_console.exe' --headless --path . --import
+& 'D:\software\Godot\Godot_v4.5.1-stable_win64_console.exe' --headless --path . --script res://tests/run_tests.gd
+& 'D:\software\Godot\Godot_v4.5.1-stable_win64_console.exe' --headless --path . --script res://tests/run_ui_tests.gd
+& 'D:\software\Godot\Godot_v4.5.1-stable_win64_console.exe' --headless --path . --script res://tests/run_net_tests.gd
 ```
 
-或 `npm start`。创建房间时选 3/5/6/12 人模式；单人调试可在房间里点「补齐模拟用户」。
-
-## 测试
-
-```powershell
-cd MFL-html-main
-npm test
-```
-
-覆盖牌型引擎（`test/combo-engine.test.js`）、跨序列 1 王≈2 星（`test/bomb-cross.test.js`）、AI 模拟器（`test/ai.test.js`）。
+没有本地 Godot 时，可以直接查看最近的 GitHub Actions 结果：<https://github.com/Cosecant-xyg/ddz/actions>。
 
 ## 目录结构
 
 | 路径 | 内容 |
 |---|---|
-| `MFL-html-main/` | 服务端 + 前端 + AI + 测试（主程序） |
-| `MFL-html-main/server.js` | HTTP/SSE 服务端、牌型引擎、房间与机器人 |
-| `MFL-html-main/public/` | 页面、前端逻辑、样式 |
-| `MFL-html-main/ai/` | 模拟器、策略、价值模型、训练与评估脚本 |
-| `MFL-html-main/config/bomb-rules.js` | 王炸-星炸跨序列规则的唯一配置 |
+| `启动Godot联机.cmd` | Windows 一键启动入口（Godot 版） |
+| `scripts/start-godot.ps1` | Godot 启动、导入、联机地址提示和防火墙脚本 |
+| `godot/` | Godot 4.5 主工程（场景、脚本、美术、音频、测试） |
+| `godot/project.godot` | Godot 工程入口，主场景 `res://scenes/main.tscn` |
+| `MFL-html-main/` | 早期 Node.js 版本（历史参考，非当前主程序） |
 | `docs/` | 规则、概率、AI、Git 协作文档 |
-| `balance-2026-12-07/` | 平衡性配置实验包（独立脚本，不改主程序） |
-| `MFL多人斗地主-配置表.xlsx` | 人数/副数/地主数等规则配置 |
 
 ## 文档
 
@@ -51,17 +62,21 @@ npm test
 |---|---|
 | `AGENTS.md` | 项目总览、文件地图、协议、维护规则（先读这个） |
 | `NOTICE.md` | 开源声明与致谢：注明基于 summer581/ddz-html 框架二次开发 |
-| `docs/规则基线-已确认.md` | **权威规则基线**，规则冲突时以此为准 |
+| `docs/规则基线-已确认.md` | 规则基线，规则冲突时以此为准 |
 | `docs/概率模拟-标准局面.md` | 星炸/王炸概率与平衡参考 |
 | `docs/AI训练-标准局面-v3.md` | 当前 AI 指标与做法 |
 | `docs/GIT-协作指南.md` | 怎么用 git 和同学同步代码（新手向） |
 
+## 早期 Node.js 版本
+
+如果需要运行历史版本，需要 Node.js ≥ 18：
+
+```powershell
+cd MFL-html-main
+.\start.ps1            # 默认 http://localhost:3000/
+npm test
+```
+
 ## 开源声明
 
 本项目基于 [summer581/ddz-html](https://github.com/summer581/ddz-html) 的框架二次开发，原框架代码版权归原作者所有。完整声明与致谢见 [`NOTICE.md`](NOTICE.md)。
-
-## 协作
-
-代码用 git 管理，远端仓库在 GitHub。日常流程见 [`docs/GIT-协作指南.md`](docs/GIT-协作指南.md)。
-
-改代码前请先读 `AGENTS.md`；改动后跑 `npm test`，并同步更新 `AGENTS.md` 里的事实性描述。
