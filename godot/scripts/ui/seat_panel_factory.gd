@@ -3,6 +3,7 @@ extends RefCounted
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const AvatarView = preload("res://scripts/ui/avatar_view.gd")
+const LANDLORD_BADGE_TEXTURE: Texture2D = preload("res://art/asset/Sign/dizhu.png")
 
 
 static func occupied(
@@ -43,16 +44,38 @@ static func occupied(
 	layout.add_theme_constant_override("separation", 5)
 	panel.add_child(layout)
 
+	var avatar_size := 32.0 if compact else 44.0
+	var badge_size := 15.0 if compact else 22.0
 	var identity := VBoxContainer.new()
-	identity.custom_minimum_size.x = 32.0 if compact else 44.0
+	identity.custom_minimum_size.x = (
+		avatar_size + badge_size + 1.0 if is_landlord else avatar_size
+	)
 	identity.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	identity.add_theme_constant_override("separation", 1)
 	layout.add_child(identity)
-	var avatar_size := 32.0 if compact else 44.0
+	var avatar_row := HBoxContainer.new()
+	avatar_row.name = "AvatarRow"
+	avatar_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	avatar_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	avatar_row.add_theme_constant_override("separation", 1)
+	identity.add_child(avatar_row)
+	if is_landlord:
+		var badge := TextureRect.new()
+		badge.name = "LandlordBadge"
+		badge.texture = LANDLORD_BADGE_TEXTURE
+		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		badge.custom_minimum_size = Vector2(badge_size, badge_size)
+		badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		badge.tooltip_text = "地主"
+		avatar_row.add_child(badge)
+		panel.set_meta("landlord_badge", badge)
 	var avatar := AvatarView.new()
 	avatar.configure(player, avatar_size)
 	avatar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	identity.add_child(avatar)
+	avatar_row.add_child(avatar)
 	var score_label := UiTheme.make_label("", 8 if compact else 9, UiTheme.TABLE_ACCENT)
 	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	score_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -60,6 +83,7 @@ static func occupied(
 	score_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 	identity.add_child(score_label)
 	panel.set_meta("avatar", avatar)
+	panel.set_meta("avatar_row", avatar_row)
 	panel.set_meta("score_label", score_label)
 
 	var info := VBoxContainer.new()

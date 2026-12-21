@@ -1,9 +1,10 @@
 extends Control
-## 牌桌头像模块：所有玩家使用方形头像；房主显示 Demon Princess 贴图。
+## 牌桌头像模块：所有玩家使用方形头像；魔女皮肤（当前默认房主）显示 Demon Princess 贴图。
 ## 组件只负责绘制和贴图缓存，播放状态由 TableBoard 的 AvatarAnimation 统一管理。
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const AvatarAnimation = preload("res://scripts/ui/avatar_animation.gd")
+const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
 
 var _player: Dictionary = {}
 var _display_size := 30.0
@@ -25,7 +26,7 @@ func _ready() -> void:
 func configure(player: Dictionary, display_size: float) -> void:
 	_player = player.duplicate(true)
 	_display_size = maxf(12.0, display_size)
-	_is_host = bool(_player.get("isHost", false))
+	_is_host = ComboEffectModel.is_demon_princess(_player)
 	name = "AvatarView"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(_display_size, _display_size)

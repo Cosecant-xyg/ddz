@@ -16,6 +16,7 @@ const TableCenterView = preload("res://scripts/ui/table_center_view.gd")
 const TableOpenHandView = preload("res://scripts/ui/table_open_hand_view.gd")
 const TableComboChoiceView = preload("res://scripts/ui/table_combo_choice_view.gd")
 const AvatarAnimation = preload("res://scripts/ui/avatar_animation.gd")
+const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
 
 @onready var _table_area: Control = %TableArea
 @onready var _table_ring: Control = %TableRing
@@ -77,6 +78,7 @@ func render_state(
 ) -> void:
 	if state.get("roomCode") != _state.get("roomCode") or state.get("round") != _state.get("round"):
 		_fx_controller.gifts.reset()
+		_fx_controller.reset_combo_effects()
 		_avatar_animation.reset()
 		_last_avatar_action_seq = 0
 		_has_rendered_state = false
@@ -93,6 +95,7 @@ func render_state(
 		_hide_open_hand,
 		_emit_seat_right_clicked
 	)
+	_fx_controller.update_combo_effects(_state, _table_area, _felt_panel)
 	_update_host_avatar_action()
 	_sync_host_avatar()
 	_refresh_bottom_and_groups(seat_name)
@@ -244,7 +247,7 @@ func _host_seat() -> int:
 	if typeof(players) != TYPE_ARRAY:
 		return -1
 	for player in players:
-		if typeof(player) == TYPE_DICTIONARY and bool(player.get("isHost", false)):
+		if typeof(player) == TYPE_DICTIONARY and ComboEffectModel.is_demon_princess(player):
 			return int(player.get("seat", -1))
 	return -1
 
@@ -296,11 +299,21 @@ func _sync_host_avatar() -> void:
 			var candidate = panel.get_meta("avatar")
 			if candidate is Control:
 				_host_avatar = candidate
-				if not bool(_state.get("isHost", false)) \
+				if not _viewer_uses_demon_princess() \
 						and not _host_avatar.mouse_entered.is_connected(_on_host_avatar_mouse_entered):
 					_host_avatar.mouse_entered.connect(_on_host_avatar_mouse_entered)
 	_apply_avatar_animation_to_node()
 	_has_rendered_state = true
+
+
+func _viewer_uses_demon_princess() -> bool:
+	var viewer_seat := int(_state.get("viewerSeat", -1))
+	var players = _state.get("players", [])
+	if typeof(players) == TYPE_ARRAY:
+		for player in players:
+			if typeof(player) == TYPE_DICTIONARY and int(player.get("seat", -1)) == viewer_seat:
+				return ComboEffectModel.is_demon_princess(player)
+	return bool(_state.get("isHost", false))
 
 
 func _apply_avatar_animation_to_node() -> void:
@@ -425,6 +438,10 @@ func get_host_avatar() -> Control:
 
 func get_avatar_animation():
 	return _avatar_animation
+
+
+func get_combo_fx():
+	return _fx_controller.combo_fx
 
 
 func get_felt_panel() -> PanelContainer:

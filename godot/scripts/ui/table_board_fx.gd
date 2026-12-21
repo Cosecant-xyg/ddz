@@ -3,9 +3,11 @@ extends RefCounted
 ## 首帧不触发动画；headless 环境直接跳过视觉演出。
 
 const TableGiftFx = preload("res://scripts/ui/table_gift_fx.gd")
+const TableComboFx = preload("res://scripts/ui/table_combo_fx.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
 var gifts: TableGiftFx
+var combo_fx: TableComboFx
 var fx_layer: Control = null
 var last_bomb_signature := ""
 var dealt_round := -1
@@ -26,6 +28,9 @@ func build_fx_layer(table_area: Control) -> void:
 	gifts = TableGiftFx.new()
 	gifts.name = "GiftFx"
 	fx_layer.add_child(gifts)
+	combo_fx = TableComboFx.new()
+	combo_fx.name = "ComboFx"
+	fx_layer.add_child(combo_fx)
 
 
 static func bomb_signature_of(room_state: Dictionary) -> String:
@@ -157,3 +162,18 @@ func _play_deal_animation() -> void:
 		card_tween.tween_callback(func() -> void:
 			fx_layer.remove_child(card)
 			card.queue_free())
+
+
+func reset_combo_effects() -> void:
+	if combo_fx != null:
+		combo_fx.reset()
+
+
+func update_combo_effects(
+	room_state: Dictionary,
+	table_area: Control,
+	felt_panel: Control
+) -> void:
+	if combo_fx == null:
+		return
+	combo_fx.update_from_state(room_state, table_area, felt_panel)

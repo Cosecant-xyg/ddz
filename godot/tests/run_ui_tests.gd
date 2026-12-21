@@ -31,6 +31,7 @@ func _initialize() -> void:
 	await _test_room_management_ui()
 	await _test_feature_panel()
 	await _test_host_avatar_animation()
+	await _test_combo_effects_and_badge()
 	await _test_hand_hover_animation()
 	await _test_hand_drag_selection()
 	await _test_hand_centering()
@@ -1643,6 +1644,159 @@ func _make_avatar_test_state(
 	}
 	return next_state
 
+
+
+## 地主徽章与魔女牌型特效：头像左侧徽章、首次不补播、动作去重、切局/切房间重置。
+func _test_combo_effects_and_badge() -> void:
+	print("=== 地主徽章与魔女牌型特效 ===")
+	var server = GameServer.new()
+	var first = server.join({ "roomCode": "", "name": "房主", "playerId": "fx1", "mode": "classic3" })
+	if not bool(first.get("ok", false)):
+		_check(false, "牌型特效测试建房（%s）" % str(first.get("error", "")))
+		return
+	var code := str(first["roomCode"])
+	server.join({ "roomCode": code, "name": "玩家甲", "playerId": "fx2" })
+	server.join({ "roomCode": code, "name": "玩家乙", "playerId": "fx3" })
+	var room = server.rooms[code]
+	room.phase = "playing"
+	room.round = 1
+	var host_id := str(room.hostId)
+	var host_seat := int(room.seat_of(host_id))
+	var guest_seat := (host_seat + 1) % 3
+	room.set_landlord_seats([host_seat])
+	room.turnSeat = host_seat
+	var base_state := State.build_state(room, host_id)
+	var table = TableScene.instantiate()
+	root.add_child(table)
+	table.update_state(base_state)
+	await process_frame
+	await process_frame
+
+	var board = table.get_table_board()
+	var host_panel: Control = board.get_seat_panel(host_seat)
+	var guest_panel: Control = board.get_seat_panel(guest_seat)
+	_check(host_panel != null and host_panel.has_meta("landlord_badge"),
+		"地主席位在头像区创建地主徽章")
+	_check(guest_panel != null and not guest_panel.has_meta("landlord_badge"),
+		"非地主席位不显示地主徽章")
+	if host_panel != null and host_panel.has_meta("landlord_badge"):
+		var badge = host_panel.get_meta("landlord_badge")
+		var avatar = host_panel.get_meta("avatar", null)
+		_check(badge is TextureRect and badge.texture != null,
+			"地主徽章使用 Sign 贴图")
+		if badge is TextureRect and badge.texture != null:
+			_check(str(badge.texture.resource_path) == "res://art/asset/Sign/dizhu.png",
+				"地主徽章指向 dizhu.png")
+		if badge is Control and avatar is Control:
+			var badge_rect: Rect2 = badge.get_global_rect()
+			var avatar_rect: Rect2 = avatar.get_global_rect()
+			_check(badge_rect.end.x <= avatar_rect.position.x + 0.5,
+				"地主徽章位于头像左侧")
+			_check(absf(badge_rect.get_center().y - avatar_rect.get_center().y) <= 2.5,
+				"地主徽章与头像垂直对齐")
+			_check(badge_rect.size.x >= 14.0 and badge_rect.size.x <= 26.0
+					and badge_rect.size.y >= 14.0 and badge_rect.size.y <= 26.0,
+				"地主徽章大小适合席位头像")
+		var host_style = host_panel.get_theme_stylebox("panel")
+		_check(host_style is StyleBoxFlat and host_style.border_color == UiTheme.LANDLORD,
+			"地主徽章加入后保留黄色地主边框")
+
+	var fx = board.get_combo_fx()
+	_check(fx != null, "牌桌装配魔女牌型特效层")
+	if fx == null:
+		table.queue_free()
+		return
+	_check(int(fx.trigger_count) == 0 and fx.trigger_log.is_empty(),
+		"首次快照只建立基线，不补播历史牌型动画")
+
+	var plane_combo := {
+		"type": "plane", "key": "plane:2:none:4", "label": "飞机",
+		"a": 2, "b": 4, "attachType": "none",
+	}
+	var plane_state := _make_combo_test_state(base_state, 1, "play", host_seat, plane_combo)
+	table.update_state(plane_state)
+	await process_frame
+	_check(int(fx.trigger_count) == 1 and fx.trigger_log.size() == 1
+			and fx.trigger_log[0] == "fly",
+		"魔女打出飞机触发从左向右的飞行动画")
+	table.update_state(plane_state)
+	await process_frame
+	_check(int(fx.trigger_count) == 1,
+		"相同飞机状态刷新不会重复触发动画")
+
+	var rocket_combo := {
+		"type": "bomb", "bombKind": "king", "key": "king:3:2", "label": "王炸",
+		"m": 2, "bigCount": 1, "smallCount": 1,
+	}
+	var rocket_state := _make_combo_test_state(base_state, 2, "play", host_seat, rocket_combo)
+	table.update_state(rocket_state)
+	await process_frame
+	_check(int(fx.trigger_count) == 2 and fx.trigger_log.size() == 2
+			and fx.trigger_log[1] == "rocket",
+		"魔女打出王炸在出牌区左侧播放火箭动画")
+
+	var star_state := _make_combo_test_state(base_state, 3, "play", host_seat,
+		{ "type": "bomb", "bombKind": "star", "key": "star:4:3", "label": "4星炸" })
+	table.update_state(star_state)
+	await process_frame
+	_check(int(fx.trigger_count) == 2, "星炸不误播火箭动画")
+	var pair_state := _make_combo_test_state(base_state, 4, "play", host_seat,
+		{ "type": "pair", "key": "pair:3", "label": "对3" })
+	table.update_state(pair_state)
+	await process_frame
+	_check(int(fx.trigger_count) == 2, "普通牌型不误播牌型动画")
+	var guest_plane_state := _make_combo_test_state(base_state, 5, "play", guest_seat, plane_combo)
+	table.update_state(guest_plane_state)
+	await process_frame
+	_check(int(fx.trigger_count) == 2, "非魔女打出飞机不触发飞行动画")
+	var pass_state := _make_combo_test_state(base_state, 6, "pass", host_seat, null)
+	table.update_state(pass_state)
+	await process_frame
+	_check(int(fx.trigger_count) == 2, "不要牌不触发牌型动画")
+
+	# 切换局数时重置基线，旧动作不补播；新一局的新动作仍可正常触发。
+	var next_round_state := _make_combo_test_state(base_state, 7, "play", host_seat, plane_combo)
+	next_round_state["round"] = int(base_state.get("round", 0)) + 1
+	table.update_state(next_round_state)
+	await process_frame
+	_check(int(fx.trigger_count) == 2, "切换局数时重置牌型动画且不补播旧动作")
+	var next_round_action := _make_combo_test_state(next_round_state, 8, "play", host_seat, plane_combo)
+	table.update_state(next_round_action)
+	await process_frame
+	_check(int(fx.trigger_count) == 3 and fx.trigger_log[2] == "fly",
+		"新一局中的新飞机动作可再次触发飞行动画")
+
+	# 切换房间同样只重置基线，不把旧房间动作补播到新房间。
+	var other_room_state := _make_combo_test_state(next_round_action, 9, "play", host_seat, plane_combo)
+	other_room_state["roomCode"] = str(other_room_state.get("roomCode", "")) + "-other"
+	table.update_state(other_room_state)
+	await process_frame
+	_check(int(fx.trigger_count) == 3, "切换房间时重置牌型动画且不补播旧动作")
+	var other_room_action := _make_combo_test_state(other_room_state, 10, "play", host_seat, rocket_combo)
+	table.update_state(other_room_action)
+	await process_frame
+	_check(int(fx.trigger_count) == 4 and fx.trigger_log[3] == "rocket",
+		"切换房间后的新王炸动作仍可正常触发")
+	table.queue_free()
+
+
+func _make_combo_test_state(
+	base: Dictionary,
+	seq: int,
+	action_type: String,
+	actor_seat: int,
+	combo
+) -> Dictionary:
+	var next_state: Dictionary = base.duplicate(true)
+	next_state["lastActionSeq"] = seq
+	next_state["lastAction"] = {
+		"seq": seq,
+		"type": action_type,
+		"seat": actor_seat,
+		"round": int(next_state.get("round", 0)),
+	}
+	next_state["currentCombo"] = combo.duplicate(true) if typeof(combo) == TYPE_DICTIONARY else null
+	return next_state
 
 func _test_hand_centering() -> void:
 	print("=== 手牌居中 ===")
