@@ -131,3 +131,7 @@ static func _server(t) -> void:
 	var only := _parse(t, ["--account=x"])
 	t.eq(bool(only["auto"]), false, "只给身份不会自动进房")
 	t.eq(str(only["account"]), "x", "只给身份时仍会切换存档文件")
+	var prefill_port := _parse(t, ["--room=ABC123", "--port=28123"])
+	t.eq(bool(prefill_port["auto"]), false, "只预填房间码和端口不会自动进房")
+	t.eq(str(prefill_port["roomCode"]), "ABC123", "登录界面预填房间码")
+	t.eq(int(prefill_port["port"]), 28123, "登录界面预填自定义端口")
