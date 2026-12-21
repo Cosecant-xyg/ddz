@@ -50,6 +50,7 @@ static func join(room: Room, player_id: String, name: String, debug: bool = fals
 		return { "ok": false, "statusCode": 403, "error": "你已被主机移出该房间，不能再次加入" }
 
 	var timestamp := Room.now_ms() if now < 0 else now
+	var is_first_host: bool = room.hostId == null or room.hostId == ""
 	var existing = room.players.get(player_id)
 	var joined_while_ended := room.phase == "ended"
 	var clear_auto_restart := false
@@ -87,6 +88,7 @@ static func join(room: Room, player_id: String, name: String, debug: bool = fals
 			"connected": true,
 			"ready": true,
 			"isDebug": debug,
+			"isDemonPrincess": is_first_host,
 			"score": Room.INITIAL_SCORE,
 			"joinedAt": timestamp,
 		}
@@ -105,6 +107,8 @@ static func join(room: Room, player_id: String, name: String, debug: bool = fals
 			existing["score"] = Room.INITIAL_SCORE
 		if not existing.has("joinedAt"):
 			existing["joinedAt"] = timestamp
+		if not existing.has("isDemonPrincess"):
+			existing["isDemonPrincess"] = is_first_host or room.hostId == player_id
 		if room.hostId == null or room.hostId == "":
 			room.hostId = player_id
 		seat = int(existing["seat"])

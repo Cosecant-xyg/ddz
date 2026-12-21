@@ -45,8 +45,7 @@ static func is_demon_princess(player) -> bool:
 		if skin.is_empty():
 			continue
 		return _is_witch_skin_name(skin)
-	# 当前版本还没有正式皮肤字段，房主默认使用魔女皮肤。
-	return bool(data.get("isHost", false))
+	return false
 
 
 static func _is_witch_skin_name(raw: String) -> bool:

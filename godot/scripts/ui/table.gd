@@ -15,6 +15,7 @@ const TableNumberFormat = preload("res://scripts/ui/table_number_format.gd")
 const RulesModel = preload("res://scripts/ui/rules_modal_model.gd")
 const ScoreboardModel = preload("res://scripts/ui/scoreboard_model.gd")
 const TableExportModel = preload("res://scripts/ui/table_export_model.gd")
+const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
 
 var state: Dictionary = {}
 ## 兼容镜像：与 _play_controller.selected_ids 同步，供既有 UI 测试和旧调用读取。
@@ -69,6 +70,7 @@ func _ready() -> void:
 	_table_board.seat_right_clicked.connect(_on_seat_right_clicked)
 	# 旧客户端仍可能发送 renameBot；服务端会拒绝，界面不再提供改名入口。
 	_gift_popup.gift_selected.connect(_on_gift_selected)
+	_gift_popup.avatar_change_requested.connect(_on_avatar_change_requested)
 
 	_modal_layer = _modal_component.get_layer()
 	_modal_panel = _modal_component.get_panel()
@@ -294,6 +296,23 @@ func _on_seat_right_clicked(target_seat: int, anchor: Vector2) -> void:
 	_gift_controller.open_for_seat(state, target_seat, anchor, set_status_line)
 
 
+func _on_avatar_change_requested(target_seat: int) -> void:
+	var viewer_id := str(state.get("viewerId", ""))
+	for player in state.get("players", []):
+		if typeof(player) != TYPE_DICTIONARY:
+			continue
+		if int(player.get("seat", -1)) != target_seat:
+			continue
+		if viewer_id == "" or str(player.get("id", "")) != viewer_id \
+				or not bool(player.get("isHost", false)):
+			return
+		_send({
+			"action": "setAvatar",
+			"isDemonPrincess": not ComboEffectModel.is_demon_princess(player),
+		})
+		return
+
+
 func _close_gift_if_invalid() -> void:
 	_gift_controller.close_if_invalid(state)
 
@@ -308,32 +327,73 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
-	# 席位卡片内可能有“换位/踢出”等按钮，右键由牌桌统一命中头像区域。
 	if not (event is InputEventMouseButton) or not event.pressed \
-			or event.button_index != MOUSE_BUTTON_RIGHT:
+			or event.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		return
+	var mouse_event := event as InputEventMouseButton
 	if _table_board == null or _gift_popup == null:
 		return
 	if _modal_layer != null and _modal_layer.visible:
 		return
-	var point: Vector2 = (event as InputEventMouseButton).position
+	var point := mouse_event.position
+	if mouse_event.button_index == MOUSE_BUTTON_LEFT:
+		# 浮层外左键由其自身关闭，不让同一次点击又命中头像并重新打开。
+		if _gift_popup.is_open() or _gift_popup.was_closed_this_frame():
+			return
+		var owner_seat := _avatar_seat_at_point(point)
+		if owner_seat < 0:
+			return
+		var owner_player := _player_at_seat(owner_seat)
+		if owner_player.is_empty() or str(owner_player.get("id", "")) != str(state.get("viewerId", "")) \
+				or not bool(owner_player.get("isHost", false)):
+			return
+		var owner_avatar := _avatar_at_seat(owner_seat)
+		if owner_avatar == null:
+			return
+		var owner_anchor := owner_avatar.global_position + Vector2(owner_avatar.size.x, owner_avatar.size.y * 0.5)
+		_on_seat_right_clicked(owner_seat, owner_anchor)
+		get_viewport().set_input_as_handled()
+		return
+
+	# 席位卡片内可能有“换位/踢出”等按钮，右键由牌桌统一命中头像区域。
 	if _gift_popup.is_open() \
 			and _gift_popup.get_panel().get_global_rect().has_point(point):
 		return
-	var seat: int = int(_table_board.seat_at_global_point(point))
+	var seat := _avatar_seat_at_point(point)
 	if seat < 0:
 		if _gift_popup.is_open():
 			_gift_popup.hide_popup()
 		return
-	var seat_panel: Control = _table_board.get_seat_panel(seat)
-	var avatar := seat_panel.get_meta("avatar", null) as Control if seat_panel != null else null
-	if avatar == null or not avatar.get_global_rect().has_point(point):
-		if _gift_popup.is_open():
-			_gift_popup.hide_popup()
+	var avatar := _avatar_at_seat(seat)
+	if avatar == null:
 		return
-	var anchor: Vector2 = avatar.global_position + Vector2(avatar.size.x, avatar.size.y * 0.5)
+	var anchor := avatar.global_position + Vector2(avatar.size.x, avatar.size.y * 0.5)
 	_on_seat_right_clicked(seat, anchor)
 	get_viewport().set_input_as_handled()
+
+
+func _avatar_seat_at_point(point: Vector2) -> int:
+	var seat: int = int(_table_board.seat_at_global_point(point))
+	if seat < 0:
+		return -1
+	var avatar := _avatar_at_seat(seat)
+	if avatar == null or not avatar.get_global_rect().has_point(point):
+		return -1
+	return seat
+
+
+func _avatar_at_seat(seat: int) -> Control:
+	var seat_panel: Control = _table_board.get_seat_panel(seat)
+	if seat_panel == null:
+		return null
+	return seat_panel.get_meta("avatar", null) as Control
+
+
+func _player_at_seat(seat: int) -> Dictionary:
+	for player in state.get("players", []):
+		if typeof(player) == TYPE_DICTIONARY and int(player.get("seat", -1)) == seat:
+			return player
+	return {}
 
 
 func _on_gift_selected(target_seat: int, item_id: String) -> void:

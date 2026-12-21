@@ -291,6 +291,9 @@ func _host_finished_after_play(host_seat: int) -> bool:
 
 
 func _sync_host_avatar() -> void:
+	if _host_avatar != null and is_instance_valid(_host_avatar) \
+			and _host_avatar.mouse_entered.is_connected(_on_host_avatar_mouse_entered):
+		_host_avatar.mouse_entered.disconnect(_on_host_avatar_mouse_entered)
 	_host_avatar = null
 	var host_seat := _host_seat()
 	if host_seat >= 0:
@@ -298,10 +301,15 @@ func _sync_host_avatar() -> void:
 		if panel != null and panel.has_meta("avatar"):
 			var candidate = panel.get_meta("avatar")
 			if candidate is Control:
-				_host_avatar = candidate
-				if not _viewer_uses_demon_princess() \
-						and not _host_avatar.mouse_entered.is_connected(_on_host_avatar_mouse_entered):
-					_host_avatar.mouse_entered.connect(_on_host_avatar_mouse_entered)
+				var is_hero: bool = candidate.has_method("is_hero_avatar") \
+					and bool(candidate.call("is_hero_avatar"))
+				if is_hero:
+					_host_avatar = candidate
+					if not _viewer_uses_demon_princess() \
+							and not _host_avatar.mouse_entered.is_connected(_on_host_avatar_mouse_entered):
+						_host_avatar.mouse_entered.connect(_on_host_avatar_mouse_entered)
+	if _host_avatar == null:
+		_avatar_animation.reset()
 	_apply_avatar_animation_to_node()
 	_has_rendered_state = true
 
@@ -313,11 +321,14 @@ func _viewer_uses_demon_princess() -> bool:
 		for player in players:
 			if typeof(player) == TYPE_DICTIONARY and int(player.get("seat", -1)) == viewer_seat:
 				return ComboEffectModel.is_demon_princess(player)
-	return bool(_state.get("isHost", false))
+	return false
 
 
 func _apply_avatar_animation_to_node() -> void:
 	if _host_avatar == null or not is_instance_valid(_host_avatar):
+		return
+	if _host_avatar.has_method("is_hero_avatar") \
+			and not bool(_host_avatar.call("is_hero_avatar")):
 		return
 	if _host_avatar.has_method("apply_animation_state"):
 		_host_avatar.call(
@@ -328,6 +339,13 @@ func _apply_avatar_animation_to_node() -> void:
 
 
 func _on_host_avatar_mouse_entered() -> void:
+	if _host_avatar == null or not is_instance_valid(_host_avatar):
+		return
+	if _host_avatar.has_method("is_hero_avatar") \
+			and not bool(_host_avatar.call("is_hero_avatar")):
+		return
+	if _host_seat() < 0:
+		return
 	if _avatar_animation.play_hover(_hover_rng):
 		_apply_avatar_animation_to_node()
 

@@ -29,8 +29,8 @@ static func _skin_detection(t) -> void:
 		"中文皮肤名魔女可识别")
 	t.eq(ComboEffectModel.is_demon_princess({ "skin": "farmer", "isHost": true }), false,
 		"明确非魔女皮肤时不回退房主身份")
-	t.eq(ComboEffectModel.is_demon_princess({ "isHost": true }), true,
-		"当前版本房主默认回退为魔女")
+	t.eq(ComboEffectModel.is_demon_princess({ "isHost": true }), false,
+		"未携带头像字段的旧状态不会仅凭房主身份变成魔女")
 	t.eq(ComboEffectModel.is_demon_princess({}), false, "普通玩家不是魔女")
 	t.eq(ComboEffectModel.is_demon_princess(null), false, "空玩家不会误判为魔女")
 
@@ -43,9 +43,9 @@ static func _base_state(combo: Dictionary, actor_seat: int = 1, actor_host: bool
 		"lastAction": { "seq": seq, "type": "play", "seat": actor_seat, "round": 2 },
 		"currentCombo": combo,
 		"players": [
-			{ "seat": 0, "isHost": false },
-			{ "seat": 1, "isHost": actor_host },
-			{ "seat": 2, "isHost": false },
+			{ "seat": 0, "isHost": false, "isDemonPrincess": false },
+			{ "seat": 1, "isHost": actor_host, "isDemonPrincess": actor_host },
+			{ "seat": 2, "isHost": false, "isDemonPrincess": false },
 		],
 	}
 
@@ -57,6 +57,14 @@ static func _effect_mapping(t) -> void:
 	var rocket := _base_state({ "type": "bomb", "bombKind": "king", "key": "king:3:2" })
 	t.eq(ComboEffectModel.effect_for_state(rocket).get("effect", ""), "rocket",
 		"魔女打出王炸触发火箭动画")
+	var default_avatar_plane := _base_state({ "type": "plane", "key": "plane:2:none:4" })
+	default_avatar_plane["players"][1]["isDemonPrincess"] = false
+	t.eq(ComboEffectModel.effect_for_state(default_avatar_plane).is_empty(), true,
+		"房主切换默认头像后飞机不触发飞行动画")
+	var default_avatar_rocket := _base_state({ "type": "bomb", "bombKind": "king", "key": "king:3:2" })
+	default_avatar_rocket["players"][1]["isDemonPrincess"] = false
+	t.eq(ComboEffectModel.effect_for_state(default_avatar_rocket).is_empty(), true,
+		"房主切换默认头像后王炸不触发火箭动画")
 	var star := _base_state({ "type": "bomb", "bombKind": "star", "key": "star:4:3" })
 	t.eq(ComboEffectModel.effect_for_state(star).is_empty(), true,
 		"星炸不触发火箭动画")

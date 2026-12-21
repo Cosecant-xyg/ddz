@@ -23,9 +23,6 @@ func open_for_seat(
 	if _gift_popup == null:
 		return false
 	var items: Array = room_state.get("socialGiftItems", [])
-	if items.is_empty():
-		report_status.call("暂无可用礼物", false)
-		return false
 	if target_seat < 0:
 		return false
 	var target_player: Dictionary = {}
@@ -42,6 +39,12 @@ func open_for_seat(
 	if target_player_id == "":
 		return false
 	var can_gift := target_player_id != viewer_id
+	var can_change_avatar := viewer_id != "" \
+		and target_player_id == viewer_id \
+		and bool(target_player.get("isHost", false))
+	if items.is_empty() and not can_change_avatar:
+		report_status.call("暂无可用礼物", false)
+		return false
 	_target_seat = target_seat
 	_target_player_id = target_player_id
 	_viewer_id = viewer_id
@@ -51,9 +54,10 @@ func open_for_seat(
 		items,
 		anchor,
 		target_player,
-		can_gift
+		can_gift,
+		can_change_avatar
 	)
-	if not can_gift:
+	if not can_gift and not can_change_avatar:
 		report_status.call("这是你的头像，不能给自己送礼", false)
 	return true
 

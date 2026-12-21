@@ -158,6 +158,22 @@ static func set_ready(room: Room, player_id: String, body: Dictionary) -> Dictio
 	return _ok({ "ready": ready, "clearAutoRestart": not ready })
 
 
+## 房主切换 Demon Princess / 默认头像；显式 false 会覆盖默认皮肤回退。
+static func set_avatar(room: Room, player_id: String, body: Dictionary) -> Dictionary:
+	if room.hostId != player_id:
+		return _error("只有房主可以更换头像", 403)
+	var player = room.players.get(player_id)
+	if player == null:
+		return _error("玩家未在房间内", 403)
+	if not body.has("isDemonPrincess") \
+			or typeof(body.get("isDemonPrincess")) != TYPE_BOOL:
+		return _error("头像设置必须是布尔值", 400)
+	var value := bool(body.get("isDemonPrincess"))
+	player["isDemonPrincess"] = value
+	room.push_history("房主更换为%s头像" % ("魔女" if value else "默认"))
+	return _ok({ "isDemonPrincess": value })
+
+
 ## 返回 { "phaseBefore": 之前阶段, "markerFlow": 当前模式是否使用标记流程 }。
 static func start_round(room: Room, player_id: String, action: String) -> Dictionary:
 	var starting := action == "start"

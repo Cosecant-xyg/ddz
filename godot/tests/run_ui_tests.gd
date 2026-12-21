@@ -31,6 +31,7 @@ func _initialize() -> void:
 	await _test_room_management_ui()
 	await _test_feature_panel()
 	await _test_host_avatar_animation()
+	await _test_host_avatar_switching()
 	await _test_combo_effects_and_badge()
 	await _test_hand_hover_animation()
 	await _test_hand_drag_selection()
@@ -1644,6 +1645,135 @@ func _make_avatar_test_state(
 	}
 	return next_state
 
+
+
+## 房主头像切换：左键自己的头像打开信息，按钮发送切换，默认头像禁用所有魔女特效。
+func _test_host_avatar_switching() -> void:
+	print("=== 房主更换头像 ===")
+	var server = GameServer.new()
+	var first = server.join({ "roomCode": "", "name": "房主", "playerId": "av1", "mode": "classic3" })
+	if not bool(first.get("ok", false)):
+		_check(false, "头像切换测试建房（%s）" % str(first.get("error", "")))
+		return
+	var code := str(first["roomCode"])
+	server.join({ "roomCode": code, "name": "客人甲", "playerId": "av2" })
+	server.join({ "roomCode": code, "name": "客人乙", "playerId": "av3" })
+	var room = server.rooms[code]
+	var host_id := str(room.hostId)
+	var guest_id := str(room.seats[1])
+	var host_seat := int(room.seat_of(host_id))
+	var guest_seat := int(room.seat_of(guest_id))
+	_check(bool(room.players[host_id].get("isDemonPrincess", false)),
+		"新建房间的房主默认使用魔女头像")
+	_check(not bool(room.players[guest_id].get("isDemonPrincess", true)),
+		"新加入的非房主默认不使用魔女头像")
+
+	var table = TableScene.instantiate()
+	root.add_child(table)
+	var avatar_requests: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: avatar_requests.append(body))
+	table.update_state(State.build_state(room, host_id))
+	await process_frame
+	await process_frame
+	var board = table.get_table_board()
+	var host_avatar: Control = board.get_seat_panel(host_seat).get_meta("avatar")
+	_check(host_avatar != null and bool(host_avatar.call("is_hero_avatar")),
+		"房主默认头像渲染为 Demon Princess")
+	var left_click := InputEventMouseButton.new()
+	left_click.button_index = MOUSE_BUTTON_LEFT
+	left_click.pressed = true
+	left_click.position = host_avatar.get_global_rect().get_center()
+	table.call("_input", left_click)
+	await process_frame
+	var gift_popup = _ui_part(table, "_gift_popup")
+	_check(bool(gift_popup.visible) and gift_popup.get_target_seat() == host_seat,
+		"房主左键自己的头像打开个人信息")
+	var change_button: Button = gift_popup.get_change_avatar_button()
+	_check(change_button != null and change_button.visible and change_button.text == "更换头像",
+		"房主个人信息内显示更换头像按钮")
+	if change_button != null:
+		change_button.pressed.emit()
+	_check(not bool(gift_popup.visible), "点击更换头像后关闭信息浮层")
+	var avatar_request: Dictionary = {}
+	for body in avatar_requests:
+		if str(body.get("action", "")) == "setAvatar":
+			avatar_request = body
+	_check(avatar_request.get("action", "") == "setAvatar"
+			and avatar_request.get("isDemonPrincess", true) == false,
+		"更换头像按钮发送切换为默认头像的 setAvatar 请求")
+
+	# 右键自己的房主头像仍可打开个人信息。
+	await process_frame
+	host_avatar = board.get_seat_panel(host_seat).get_meta("avatar")
+	var right_click := InputEventMouseButton.new()
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	right_click.pressed = true
+	right_click.position = host_avatar.get_global_rect().get_center()
+	table.call("_input", right_click)
+	await process_frame
+	_check(bool(gift_popup.visible) and gift_popup.get_target_seat() == host_seat,
+		"房主右键自己的头像仍可打开信息")
+	_dismiss_gift_popup(gift_popup)
+
+	# 客人查看房主信息时不显示更换头像按钮。
+	table.update_state(State.build_state(room, guest_id))
+	await process_frame
+	await process_frame
+	host_avatar = board.get_seat_panel(host_seat).get_meta("avatar")
+	right_click.position = host_avatar.get_global_rect().get_center()
+	table.call("_input", right_click)
+	await process_frame
+	_check(bool(gift_popup.visible) and gift_popup.get_target_seat() == host_seat,
+		"客人右键房主头像打开其信息")
+	_check(not gift_popup.get_change_avatar_button().visible,
+		"非房主查看他人信息时不显示更换头像按钮")
+	_dismiss_gift_popup(gift_popup)
+
+	# 服务端动作切换为默认头像，状态投影保留显式 false。
+	var switched := Actions.handle(room, host_id, { "action": "setAvatar", "isDemonPrincess": false })
+	_check(bool(switched.get("ok", false)) and room.players[host_id]["isDemonPrincess"] == false,
+		"setAvatar 动作可将房主切换为默认头像")
+	table.update_state(State.build_state(room, host_id))
+	await process_frame
+	await process_frame
+	board = table.get_table_board()
+	var animation = board.get_avatar_animation()
+	var default_avatar: Control = board.get_seat_panel(host_seat).get_meta("avatar")
+	_check(default_avatar != null and not bool(default_avatar.call("is_hero_avatar")),
+		"房主切换默认头像后渲染普通线条头像")
+	_check(board.get_host_avatar() == null, "默认头像不再缓存为魔女头像节点")
+	_check(animation.is_idle(), "切换默认头像后头像动作回到 idle")
+	default_avatar.mouse_entered.emit()
+	_check(animation.is_idle(), "默认头像悬停不播放魔女动作")
+
+	var fx = board.get_combo_fx()
+	_check(fx != null and int(fx.trigger_count) == 0, "默认头像状态建立牌型特效基线")
+	if fx != null:
+		var plane_state := _make_combo_test_state(
+			State.build_state(room, host_id),
+			1,
+			"play",
+			host_seat,
+			{ "type": "plane", "key": "plane:2:none:4", "label": "飞机" }
+		)
+		table.update_state(plane_state)
+		await process_frame
+		var rocket_state := _make_combo_test_state(
+			State.build_state(room, host_id),
+			2,
+			"play",
+			host_seat,
+			{ "type": "bomb", "bombKind": "king", "key": "king:3:2", "label": "王炸" }
+		)
+		table.update_state(rocket_state)
+		await process_frame
+		_check(int(fx.trigger_count) == 0, "默认头像打出飞机和王炸都不触发魔女特效")
+
+	# 非房主仍无法通过动作接口更换头像。
+	var denied := Actions.handle(room, guest_id, { "action": "setAvatar", "isDemonPrincess": true })
+	_check(not bool(denied.get("ok", true)) and int(denied.get("statusCode", 0)) == 403,
+		"非房主发送 setAvatar 会被服务端拒绝")
+	table.queue_free()
 
 
 ## 地主徽章与魔女牌型特效：头像左侧徽章、首次不补播、动作去重、切局/切房间重置。

@@ -89,6 +89,7 @@ static func add_simulated_users(room, level: String = "classic") -> int:
 				"connected": true,
 				"ready": true,
 				"isBot": true,
+				"isDemonPrincess": false,
 				"aiLevel": level,
 				"score": room.INITIAL_SCORE,
 				"joinedAt": room.now_ms(),
