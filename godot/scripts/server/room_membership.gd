@@ -8,6 +8,11 @@ const Util = preload("res://scripts/core/util.gd")
 const ROOM_CODE_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
+static func generate_session_token() -> String:
+	var crypto := Crypto.new()
+	return crypto.generate_random_bytes(32).hex_encode()
+
+
 static func generate_room_code() -> String:
 	var code := ""
 	for _index in 6:
@@ -45,12 +50,26 @@ static func normalize_player_id(input) -> String:
 
 ## 将玩家加入现有房间。成功时直接完成座位、玩家和房间历史变更。
 ## 返回 clearAutoRestart=true 表示调用方需要取消服务端已安排的自动重开。
-static func join(room: Room, player_id: String, name: String, debug: bool = false, debug_specified: bool = false, now: int = -1) -> Dictionary:
+static func join(
+	room: Room,
+	player_id: String,
+	name: String,
+	debug: bool = false,
+	debug_specified: bool = false,
+	now: int = -1,
+	session_token: String = "",
+	enforce_session: bool = false,
+) -> Dictionary:
 	if room.kickedIds.has(player_id):
 		return { "ok": false, "statusCode": 403, "error": "你已被主机移出该房间，不能再次加入" }
 
 	var timestamp := Room.now_ms() if now < 0 else now
+	var is_first_host: bool = room.hostId == null or room.hostId == ""
 	var existing = room.players.get(player_id)
+	if existing != null and enforce_session:
+		var expected_token := str(existing.get("sessionToken", ""))
+		if expected_token == "" or session_token == "" or session_token != expected_token:
+			return { "ok": false, "statusCode": 403, "error": "会话凭据无效，请重新加入房间" }
 	var joined_while_ended := room.phase == "ended"
 	var clear_auto_restart := false
 	var seat := -1
@@ -82,11 +101,13 @@ static func join(room: Room, player_id: String, name: String, debug: bool = fals
 		room.seats[seat] = player_id
 		room.players[player_id] = {
 			"id": player_id,
+			"sessionToken": generate_session_token(),
 			"name": name,
 			"seat": seat,
 			"connected": true,
 			"ready": true,
 			"isDebug": debug,
+			"isDemonPrincess": is_first_host,
 			"score": Room.INITIAL_SCORE,
 			"joinedAt": timestamp,
 		}
@@ -105,6 +126,8 @@ static func join(room: Room, player_id: String, name: String, debug: bool = fals
 			existing["score"] = Room.INITIAL_SCORE
 		if not existing.has("joinedAt"):
 			existing["joinedAt"] = timestamp
+		if not existing.has("isDemonPrincess"):
+			existing["isDemonPrincess"] = is_first_host or room.hostId == player_id
 		if room.hostId == null or room.hostId == "":
 			room.hostId = player_id
 		seat = int(existing["seat"])
@@ -116,6 +139,7 @@ static func join(room: Room, player_id: String, name: String, debug: bool = fals
 		"ok": true,
 		"seat": seat,
 		"reconnected": existing != null,
+		"sessionToken": str(room.players[player_id].get("sessionToken", "")),
 		"clearAutoRestart": clear_auto_restart,
 	}
 

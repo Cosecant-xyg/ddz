@@ -19,6 +19,7 @@ static func run(t) -> bool:
 	_auto_restart(t)
 	_hints(t)
 	_turn_timeout(t)
+	_room_cleanup(t)
 	return true
 
 
@@ -27,6 +28,16 @@ static func _is_human(room: Room, seat: int) -> bool:
 		return false
 	var player = room.players.get(room.seats[seat])
 	return player != null and not bool(player.get("isBot", false))
+
+
+static func _room_cleanup(t) -> void:
+	var server := GameServer.new()
+	var stale := Room.new("STALE", "classic3")
+	stale.lastActivityAt = Room.now_ms() - GameServer.ROOM_IDLE_TIMEOUT_MS - 1
+	server.rooms[stale.code] = stale
+	var joined := server.join({ "roomCode": "FRESH", "name": "新玩家", "playerId": "fresh", "mode": "classic3" })
+	t.ok(bool(joined.get("ok", false)), "清理过期房间后仍可创建新房间")
+	t.ok(not server.rooms.has("STALE"), "无连接的过期房间会被清理")
 
 
 ## 替真人座位走一步（选地主/选组/选首家/出牌/不要），返回是否成功发送了动作。

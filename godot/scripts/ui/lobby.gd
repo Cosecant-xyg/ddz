@@ -2,10 +2,15 @@ extends Control
 ## 加入房间界面：节点结构位于 lobby.tscn，脚本只负责数据绑定与网络参数提交。
 
 signal submitted(body: Dictionary, host_local: bool)
+signal settings_requested
 
-const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const Modes = preload("res://scripts/core/modes.gd")
+const MAX_FORM_WIDTH := 760.0
+const FORM_SCROLL_MARGIN := 20.0
 
+@onready var _wallpaper: TextureRect = $Background
+@onready var _default_wallpaper: Texture2D = _wallpaper.texture
 @onready var _name_input: LineEdit = %NameInput
 @onready var _room_input: LineEdit = %RoomInput
 @onready var _mode_select: OptionButton = %ModeSelect
@@ -20,6 +25,10 @@ const Modes = preload("res://scripts/core/modes.gd")
 
 
 func _ready() -> void:
+	%PageScroll.resized.connect(_resize_form)
+	_resize_form.call_deferred()
+	_port_input.get_line_edit().add_theme_font_size_override("font_size", 20)
+	apply_art_assets()
 	_mode_select.clear()
 	for mode_id in Modes.public_mode_ids():
 		var mode := Modes.get_mode_config(mode_id)
@@ -27,16 +36,21 @@ func _ready() -> void:
 	_mode_select.item_selected.connect(func(_index: int) -> void: _refresh_mode_hint())
 	_join_button.pressed.connect(func() -> void: _submit(false))
 	_host_button.pressed.connect(func() -> void: _submit(true))
-	_apply_page_copy()
+	%SettingsButton.pressed.connect(settings_requested.emit)
 	_refresh_mode_hint()
 
 
-func _apply_page_copy() -> void:
-	var viewport_width := get_viewport_rect().size.x
-	if viewport_width < 980:
-		%Content.custom_minimum_size = Vector2(0, 720)
-		%Title.add_theme_font_size_override("font_size", 36)
-		%Description.add_theme_font_size_override("font_size", 16)
+func _resize_form() -> void:
+	var scroll: ScrollContainer = %PageScroll
+	var form: PanelContainer = %Form
+	form.custom_minimum_size.x = clampf(scroll.size.x - FORM_SCROLL_MARGIN, 0.0, MAX_FORM_WIDTH)
+
+
+func apply_art_assets() -> void:
+	_wallpaper.texture = ArtAssetStore.get_texture("background", _default_wallpaper)
+	var warning: Label = %ThemeWarning
+	warning.text = ArtAssetStore.theme_warning()
+	warning.visible = not warning.text.is_empty()
 
 
 func prefill(name_text: String, room_code: String, host: String, port: int) -> void:
@@ -56,7 +70,7 @@ func set_status(text: String, is_error: bool = false) -> void:
 	if not is_node_ready():
 		return
 	_status.text = text
-	_status.add_theme_color_override("font_color", UiTheme.DANGER if is_error else UiTheme.MUTED)
+	_status.theme_type_variation = &"TableAccentTag" if is_error else &"TableTag"
 
 
 func _submit(host_local: bool) -> void:

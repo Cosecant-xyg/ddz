@@ -70,16 +70,8 @@ func _clear() -> void:
 
 
 func _scoreboard_card(player: Dictionary) -> Control:
-	var style := UiTheme.panel_style(
-		UiTheme.TABLE_PANEL_SOFT,
-		UiTheme.TABLE_ACCENT if bool(player["current"]) else UiTheme.TABLE_LINE,
-		10
-	)
-	style.content_margin_left = 10.0
-	style.content_margin_right = 10.0
-	style.content_margin_top = 7.0
-	style.content_margin_bottom = 7.0
-	var panel := UiTheme.make_panel(style)
+	var panel := UiTheme.make_panel()
+	panel.theme_type_variation = &"TableInfoPanel"
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	panel.add_child(box)

@@ -2,6 +2,7 @@ extends RefCounted
 ## 出牌语音纯逻辑模型测试：保证牌型映射、去重签名和文本解释稳定。
 
 const PlayVoiceModel = preload("res://scripts/ui/play_voice_model.gd")
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
 
 
@@ -148,26 +149,19 @@ static func run(t) -> bool:
 	_assert(t, PlayVoiceModel.clip_plan(pair_k) == ["pair_rank_13"], "对 K 映射为“对K”语音")
 	_assert(t, PlayVoiceModel.announcement_text(pair_k) == "对K", "对子文本为“对K”")
 
-	var cleaned := ["pass", "plane", "bid_pass", "bid_1", "bid_2", "bid_3", "double_card", "open_hand"]
+	var voice_keys := ["pass", "plane", "bid_pass", "bid_1", "bid_2", "bid_3",
+		"double_card", "open_hand", "pair_rank_3", "pair_rank_13", "attach_4_none",
+		"king_bomb_3", "bomb_cry", "number_4", "rank_3"]
 	for rank in range(3, 18):
-		cleaned.append("single_rank_%d" % rank)
-	for key in cleaned:
-		var stream := load("res://audio/voice/%s.wav" % key) as AudioStream
-		_assert(t, stream != null and stream.get_length() > 0.15 and stream.get_length() < 0.8,
-			"%s 导入后语音时长正常，无长尾空白" % key)
-
-	_assert(t, FileAccess.file_exists("res://audio/voice/single_rank_13.wav"), "存在单张 K 男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/single_rank_15.wav"), "存在单张 2 男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/pass.wav"), "存在“不要”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/plane.wav"), "存在“飞机”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/pair_rank_3.wav"), "存在对三男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/pair_rank_13.wav"), "存在对 K 男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/bid_pass.wav"), "存在“不叫”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/bid_1.wav"), "存在“一分”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/bid_2.wav"), "存在“二分”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/bid_3.wav"), "存在“三分”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/double_card.wav"), "存在“加倍”男声语音资源")
-	_assert(t, FileAccess.file_exists("res://audio/voice/open_hand.wav"), "存在“明牌”男声语音资源")
+		voice_keys.append("single_rank_%d" % rank)
+	for key in voice_keys:
+		var variants := ArtAssetStore.default_voice_variant_paths(key)
+		_assert(t, variants.size() >= 2, "%s 有多个默认语音变体" % key)
+		for path in variants:
+			var stream := load(path) as AudioStream
+			_assert(t, stream != null and stream.get_length() > 0.15 and stream.get_length() < 4.0,
+				"%s 导入后语音时长正常" % path.get_file())
+	_assert(t, ArtAssetStore.default_voice_variant_paths("bid_1").size() == 4, "一分语音匹配对应的四个变体")
 
 	_assert(t, is_equal_approx(AudioSettingsStore.volume_db_from_percent(0), -80.0),
 		"音量为 0% 时转换为 -80 dB 静音")

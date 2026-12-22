@@ -3,7 +3,6 @@ extends VBoxContainer
 
 signal action_requested(body: Dictionary)
 signal gift_impact(item: String)
-signal bot_rename_requested(player: Dictionary)
 signal group_claim_requested(group_id: String)
 signal combo_choice_requested(key: String)
 signal seat_right_clicked(seat: int, anchor: Vector2)
@@ -16,6 +15,8 @@ const TableRoundView = preload("res://scripts/ui/table_round_view.gd")
 const TableCenterView = preload("res://scripts/ui/table_center_view.gd")
 const TableOpenHandView = preload("res://scripts/ui/table_open_hand_view.gd")
 const TableComboChoiceView = preload("res://scripts/ui/table_combo_choice_view.gd")
+const AvatarAnimation = preload("res://scripts/ui/avatar_animation.gd")
+const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
 
 @onready var _table_area: Control = %TableArea
 @onready var _table_ring: Control = %TableRing
@@ -26,8 +27,10 @@ const TableComboChoiceView = preload("res://scripts/ui/table_combo_choice_view.g
 @onready var _bottom_box: ScrollContainer = %BottomBox
 @onready var _bottom_toggle: Button = %BottomToggleButton
 @onready var _played_name: Label = %PlayedName
+@onready var _played_verb: Label = %PlayedVerb
 @onready var _played_row: HBoxContainer = %PlayedRow
 @onready var _played_combo: Label = %PlayedCombo
+@onready var _played_center: Control = %PlayedCenter
 @onready var _turn_timer_panel: PanelContainer = %TurnTimerPanel
 @onready var _turn_prompt: Label = %TurnPrompt
 @onready var _turn_seconds: Label = %TurnSeconds
@@ -47,9 +50,15 @@ var _bottom_expanded := false
 var _countdown_controller := TableCountdownController.new()
 var _fx_controller := TableBoardFx.new()
 var _interaction := TableBoardInteraction.new()
+var _avatar_animation := AvatarAnimation.new()
+var _host_avatar: Control = null
+var _has_rendered_state := false
+var _last_avatar_action_seq := 0
+var _hover_rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	_hover_rng.randomize()
 	_bottom_toggle.pressed.connect(toggle_bottom_cards)
 	_settlement_close_button.pressed.connect(_dismiss_settlement)
 	_table_area.resized.connect(_layout_round_seats)
@@ -71,6 +80,11 @@ func render_state(
 ) -> void:
 	if state.get("roomCode") != _state.get("roomCode") or state.get("round") != _state.get("round"):
 		_fx_controller.gifts.reset()
+		_fx_controller.reset_combo_effects()
+		_avatar_animation.reset()
+		_last_avatar_action_seq = 0
+		_has_rendered_state = false
+		_host_avatar = null
 	_state = state
 	_hide_open_hand()
 	TableRoundView.render(
@@ -81,9 +95,11 @@ func render_state(
 		_emit_action,
 		_show_open_hand,
 		_hide_open_hand,
-		_emit_seat_right_clicked,
-		bot_rename_requested.emit
+		_emit_seat_right_clicked
 	)
+	_fx_controller.update_combo_effects(_state, _table_area, _felt_panel)
+	_update_host_avatar_action()
+	_sync_host_avatar()
 	_refresh_bottom_and_groups(seat_name)
 	_refresh_played(seat_name)
 	_refresh_settlement(player_name_by_id, format_score)
@@ -117,6 +133,8 @@ func update_countdowns(delta: float = 0.0) -> void:
 		_seat_name_from_state
 	)
 	_interaction.tick(_state, _settlement_overlay, delta)
+	if _avatar_animation.tick(delta):
+		_apply_avatar_animation_to_node()
 
 
 func show_open_hand(seat: int, seat_panel: Control) -> void:
@@ -171,13 +189,22 @@ func _refresh_bottom_and_groups(seat_name: Callable) -> void:
 
 
 func _refresh_played(seat_name: Callable) -> void:
+	%PlayedCenter.visible = _state.get("phase", "waiting") != "waiting"
+	var has_cards := not (_state.get("currentCards", []) as Array).is_empty()
 	TableCenterView.render_played(
 		_played_name,
+		_played_verb,
 		_played_row,
 		_played_combo,
 		_state,
 		seat_name
 	)
+	_played_name.add_theme_font_size_override("font_size", 18 if not has_cards else 14)
+	_played_center.pivot_offset = _played_center.size * 0.5
+	_played_center.scale = Vector2(0.92, 0.92)
+	var tween := create_tween()
+	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(_played_center, "scale", Vector2.ONE, 0.24)
 	_sync_turn_countdown(seat_name)
 
 
@@ -224,6 +251,114 @@ func _show_open_hand(seat: int, seat_panel: Control) -> void:
 
 func _hide_open_hand() -> void:
 	TableOpenHandView.hide(_open_hand_popup, _open_hand_cards)
+
+
+func _host_seat() -> int:
+	var players = _state.get("players", [])
+	if typeof(players) != TYPE_ARRAY:
+		return -1
+	for player in players:
+		if typeof(player) == TYPE_DICTIONARY and ComboEffectModel.is_demon_princess(player):
+			return int(player.get("seat", -1))
+	return -1
+
+
+## 只补播第一次基线之后的新动作；对手动作只推进序号，不驱动房主动画。
+func _update_host_avatar_action() -> void:
+	var action = _state.get("lastAction", {})
+	var action_data: Dictionary = action if typeof(action) == TYPE_DICTIONARY else {}
+	var seq := int(action_data.get("seq", _state.get("lastActionSeq", 0)))
+	if not _has_rendered_state:
+		_last_avatar_action_seq = seq
+		return
+	if seq <= _last_avatar_action_seq:
+		return
+	_last_avatar_action_seq = seq
+	var host_seat := _host_seat()
+	if host_seat < 0 or int(action_data.get("seat", -1)) != host_seat:
+		return
+	var clip := ""
+	match str(action_data.get("type", "")):
+		"pass":
+			clip = "no"
+		"play":
+			clip = "over" if _host_finished_after_play(host_seat) else "come"
+	if not clip.is_empty():
+		_avatar_animation.play(clip, true)
+
+
+func _host_finished_after_play(host_seat: int) -> bool:
+	var finished_seats = _state.get("finishedSeats", [])
+	if typeof(finished_seats) == TYPE_ARRAY and finished_seats.has(host_seat):
+		return true
+	var players = _state.get("players", [])
+	if typeof(players) != TYPE_ARRAY:
+		return false
+	for player in players:
+		if typeof(player) != TYPE_DICTIONARY or int(player.get("seat", -1)) != host_seat:
+			continue
+		return int(player.get("cardCount", 0)) <= 0 or player.get("finishedPosition") != null
+	return false
+
+
+func _sync_host_avatar() -> void:
+	if _host_avatar != null and is_instance_valid(_host_avatar) \
+			and _host_avatar.mouse_entered.is_connected(_on_host_avatar_mouse_entered):
+		_host_avatar.mouse_entered.disconnect(_on_host_avatar_mouse_entered)
+	_host_avatar = null
+	var host_seat := _host_seat()
+	if host_seat >= 0:
+		var panel := get_seat_panel(host_seat)
+		if panel != null and panel.has_meta("avatar"):
+			var candidate = panel.get_meta("avatar")
+			if candidate is Control:
+				var is_hero: bool = candidate.has_method("is_hero_avatar") \
+					and bool(candidate.call("is_hero_avatar"))
+				if is_hero:
+					_host_avatar = candidate
+					if not _viewer_uses_demon_princess() \
+							and not _host_avatar.mouse_entered.is_connected(_on_host_avatar_mouse_entered):
+						_host_avatar.mouse_entered.connect(_on_host_avatar_mouse_entered)
+	if _host_avatar == null:
+		_avatar_animation.reset()
+	_apply_avatar_animation_to_node()
+	_has_rendered_state = true
+
+
+func _viewer_uses_demon_princess() -> bool:
+	var viewer_seat := int(_state.get("viewerSeat", -1))
+	var players = _state.get("players", [])
+	if typeof(players) == TYPE_ARRAY:
+		for player in players:
+			if typeof(player) == TYPE_DICTIONARY and int(player.get("seat", -1)) == viewer_seat:
+				return ComboEffectModel.is_demon_princess(player)
+	return false
+
+
+func _apply_avatar_animation_to_node() -> void:
+	if _host_avatar == null or not is_instance_valid(_host_avatar):
+		return
+	if _host_avatar.has_method("is_hero_avatar") \
+			and not bool(_host_avatar.call("is_hero_avatar")):
+		return
+	if _host_avatar.has_method("apply_animation_state"):
+		_host_avatar.call(
+			"apply_animation_state",
+			_avatar_animation.get_clip(),
+			_avatar_animation.get_frame()
+		)
+
+
+func _on_host_avatar_mouse_entered() -> void:
+	if _host_avatar == null or not is_instance_valid(_host_avatar):
+		return
+	if _host_avatar.has_method("is_hero_avatar") \
+			and not bool(_host_avatar.call("is_hero_avatar")):
+		return
+	if _host_seat() < 0:
+		return
+	if _avatar_animation.play_hover(_hover_rng):
+		_apply_avatar_animation_to_node()
 
 
 func _layout_round_seats() -> void:
@@ -324,6 +459,18 @@ func get_seat_panel(seat: int) -> Control:
 		if control != null and int(control.get_meta("seat", -1)) == seat:
 			return control
 	return null
+
+
+func get_host_avatar() -> Control:
+	return _host_avatar
+
+
+func get_avatar_animation():
+	return _avatar_animation
+
+
+func get_combo_fx():
+	return _fx_controller.combo_fx
 
 
 func get_felt_panel() -> PanelContainer:

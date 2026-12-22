@@ -37,6 +37,10 @@ static func build(room, viewer_id) -> Array:
 			"finishedPosition": room.finishedOrder.find(seat) + 1 if room.finishedOrder.has(seat) else null,
 			"isYou": player_id == viewer_id,
 			"isHost": room.hostId != null and room.hostId == player_id,
+			"isDemonPrincess": bool(player.get(
+				"isDemonPrincess",
+				room.hostId != null and room.hostId == player_id
+			)) if player != null else false,
 			"isReady": StateAbilities.player_is_ready(room, player_id),
 			"isBot": bool(player != null and player.get("isBot", false)),
 			"isDebug": bool(player != null and player.get("isDebug", false)),

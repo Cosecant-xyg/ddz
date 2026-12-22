@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scripts/ui/hand_view.gd" id="2_view"]
 
 [node name="HandPanel" type="PanelContainer"]
-custom_minimum_size = Vector2(0, 224)
+custom_minimum_size = Vector2(0, 165)
 size_flags_horizontal = 3
 theme_type_variation = &"TableChromePanel"
 script = ExtResource("1_hand")
@@ -36,26 +36,27 @@ theme_override_constants/separation = 12
 [node name="HandHint" type="Label" parent="HandBox/Footer"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
+theme_type_variation = &"TableTag"
 theme_override_font_sizes/font_size = 14
 text = "正在加入房间……"
-
-[node name="FooterSpacer" type="Control" parent="HandBox/Footer"]
-layout_mode = 2
-size_flags_horizontal = 3
+size_flags_horizontal = 0
 
 [node name="PreviewBar" type="HBoxContainer" parent="HandBox/Footer"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
 [node name="PreviewLabel" type="Label" parent="HandBox/Footer/PreviewBar"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.247, 0.502, 0.38, 1)
+theme_type_variation = &"TableTag"
 theme_override_font_sizes/font_size = 12
 text = "AI 已选牌"
+size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
 
 [node name="CancelPreviewButton" type="Button" parent="HandBox/Footer/PreviewBar"]
 unique_name_in_owner = true
@@ -67,7 +68,9 @@ text = "取消托管"
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(0.502, 0.357, 0.369, 1)
+theme_type_variation = &"TableTag"
 theme_override_font_sizes/font_size = 12
 text = ""
+custom_minimum_size = Vector2(320, 0)
+size_flags_horizontal = 0
 autowrap_mode = 2

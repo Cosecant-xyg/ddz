@@ -20,6 +20,8 @@ const BOT_ACTION_DELAY_MS := ServerTickScheduler.BOT_ACTION_DELAY_MS
 const AUTO_PLAY_DELAY_MS := ServerTickScheduler.AUTO_PLAY_DELAY_MS
 const AUTO_RESTART_DELAY_MS := ServerTickScheduler.AUTO_RESTART_DELAY_MS
 const TURN_TIMEOUT_MS := ServerTickScheduler.TURN_TIMEOUT_MS
+const MAX_ROOM_COUNT := 1000
+const ROOM_IDLE_TIMEOUT_MS := 30 * 60 * 1000
 
 var rooms: Dictionary = {}
 var _scheduler := ServerTickScheduler.new()
@@ -64,11 +66,29 @@ func _runtime(room: Room) -> Dictionary:
 	return _scheduler.runtime(room)
 
 
-func join(body: Dictionary) -> Dictionary:
-	var session := RoomSessionController.join(rooms, body)
+func _prune_inactive_rooms(now: int = -1) -> void:
+	var current := Room.now_ms() if now < 0 else now
+	var stale_codes: Array = []
+	for code in rooms.keys():
+		var room: Room = rooms[code]
+		if room.connections.is_empty() and current - room.lastActivityAt > ROOM_IDLE_TIMEOUT_MS:
+			stale_codes.append(code)
+	for code in stale_codes:
+		rooms.erase(code)
+		_scheduler.erase_room(code)
+
+
+func join(body: Dictionary, enforce_session: bool = false) -> Dictionary:
+	var now := Room.now_ms()
+	_prune_inactive_rooms(now)
+	var requested_code := RoomMembership.normalize_room_code(body.get("roomCode"))
+	if (requested_code == "" or not rooms.has(requested_code)) and rooms.size() >= MAX_ROOM_COUNT:
+		return { "ok": false, "statusCode": 503, "error": "房间数量已达到上限，请稍后再试" }
+	var session := RoomSessionController.join(rooms, body, now, enforce_session)
 	if not bool(session.get("ok", false)):
 		return session
 	var room: Room = session["room"]
+	room.lastActivityAt = now
 	if bool(session.get("created", false)):
 		_scheduler.ensure_runtime(room.code)
 	if bool(session.get("clearAutoRestart", false)):
@@ -84,6 +104,7 @@ func join(body: Dictionary) -> Dictionary:
 		"ok": true,
 		"roomCode": session["roomCode"],
 		"playerId": player_id,
+		"sessionToken": str(session.get("sessionToken", "")),
 		"seat": room.seat_of(player_id),
 		"state": state,
 	}
@@ -94,6 +115,7 @@ func leave(body: Dictionary) -> Dictionary:
 	if not bool(session.get("handled", false)):
 		return { "ok": true }
 	var room: Room = session["room"]
+	room.lastActivityAt = Room.now_ms()
 	if bool(session.get("clearAutoPlayPreview", false)):
 		_scheduler.clear_auto_play_timer(room)
 	if bool(session.get("clearAllAutoPlay", false)):
@@ -121,6 +143,9 @@ func leave(body: Dictionary) -> Dictionary:
 ## 动作编排由 ServerActionController 负责；这里只转发房间事件并返回响应。
 func handle_action(body: Dictionary) -> Dictionary:
 	var outcome := ServerActionController.handle(rooms, body, _scheduler, broadcast)
+	if outcome.has("room") and outcome["room"] != null:
+		var touched_room: Room = outcome["room"]
+		touched_room.lastActivityAt = Room.now_ms()
 	if outcome.has("roomEvent"):
 		var room_event_data: Dictionary = outcome["roomEvent"]
 		room_event.emit(

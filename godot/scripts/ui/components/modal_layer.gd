@@ -10,6 +10,7 @@ extends Control
 @onready var _body: VBoxContainer = %Body
 
 var _mode := ""
+var _previous_focus: Control
 const DEFAULT_PANEL_SIZE := Vector2(760, 560)
 
 
@@ -33,17 +34,24 @@ func _on_dim_input(event: InputEvent) -> void:
 
 
 func open(title_text: String, mode: String = "") -> VBoxContainer:
+	if not visible:
+		_previous_focus = get_viewport().gui_get_focus_owner()
 	_mode = mode
 	_panel.custom_minimum_size = DEFAULT_PANEL_SIZE
 	_title.text = title_text
 	clear_body()
 	visible = true
+	%Scroll.set_deferred("scroll_vertical", 0)
+	_close_button.grab_focus()
 	return _body
 
 
 func close() -> void:
 	visible = false
 	_mode = ""
+	if is_instance_valid(_previous_focus) and _previous_focus.is_visible_in_tree():
+		_previous_focus.grab_focus()
+	_previous_focus = null
 
 
 func is_open() -> bool:
@@ -140,7 +148,7 @@ func show_settings(
 	auto_hint_enabled: bool = false
 ) -> Control:
 	open("设置", "settings")
-	_panel.custom_minimum_size = Vector2(520, 500)
+	_panel.custom_minimum_size = Vector2(520, 530)
 	var settings := preload("res://scenes/components/table/settings_modal.tscn").instantiate()
 	_body.add_child(settings)
 	settings.render(volume_percent, effects_percent, latency_ms, room_state, auto_hint_enabled)

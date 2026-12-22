@@ -5,10 +5,10 @@ signal selection_changed(ids: Array)
 signal preview_cancel_requested
 
 const HandView = preload("res://scripts/ui/hand_view.gd")
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const TableActionsView = preload("res://scripts/ui/table_actions_view.gd")
 const TableCountdownView = preload("res://scripts/ui/table_countdown_view.gd")
 const TableHandInfoView = preload("res://scripts/ui/table_hand_info_view.gd")
-const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
 @onready var _hand_view: HandView = %HandView
 @onready var _hand_hint: Label = %HandHint
@@ -32,6 +32,7 @@ func _ready() -> void:
 
 
 func set_cards(cards: Array, selectable: bool = true) -> void:
+	_hand_view.set_display_mode(ArtAssetStore.hand_display_mode())
 	_hand_view.set_cards(cards, selectable)
 
 
@@ -72,6 +73,9 @@ func render_actions(
 		clear_selection,
 		toggle_autoplay
 	)
+	for child in _actions.get_children():
+		if child is Label:
+			child.theme_type_variation = &"TableTag"
 	return _play_button
 
 
@@ -91,6 +95,7 @@ func sync_preview(state: Dictionary) -> void:
 	_preview_deadline = int(result["clientDeadline"])
 	_preview_server_deadline = int(result["serverDeadline"])
 	_preview_base_text = str(result["baseText"])
+	_preview_label.tooltip_text = _preview_base_text
 
 
 func update_preview_countdown() -> void:
@@ -105,7 +110,11 @@ func update_preview_countdown() -> void:
 func set_tip(text: String, is_error: bool = false) -> void:
 	_tip_label.text = text
 	_tip_label.visible = not text.is_empty()
-	_tip_label.add_theme_color_override("font_color", UiTheme.TABLE_DANGER if is_error else UiTheme.TABLE_MUTED)
+	_tip_label.theme_type_variation = &"TableAccentTag" if is_error else &"TableTag"
+
+
+func art_assets_changed() -> void:
+	_hand_view.set_display_mode(ArtAssetStore.hand_display_mode())
 
 
 func get_hand_view() -> HandView:

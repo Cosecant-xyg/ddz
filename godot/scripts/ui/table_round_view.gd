@@ -13,8 +13,7 @@ static func render(
 	send_action: Callable,
 	show_open_hand: Callable,
 	hide_open_hand: Callable,
-	seat_right_clicked: Callable = func(_seat: int, _anchor: Vector2) -> void: pass,
-	rename_bot: Callable = Callable()
+	seat_right_clicked: Callable = func(_seat: int, _anchor: Vector2) -> void: pass
 ) -> void:
 	clear(seat_layer)
 	var can_manage := bool(state.get("canManageRoom", false))
@@ -24,6 +23,11 @@ static func render(
 	var players: Array = state.get("players", [])
 	var compact := players.size() >= 9
 	var viewer_seat := int(state.get("viewerSeat", -1))
+	var viewer_is_landlord := false
+	for candidate in players:
+		if int(candidate.get("seat", -1)) == viewer_seat:
+			viewer_is_landlord = bool(candidate.get("isLandlord", false))
+			break
 	var bids: Array = state.get("bids", [])
 	for player in players:
 		if typeof(player) != TYPE_DICTIONARY:
@@ -52,11 +56,11 @@ static func render(
 				compact,
 				viewer_seat,
 				bids,
+				viewer_is_landlord,
 				func(target_seat: int) -> void:
 					send_action.call({ "action": "moveSeat", "targetSeat": target_seat }),
 				func(target_seat: int) -> void:
-					send_action.call({ "action": "adminKick", "seat": target_seat }),
-				rename_bot if state.get("isHost", false) else Callable()
+					send_action.call({ "action": "adminKick", "seat": target_seat })
 			)
 		panel.set_meta("seat", seat)
 		seat_layer.add_child(panel)
@@ -116,6 +120,8 @@ static func layout(
 		panel.set_meta("ringIndex", int(ring_indices[index]))
 	var center: Vector2 = metrics["center"]
 	var felt_size: Vector2 = metrics["feltSize"]
+	if state.get("phase", "waiting") == "waiting":
+		felt_size = felt_panel.get_combined_minimum_size()
 	felt_panel.position = center - felt_size * 0.5
 	felt_panel.size = felt_size
 

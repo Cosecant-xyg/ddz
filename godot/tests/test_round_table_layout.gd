@@ -20,11 +20,25 @@ static func run(t) -> bool:
 
 
 static func _card_sizes(t) -> void:
-	t.eq(RoundTableLayout.seat_card_size(3), Vector2(148, 78), "3~4 人席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(5), Vector2(136, 72), "5~6 人席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(8), Vector2(126, 66), "7~8 人席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(10), Vector2(116, 62), "9~10 人席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(12), Vector2(104, 58), "12 人席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(3), Vector2(148, 108), "3~12 人统一席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(5), Vector2(148, 108), "5~6 人统一席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(8), Vector2(148, 108), "7~8 人统一席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(10), Vector2(148, 108), "9~10 人统一席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(12), Vector2(148, 108), "12 人统一席位尺寸")
+	var layout := RoundTableLayout.calculate(Vector2(1600, 900), 12, 0)
+	var positions: Array = layout["seatPositions"]
+	var top_count := 0
+	var left_count := 0
+	var right_count := 0
+	for index in range(1, positions.size()):
+		var position: Vector2 = positions[index]
+		if position.y < 180.0:
+			top_count += 1
+		elif position.x < 220.0:
+			left_count += 1
+		elif position.x > 1380.0:
+			right_count += 1
+	t.eq(top_count > 0 and left_count > 0 and right_count > 0, true, "12 人席位分布到顶部和两侧")
 
 
 static func _viewer_at_bottom(t) -> void:

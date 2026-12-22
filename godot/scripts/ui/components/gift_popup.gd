@@ -3,6 +3,7 @@ extends Control
 ## 只负责展示个人信息、礼物目录与发出选择信号，不直接发送网络动作。
 
 signal gift_selected(target_seat: int, item_id: String)
+signal avatar_change_requested(target_seat: int)
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const TableNumberFormat = preload("res://scripts/ui/table_number_format.gd")
@@ -18,6 +19,7 @@ const ITEM_HEIGHT := 26.0
 @onready var _close_button: Button = %CloseButton
 @onready var _profile_panel: PanelContainer = %ProfilePanel
 @onready var _profile_rows: GridContainer = %ProfileRows
+@onready var _change_avatar_button: Button = %ChangeAvatarButton
 @onready var _score_value: Label = %ScoreValue
 @onready var _gift_bar: PanelContainer = %GiftBar
 @onready var _gift_scroll: ScrollContainer = %GiftScroll
@@ -28,13 +30,16 @@ var _target_name := ""
 var _items: Array = []
 var _items_rendered := false
 var _can_gift := true
+var _can_change_avatar := false
 var _opened_frame := -1
+var _closed_frame := -1
 
 
 func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_close_button.pressed.connect(hide_popup)
+	_change_avatar_button.pressed.connect(_on_change_avatar_pressed)
 	_panel.gui_input.connect(_on_panel_input)
 	var close_style := StyleBoxFlat.new()
 	close_style.bg_color = Color(0, 0, 0, 0)
@@ -57,11 +62,14 @@ func show_for(
 	items: Array,
 	anchor_global: Vector2,
 	target_player: Dictionary = {},
-	can_gift: bool = true
+	can_gift: bool = true,
+	can_change_avatar: bool = false
 ) -> void:
 	_target_seat = target_seat
 	_target_name = target_name
 	_can_gift = can_gift
+	_can_change_avatar = can_change_avatar
+	_change_avatar_button.visible = can_change_avatar
 	_title.text = "%s 的个人信息" % target_name
 	_score_value.text = TableNumberFormat.format_score(target_player.get("score", 0))
 	if not _items_rendered or _items != items:
@@ -81,6 +89,11 @@ func hide_popup() -> void:
 	visible = false
 	_target_seat = -1
 	_target_name = ""
+	_closed_frame = Engine.get_process_frames()
+
+
+func was_closed_this_frame() -> bool:
+	return _closed_frame == Engine.get_process_frames()
 
 
 func is_open() -> bool:
@@ -125,6 +138,10 @@ func get_gift_scroll() -> ScrollContainer:
 
 func get_close_button() -> Button:
 	return _close_button
+
+
+func get_change_avatar_button() -> Button:
+	return _change_avatar_button
 
 
 func _render_items(items: Array) -> void:
@@ -186,6 +203,14 @@ func _install_scrollbar_style() -> void:
 		bar.add_theme_stylebox_override(key, grabber_style.duplicate())
 	bar.add_theme_stylebox_override("grabber_hover", grabber_hover)
 	bar.add_theme_stylebox_override("grabber_pressed", grabber_pressed)
+
+
+func _on_change_avatar_pressed() -> void:
+	var seat := _target_seat
+	if seat < 0:
+		return
+	hide_popup()
+	avatar_change_requested.emit(seat)
 
 
 func _on_item_pressed(item_id: String) -> void:

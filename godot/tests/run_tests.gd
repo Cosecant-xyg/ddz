@@ -13,6 +13,8 @@ const MODULES: Array = [
 	preload("res://tests/test_launch_args.gd"),
 	preload("res://tests/test_protocol.gd"),
 	preload("res://tests/test_play_voice_model.gd"),
+	preload("res://tests/test_avatar_animation.gd"),
+	preload("res://tests/test_combo_effect_model.gd"),
 	preload("res://tests/test_round_table_layout.gd"),
 	preload("res://tests/test_table_counter_view.gd"),
 	preload("res://tests/test_table_history_view.gd"),

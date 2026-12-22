@@ -1,0 +1,80 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/about_settings.gd" id="1_about"]
+
+[node name="AboutSettings" type="VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 14
+script = ExtResource("1_about")
+
+[node name="ProjectTitle" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 22
+text = "MFL 斗地主"
+
+[node name="ProjectDescription" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 14
+text = "Godot 多人斗地主项目"
+
+[node name="VersionLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 13
+text = "当前版本"
+
+[node name="RepositoryHeading" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 16
+text = "项目主页"
+
+[node name="OpenGitHubButton" type="LinkButton" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableTextButton"
+text = "github.com/Cosecant-xyg/ddz"
+underline = 0
+
+[node name="UpdateHeading" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 16
+text = "程序更新"
+
+[node name="UpdateHint" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 13
+text = "从 GitHub Releases 检查当前平台版本，并在下载后校验 SHA-256。"
+autowrap_mode = 3
+
+[node name="CheckUpdatesButton" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_type_variation = &"TableButton"
+text = "检测更新"
+
+[node name="UpdateProgress" type="ProgressBar" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+show_percentage = false
+
+[node name="UpdateStatusLabel" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 13
+text = "尚未检查更新。"
+autowrap_mode = 3
+
+[node name="SecurityHint" type="Label" parent="."]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 12
+text = "更新包只接受项目 Release 中声明并匹配的 SHA-256。当前程序不会在运行中强行覆盖自身文件。"
+autowrap_mode = 3

@@ -47,12 +47,11 @@ static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) ->
 				position = bottom_center
 			else:
 				var t := 0.5
-				if viewer_seat >= 0:
-					if total > 2:
-						t = float(order_index - 1) / float(total - 2)
+				if viewer_seat >= 0 and total > 2:
+					position = _multi_side_position(u_rect, order_index, total)
 				else:
 					t = float(order_index) / float(total - 1)
-				position = point_on_polyline(u_path, t)
+					position = point_on_polyline(u_path, t)
 		seat_positions.append(position)
 		seat_angles.append((position - center).angle())
 		ring_indices.append(order_index)
@@ -76,17 +75,23 @@ static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) ->
 	}
 
 
-static func seat_card_size(total: int) -> Vector2:
-	if total <= 4:
-		return Vector2(148, 78)
-	if total <= 6:
-		return Vector2(136, 72)
-	if total <= 8:
-		return Vector2(126, 66)
-	if total <= 10:
-		return Vector2(116, 62)
-	return Vector2(104, 58)
+static func seat_card_size(_total: int) -> Vector2:
+	return Vector2(148, 108)
 
+
+static func _multi_side_position(rect: Rect2, order_index: int, total: int) -> Vector2:
+	var others := total - 1
+	var fraction := float(order_index - 1) / float(maxi(1, others - 1))
+	if others <= 2:
+		return Vector2(rect.position.x if order_index == 1 else rect.end.x, rect.position.y + rect.size.y * 0.52)
+	if fraction <= 0.34:
+		var local := fraction / 0.34
+		return Vector2(rect.position.x, lerpf(rect.end.y, rect.position.y, local))
+	if fraction <= 0.66:
+		var local := (fraction - 0.34) / 0.32
+		return Vector2(lerpf(rect.position.x, rect.end.x, local), rect.position.y)
+	var local := (fraction - 0.66) / 0.34
+	return Vector2(rect.end.x, lerpf(rect.position.y, rect.end.y, local))
 
 ## 生成从左侧底部上行、经过顶部、再沿右侧下行的 U 形折线，供席位采样与测试。
 static func u_shape_points(rect: Rect2, corner_radius: float, segments_per_corner: int = 8) -> PackedVector2Array:

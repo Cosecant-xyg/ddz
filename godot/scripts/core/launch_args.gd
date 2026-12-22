@@ -94,6 +94,8 @@ static func parse(args: PackedStringArray) -> Dictionary:
 			result["port"] = explicit_port
 		return result
 	if not wants_room:
+		if explicit_port > 0:
+			result["port"] = explicit_port
 		return result
 	if explicit_port > 0:
 		result["port"] = explicit_port

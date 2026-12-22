@@ -16,6 +16,7 @@ static func run(t) -> bool:
 	_rejections(t)
 	_leave(t)
 	_disconnect(t)
+	_ready_auto_sync(t)
 	return true
 
 
@@ -38,6 +39,7 @@ static func _join_and_reconnect(t) -> void:
 	t.eq(room.hostId, "p1", "首名玩家成为主机")
 	t.eq(room.players["p1"]["joinedAt"], 1000, "加入时间使用注入值")
 	t.eq(room.players["p1"]["isDebug"], true, "首次加入记录调试标记")
+	t.eq(room.players["p1"]["isDemonPrincess"], true, "首名房主默认使用魔女头像")
 
 	var reconnect := RoomMembership.join(room, "p1", "甲改名", false, true, 2000)
 	t.eq(reconnect["ok"], true, "重连成功")
@@ -47,6 +49,9 @@ static func _join_and_reconnect(t) -> void:
 	t.eq(room.players["p1"]["isDebug"], false, "重连可覆盖调试标记")
 	t.eq(room.players["p1"]["joinedAt"], 1000, "重连不覆盖首次加入时间")
 	t.eq(room.player_count(), 1, "重连不新增成员")
+	room.players["p1"]["isDemonPrincess"] = false
+	RoomMembership.join(room, "p1", "甲改名", false, false, 2500)
+	t.eq(room.players["p1"]["isDemonPrincess"], false, "重连不覆盖房主已选头像")
 
 	var plain_reconnect := RoomMembership.join(room, "p1", "甲改名", false, false, 3000)
 	t.eq(room.players["p1"]["isDebug"], false, "未传调试字段时保留现有调试标记")

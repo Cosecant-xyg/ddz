@@ -104,6 +104,7 @@ var autoRestartAt := 0
 var setupLoggedRound := 0
 var lowCardCounts: Array = []
 var createdAt := 0
+var lastActivityAt := 0
 
 ## AI 手牌特征（ai/evaluate.gd 的 hand_features）；置空时相关 AI 决策直接跳过。
 var handFeatures: Callable = Evaluate.hand_features
@@ -131,6 +132,7 @@ func _init(p_code: String = "", p_mode_id: String = "classic3") -> void:
 	bombsPlayed = Util.filled(seat_count, 0)
 	lowCardCounts = Util.filled(seat_count, null)
 	createdAt = now_ms()
+	lastActivityAt = createdAt
 
 
 static func now_ms() -> int:

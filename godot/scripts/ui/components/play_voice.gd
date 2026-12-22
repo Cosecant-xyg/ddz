@@ -4,7 +4,7 @@ extends Node
 
 const PlayVoiceModel = preload("res://scripts/ui/play_voice_model.gd")
 const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
-const VOICE_DIR := "res://audio/voice/"
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 
 @onready var effects = %TableSounds
 @onready var _player: AudioStreamPlayer = %Player
@@ -15,7 +15,6 @@ var _last_signature := ""
 var _current_plan: Array[String] = []
 var _pending_clips: Array[String] = []
 var _announcement_count := 0
-var _stream_cache: Dictionary = {}
 var _volume_percent: int = AudioSettingsStore.DEFAULT_VOLUME_PERCENT
 
 
@@ -77,7 +76,7 @@ func _play_next_clip() -> void:
 		return
 	while not _pending_clips.is_empty():
 		var clip_name: String = _pending_clips.pop_front()
-		var stream = _load_clip(clip_name)
+		var stream := ArtAssetStore.load_voice(clip_name)
 		if stream == null:
 			continue
 		_player.stream = stream
@@ -87,16 +86,6 @@ func _play_next_clip() -> void:
 			return
 		_player.play()
 		return
-
-
-func _load_clip(clip_name: String):
-	var path := VOICE_DIR + clip_name + ".wav"
-	if _stream_cache.has(path):
-		return _stream_cache[path]
-	var stream = load(path)
-	if stream != null:
-		_stream_cache[path] = stream
-	return stream
 
 
 func _on_player_finished() -> void:

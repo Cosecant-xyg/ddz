@@ -67,18 +67,18 @@ func render_scoreboard(room_state: Dictionary) -> void:
 
 
 func open_settings(
+	layer: Control,
 	latency_ms: int = -1,
 	room_state: Dictionary = {},
 	auto_hint_enabled: bool = false,
 	on_auto_hint_changed: Callable = Callable(),
-	on_test_config_submitted: Callable = Callable()
+	on_test_config_submitted: Callable = Callable(),
+	on_appearance_changed: Callable = Callable()
 ) -> void:
-	if _modal_component == null:
-		return
-	if _play_voice == null:
+	if layer == null or _play_voice == null:
 		return
 	var effects = _play_voice.effects
-	var settings = _modal_component.show_settings(
+	var settings = layer.show_settings(
 		_play_voice.get_volume_percent(),
 		effects.volume_percent,
 		latency_ms,
@@ -87,6 +87,8 @@ func open_settings(
 	)
 	settings.volume_changed.connect(_play_voice.set_volume_percent)
 	settings.effects_changed.connect(effects.set_volume_percent)
+	if on_appearance_changed.is_valid():
+		settings.appearance_changed.connect(on_appearance_changed)
 	if on_auto_hint_changed.is_valid():
 		settings.auto_hint_changed.connect(on_auto_hint_changed)
 	if on_test_config_submitted.is_valid():

@@ -163,7 +163,7 @@ static func build(
 
 	if (phase == "waiting" or phase == "ended") and bool(state.get("canManageRoom", false)):
 		var add_ai := UiTheme.make_table_button("添加经典AI")
-		add_ai.tooltip_text = "用原始策略补齐空位，点击 AI 席位可改名"
+		add_ai.tooltip_text = "用原始策略补齐空位"
 		add_ai.pressed.connect(func() -> void:
 			send_action.call({ "action": "addBots" }))
 		actions.add_child(add_ai)

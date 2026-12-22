@@ -1,21 +1,6 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/table_board.gd" id="1_board"]
-
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_timer_bg"]
-bg_color = Color(0.34, 0.18, 0.17, 0.28)
-corner_radius_top_left = 99
-corner_radius_top_right = 99
-corner_radius_bottom_right = 99
-corner_radius_bottom_left = 99
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_timer_fill"]
-bg_color = Color(0.86, 0.46, 0.36, 1)
-corner_radius_top_left = 99
-corner_radius_top_right = 99
-corner_radius_bottom_right = 99
-corner_radius_bottom_left = 99
 
 
 [node name="TableBoard" type="VBoxContainer"]
@@ -71,9 +56,17 @@ theme_override_constants/separation = 8
 [node name="PlayedName" type="Label" parent="TableArea/FeltPanel/Felt/TrickHeader"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.38, 0.29, 0.29, 1)
-theme_override_font_sizes/font_size = 13
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 18
 text = "本轮未开牌"
+[node name="PlayedVerb" type="Label" parent="TableArea/FeltPanel/Felt/TrickHeader"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 14
+text = "出牌"
+
 [node name="TrickSpacer" type="Control" parent="TableArea/FeltPanel/Felt/TrickHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -85,10 +78,6 @@ layout_mode = 2
 size_flags_horizontal = 0
 tooltip_text = "查看地主牌"
 theme_type_variation = &"TableTextButton"
-theme_override_colors/font_color = Color(0.36, 0.16, 0.2, 1)
-theme_override_colors/font_hover_color = Color(0.55, 0.22, 0.28, 1)
-theme_override_colors/font_pressed_color = Color(0.44, 0.16, 0.22, 1)
-theme_override_colors/font_focus_color = Color(0.36, 0.16, 0.2, 1)
 theme_override_font_sizes/font_size = 12
 text = "地主牌 ▸"
 [node name="TurnTimerPanel" type="PanelContainer" parent="TableArea/FeltPanel/Felt/TrickHeader"]
@@ -108,13 +97,13 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.55, 0.25, 0.24, 1)
+theme_type_variation = &"TableAccentLabel"
 theme_override_font_sizes/font_size = 13
 text = ""
 [node name="TurnSeconds" type="Label" parent="TableArea/FeltPanel/Felt/TrickHeader/TurnTimerPanel/TurnTimerBox/TurnTimerText"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.25, 0.24, 1)
+theme_type_variation = &"TableAccentLabel"
 theme_override_font_sizes/font_size = 19
 text = "剩余 30 秒"
 horizontal_alignment = 2
@@ -123,11 +112,10 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(180, 4)
 layout_mode = 2
 mouse_filter = 2
-theme_override_styles/background = SubResource("StyleBoxFlat_timer_bg")
-theme_override_styles/fill = SubResource("StyleBoxFlat_timer_fill")
 max_value = 100.0
 value = 100.0
 show_percentage = false
+theme_type_variation = &"TableProgress"
 [node name="BottomCardsPanel" type="PanelContainer" parent="TableArea"]
 unique_name_in_owner = true
 visible = false
@@ -158,6 +146,7 @@ visible = false
 layout_mode = 2
 theme_override_constants/separation = 6
 [node name="PlayedCenter" type="VBoxContainer" parent="TableArea/FeltPanel/Felt"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 8
@@ -176,7 +165,7 @@ theme_override_constants/separation = -15
 [node name="PlayedCombo" type="Label" parent="TableArea/FeltPanel/Felt/PlayedCenter"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.25, 0.24, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
 [node name="ComboBox" type="VBoxContainer" parent="TableArea/FeltPanel/Felt"]
@@ -197,7 +186,7 @@ theme_override_constants/separation = 5
 [node name="OpenHandTitle" type="Label" parent="TableArea/OpenHandPopup/OpenHandBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.25, 0.24, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 12
 text = "明牌"
 mouse_filter = 2
@@ -252,7 +241,7 @@ theme_override_constants/separation = 8
 [node name="SettlementTitle" type="Label" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel/SettlementMargin/SettlementLayout/SettlementHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
+theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 18
 text = "本局结算"
 
@@ -262,10 +251,6 @@ custom_minimum_size = Vector2(64, 30)
 layout_mode = 2
 tooltip_text = "关闭结算"
 theme_type_variation = &"TableSoftButton"
-theme_override_colors/font_color = Color(0.349, 0.204, 0.22, 1)
-theme_override_colors/font_hover_color = Color(0.55, 0.22, 0.28, 1)
-theme_override_colors/font_pressed_color = Color(0.32, 0.13, 0.17, 1)
-theme_override_colors/font_focus_color = Color(0.349, 0.204, 0.22, 1)
 theme_override_font_sizes/font_size = 13
 text = "关闭"
 

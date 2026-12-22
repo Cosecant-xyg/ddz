@@ -1,9 +1,6 @@
 extends RefCounted
 ## 手牌底部信息：汇总玩家身份、手牌数量、托管和选牌状态。
 
-const UiTheme = preload("res://scripts/ui/ui_theme.gd")
-
-
 static func render(
 	label: Label,
 	state: Dictionary,

@@ -4,8 +4,10 @@ extends Control
 
 signal action_requested(body: Dictionary)
 signal leave_requested
+signal appearance_changed(refresh_assets: bool)
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const TableBoard = preload("res://scripts/ui/components/table_board.gd")
 const TablePlayController = preload("res://scripts/ui/table_play_controller.gd")
 const TableModalController = preload("res://scripts/ui/table_modal_controller.gd")
@@ -15,6 +17,7 @@ const TableNumberFormat = preload("res://scripts/ui/table_number_format.gd")
 const RulesModel = preload("res://scripts/ui/rules_modal_model.gd")
 const ScoreboardModel = preload("res://scripts/ui/scoreboard_model.gd")
 const TableExportModel = preload("res://scripts/ui/table_export_model.gd")
+const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
 
 var state: Dictionary = {}
 ## 兼容镜像：与 _play_controller.selected_ids 同步，供既有 UI 测试和旧调用读取。
@@ -30,6 +33,8 @@ var _gift_controller := TableGiftController.new()
 var _latency_ms := -1
 var _auto_hint_enabled := false
 
+@onready var _background: TextureRect = $Background
+@onready var _default_background: Texture2D = _background.texture
 @onready var _top_bar = %TopBar
 @onready var _table_board = %TableBoard
 @onready var _rail_scrim: ColorRect = %RailScrim
@@ -43,6 +48,8 @@ var _auto_hint_enabled := false
 
 
 func _ready() -> void:
+	theme = UiTheme.make_theme()
+	apply_art_assets()
 	_top_bar.rules_requested.connect(_open_rules)
 	_top_bar.settings_requested.connect(_open_settings)
 	_top_bar.leave_requested.connect(func() -> void: leave_requested.emit())
@@ -67,13 +74,17 @@ func _ready() -> void:
 		_send({ "action": "claimLandlordGroup", "groupId": group_id }))
 	_table_board.combo_choice_requested.connect(_send_play_with_key)
 	_table_board.seat_right_clicked.connect(_on_seat_right_clicked)
-	_table_board.bot_rename_requested.connect(func(player: Dictionary) -> void:
-		if state.get("isHost", false) and player.get("isBot", false):
-			_gift_popup.hide_popup()
-			_modal_component.show_bot_name(player, _send))
+	# 旧客户端仍可能发送 renameBot；服务端会拒绝，界面不再提供改名入口。
 	_gift_popup.gift_selected.connect(_on_gift_selected)
+	_gift_popup.avatar_change_requested.connect(_on_avatar_change_requested)
 
 	_modal_layer = _modal_component.get_layer()
+	_modal_layer.visibility_changed.connect(func() -> void:
+		if _modal_layer.is_visible_in_tree():
+			_hand_panel.get_hand_view().end_drag_selection()
+			_gift_popup.hide_popup()
+			_table_board.hide_open_hand()
+	)
 	_modal_panel = _modal_component.get_panel()
 	_modal_title = _modal_component.get_title_label()
 	_modal_body = _modal_component.get_body()
@@ -93,7 +104,6 @@ func update_state(new_state: Dictionary) -> void:
 	# GameClient 原地合并顶层补丁，保留上一帧的顶层引用供下次比较。
 	state = new_state.duplicate()
 	_close_gift_if_invalid()
-	_modal_component.sync_bot_name(state)
 	if bool(state.get("historyReset", false)):
 		_right_rail.reset_history()
 	_right_rail.append_history(state.get("history", []))
@@ -133,9 +143,7 @@ func handle_event(event: String, data: Dictionary) -> void:
 func handle_result(action: String, data: Dictionary) -> void:
 	if action == "recommend":
 		_apply_hint(data.get("recommendation"))
-	elif action == "renameBot":
-		_modal_component.bot_name_result(data)
-		set_status_line("AI 已改名为「%s」" % str(data.get("name", "")))
+
 	elif action == "addBots":
 		set_status_line("已添加 %d 个 AI" % int(data.get("added", 0)))
 	elif action == "setTestConfig":
@@ -147,8 +155,7 @@ func handle_result(action: String, data: Dictionary) -> void:
 
 func handle_error(action: String, message: String, details: Dictionary) -> void:
 	set_status_line(message, true)
-	if action == "renameBot":
-		_modal_component.bot_name_result(details, message)
+
 	if action == "play" and details.has("combos"):
 		var combos: Array = _play_controller.recover_combo_choices(details, _hand_panel)
 		_sync_play_mirror()
@@ -301,6 +308,23 @@ func _on_seat_right_clicked(target_seat: int, anchor: Vector2) -> void:
 	_gift_controller.open_for_seat(state, target_seat, anchor, set_status_line)
 
 
+func _on_avatar_change_requested(target_seat: int) -> void:
+	var viewer_id := str(state.get("viewerId", ""))
+	for player in state.get("players", []):
+		if typeof(player) != TYPE_DICTIONARY:
+			continue
+		if int(player.get("seat", -1)) != target_seat:
+			continue
+		if viewer_id == "" or str(player.get("id", "")) != viewer_id \
+				or not bool(player.get("isHost", false)):
+			return
+		_send({
+			"action": "setAvatar",
+			"isDemonPrincess": not ComboEffectModel.is_demon_princess(player),
+		})
+		return
+
+
 func _close_gift_if_invalid() -> void:
 	_gift_controller.close_if_invalid(state)
 
@@ -315,32 +339,73 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
-	# 席位卡片内可能有“换位/踢出”等按钮，右键由牌桌统一命中头像区域。
 	if not (event is InputEventMouseButton) or not event.pressed \
-			or event.button_index != MOUSE_BUTTON_RIGHT:
+			or event.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		return
+	var mouse_event := event as InputEventMouseButton
 	if _table_board == null or _gift_popup == null:
 		return
 	if _modal_layer != null and _modal_layer.visible:
 		return
-	var point: Vector2 = (event as InputEventMouseButton).position
+	var point := mouse_event.position
+	if mouse_event.button_index == MOUSE_BUTTON_LEFT:
+		# 浮层外左键由其自身关闭，不让同一次点击又命中头像并重新打开。
+		if _gift_popup.is_open() or _gift_popup.was_closed_this_frame():
+			return
+		var owner_seat := _avatar_seat_at_point(point)
+		if owner_seat < 0:
+			return
+		var owner_player := _player_at_seat(owner_seat)
+		if owner_player.is_empty() or str(owner_player.get("id", "")) != str(state.get("viewerId", "")) \
+				or not bool(owner_player.get("isHost", false)):
+			return
+		var owner_avatar := _avatar_at_seat(owner_seat)
+		if owner_avatar == null:
+			return
+		var owner_anchor := owner_avatar.global_position + Vector2(owner_avatar.size.x, owner_avatar.size.y * 0.5)
+		_on_seat_right_clicked(owner_seat, owner_anchor)
+		get_viewport().set_input_as_handled()
+		return
+
+	# 席位卡片内可能有“换位/踢出”等按钮，右键由牌桌统一命中头像区域。
 	if _gift_popup.is_open() \
 			and _gift_popup.get_panel().get_global_rect().has_point(point):
 		return
-	var seat: int = int(_table_board.seat_at_global_point(point))
+	var seat := _avatar_seat_at_point(point)
 	if seat < 0:
 		if _gift_popup.is_open():
 			_gift_popup.hide_popup()
 		return
-	var seat_panel: Control = _table_board.get_seat_panel(seat)
-	var avatar := seat_panel.get_meta("avatar", null) as Control if seat_panel != null else null
-	if avatar == null or not avatar.get_global_rect().has_point(point):
-		if _gift_popup.is_open():
-			_gift_popup.hide_popup()
+	var avatar := _avatar_at_seat(seat)
+	if avatar == null:
 		return
-	var anchor: Vector2 = avatar.global_position + Vector2(avatar.size.x, avatar.size.y * 0.5)
+	var anchor := avatar.global_position + Vector2(avatar.size.x, avatar.size.y * 0.5)
 	_on_seat_right_clicked(seat, anchor)
 	get_viewport().set_input_as_handled()
+
+
+func _avatar_seat_at_point(point: Vector2) -> int:
+	var seat: int = int(_table_board.seat_at_global_point(point))
+	if seat < 0:
+		return -1
+	var avatar := _avatar_at_seat(seat)
+	if avatar == null or not avatar.get_global_rect().has_point(point):
+		return -1
+	return seat
+
+
+func _avatar_at_seat(seat: int) -> Control:
+	var seat_panel: Control = _table_board.get_seat_panel(seat)
+	if seat_panel == null:
+		return null
+	return seat_panel.get_meta("avatar", null) as Control
+
+
+func _player_at_seat(seat: int) -> Dictionary:
+	for player in state.get("players", []):
+		if typeof(player) == TYPE_DICTIONARY and int(player.get("seat", -1)) == seat:
+			return player
+	return {}
 
 
 func _on_gift_selected(target_seat: int, item_id: String) -> void:
@@ -415,7 +480,7 @@ func _open_modal(title_text: String, mode: String) -> VBoxContainer:
 
 
 func _close_modal() -> void:
-	_modal_component.close()
+	close_modal()
 
 # ---------------------------------------------------------------------------
 # 规则说明（对齐网页版 rules-history.js 文案）
@@ -456,13 +521,27 @@ static func archive_delta_for(archive: Dictionary, player: Dictionary) -> Varian
 # ---------------------------------------------------------------------------
 
 func _open_settings() -> void:
+	_open_settings_for(_modal_component, state, _latency_ms)
+
+
+func open_lobby_settings(layer: Control) -> void:
+	_open_settings_for(layer, {}, -1)
+
+
+func _open_settings_for(layer: Control, room_state: Dictionary, latency_ms: int) -> void:
 	_modal_controller.open_settings(
-		_latency_ms,
-		state,
+		layer,
+		latency_ms,
+		room_state,
 		_auto_hint_enabled,
 		_on_auto_hint_changed,
-		_on_test_config_submitted
+		_on_test_config_submitted,
+		appearance_changed.emit
 	)
+
+
+func close_modal() -> void:
+	_modal_component.close()
 
 
 func _open_export_dialog() -> void:
@@ -529,6 +608,24 @@ func _on_auto_hint_changed(enabled: bool) -> void:
 
 func _on_test_config_submitted(config: Dictionary) -> void:
 	_send({ "action": "setTestConfig", "config": config })
+
+
+func apply_art_assets() -> void:
+	_background.texture = ArtAssetStore.get_texture("background", _default_background)
+	for node in _all_descendants(self):
+		if node.has_method("art_assets_changed"):
+			node.art_assets_changed()
+	if not state.is_empty():
+		_table_board.render_state(state, _seat_name, _player_name_by_id, _format_score)
+		_refresh_hand()
+
+
+func _all_descendants(root: Node) -> Array[Node]:
+	var result: Array[Node] = []
+	for child in root.get_children():
+		result.append(child)
+		result.append_array(_all_descendants(child))
+	return result
 
 
 func _maybe_auto_hint() -> void:

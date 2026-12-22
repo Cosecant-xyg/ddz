@@ -32,6 +32,7 @@ var connection: ENetConnection = null
 var server_peer: ENetPacketPeer = null
 var room_code := ""
 var player_id := ""
+var session_token := ""
 var seat := -1
 var state: Dictionary = {}
 var rtt_ms := -1
@@ -84,6 +85,7 @@ func disconnect_from() -> void:
 	_connected = false
 	room_code = ""
 	player_id = ""
+	session_token = ""
 	seat = -1
 	state = {}
 	_state_seq = -1
@@ -214,6 +216,7 @@ func _handle_message(message: Dictionary) -> void:
 		"joined":
 			room_code = str(message.get("roomCode", ""))
 			player_id = str(message.get("playerId", ""))
+			session_token = str(message.get("sessionToken", ""))
 			seat = int(message.get("seat", -1))
 			state = message.get("state", {})
 			_state_seq = int(message.get("seq", -1))
@@ -223,6 +226,7 @@ func _handle_message(message: Dictionary) -> void:
 			_retry_join = _join_request.duplicate()
 			_retry_join["roomCode"] = room_code
 			_retry_join["playerId"] = player_id
+			_retry_join["sessionToken"] = session_token
 			joined.emit(message)
 			state_updated.emit(state)
 			if was_reconnect:

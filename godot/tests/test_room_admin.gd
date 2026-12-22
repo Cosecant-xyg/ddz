@@ -34,6 +34,7 @@ static func run(t) -> bool:
 	_rename_bot(t)
 	_start_round(t)
 	_ready_and_start_rules(t)
+	_avatar_setting(t)
 	return true
 
 static func _self_move(t) -> void:
@@ -127,23 +128,45 @@ static func _add_bots(t) -> void:
 static func _rename_bot(t) -> void:
 	var room := _room()
 	var body := { "targetId": "p1", "name": "  战神  " }
+	var original_name := str(room.players.p1.name)
 	room.players.p2.isBot = false
 	t.eq(RoomAdmin.rename_bot(room, "p2", body).statusCode, 403, "非房主不能改名")
-	t.eq(RoomAdmin.rename_bot(room, "p0", { "targetId": "p2", "name": "战神" }).statusCode, 403, "不能修改真人名字")
+	t.eq(RoomAdmin.rename_bot(room, "p0", { "targetId": "p2", "name": "战神" }).statusCode, 403,
+		"不能修改真人名字")
 	for invalid in ["   ", "战\n神", "一".repeat(17), 3]:
-		t.eq(RoomAdmin.rename_bot(room, "p0", { "targetId": "p1", "name": invalid }).ok, false, "拒绝非法名字")
+		t.eq(RoomAdmin.rename_bot(room, "p0", { "targetId": "p1", "name": invalid }).statusCode, 403,
+			"AI 改名请求一律被拒绝")
 	room.players.p1.aiLevel = "advanced"
 	RoomAdmin.move_seat(room, "p0", { "fromSeat": 1, "targetSeat": 2, "swap": true })
 	room.phase = "playing"
 	room.turnSeat = 2
 	room.turnDeadline = 8899
-	t.ok(RoomAdmin.rename_bot(room, "p0", body).ok, "换座后按机器人 ID 修改名字")
-	t.eq(room.players[room.seats[2]].name, "战神", "名字去除两端空白")
-	t.eq(room.players.p1.aiLevel, "advanced", "改名不影响策略")
-	t.eq([room.turnSeat, room.turnDeadline, room.players.p1.score], [2, 8899, 100], "改名不影响牌权、计时和分数")
+	t.eq(RoomAdmin.rename_bot(room, "p0", body).statusCode, 403, "房主也不能修改 AI 名字")
+	t.eq(room.players[room.seats[2]].name, original_name, "AI 名字保持不变")
+	t.eq(room.players.p1.aiLevel, "advanced", "拒绝改名不影响策略")
+	t.eq([room.turnSeat, room.turnDeadline, room.players.p1.score], [2, 8899, 100],
+		"拒绝改名不影响牌权、计时和分数")
 	room.phase = "ended"
 	RoomAdmin.kick(room, "p0", 0, { "seat": 2 })
-	t.eq(RoomAdmin.rename_bot(room, "p0", body).statusCode, 404, "机器人离开后不能改名")
+	t.eq(RoomAdmin.rename_bot(room, "p0", body).statusCode, 403, "机器人离开后仍统一拒绝改名动作")
+
+static func _avatar_setting(t) -> void:
+	var room := _room()
+	room.phase = "playing"
+	room.players["p0"]["isDemonPrincess"] = true
+	t.eq(RoomAdmin.set_avatar(room, "p1", { "isDemonPrincess": false }).statusCode, 403,
+		"非房主不能更换头像")
+	t.eq(RoomAdmin.set_avatar(room, "p0", {}).statusCode, 400,
+		"更换头像必须显式提供布尔值")
+	t.eq(RoomAdmin.set_avatar(room, "p0", { "isDemonPrincess": "false" }).statusCode, 400,
+		"头像设置拒绝字符串布尔值")
+	var switched := RoomAdmin.set_avatar(room, "p0", { "isDemonPrincess": false })
+	t.eq(switched["ok"] and room.players["p0"]["isDemonPrincess"] == false, true,
+		"房主可在对局中切换为默认头像")
+	var restored := RoomAdmin.set_avatar(room, "p0", { "isDemonPrincess": true })
+	t.eq(restored["ok"] and room.players["p0"]["isDemonPrincess"] == true, true,
+		"房主可重新切换为魔女头像")
+
 
 static func _start_round(t) -> void:
 	var room := _room()

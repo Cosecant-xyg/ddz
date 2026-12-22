@@ -215,6 +215,32 @@ function New-RoomCode {
   -join (1..6 | ForEach-Object { $alphabet[(Get-Random -Maximum $alphabet.Length)] })
 }
 
+function Normalize-RoomCode([string]$text) {
+  $upper = ([string]$text).Trim().ToUpperInvariant()
+  $clean = [regex]::Replace($upper, '[^A-Z0-9]', '')
+  if ($clean.Length -gt 8) { return $clean.Substring(0, 8) }
+  return $clean
+}
+
+function Write-FriendInvite([string]$inviteRoom, [int]$invitePort, [string]$lead = '') {
+  $ips = @(Get-LanAddresses)
+  Say ''
+  if ($lead) { Say $lead 'Gray' }
+  Say '================ 把这段发给朋友 ================' 'Green'
+  Say "  房间码：$inviteRoom" 'Green'
+  if ($ips.Count -gt 0) {
+    $primary = $ips[0]
+    Say "  地址（优先尝试）：$($primary.Address):$invitePort  [$($primary.Label)]" 'Green'
+    Say '  本机检测到的网络地址：' 'Gray'
+    foreach ($ip in $ips) { Say "    - $($ip.Address)  [$($ip.Label)]" 'DarkGray' }
+  } else {
+    Say '  没有检测到局域网 IPv4 地址，朋友暂时连不进来（本机自娱自乐可以选 127.0.0.1）。' 'Yellow'
+  }
+  Say '  朋友操作：双击「启动Godot联机.cmd」选 2，填上面的地址和房间码。' 'Gray'
+  Say "  公网联机还需在路由器把 UDP $invitePort 转发到本机。" 'DarkGray'
+  Say '===============================================' 'Green'
+}
+
 function Test-UdpFree([int]$port) {
   try {
     $socket = New-Object System.Net.Sockets.UdpClient $port
@@ -254,7 +280,7 @@ if ($Action -eq 'menu') {
   Say ' 斗地主 Godot 版 —— 一键联机' 'Green'
   Say '   1. 本机开服并直接进入牌桌（朋友连接你的地址 + 房间码）'
   Say '   2. 加入朋友已开的房间'
-  Say '   3. 打开联机登录界面（默认，推荐；在 main 界面建房或加入）'
+  Say '   3. 打开联机登录界面（默认，推荐；自动预填房间码并在终端打印邀请信息）'
   Say '   4. 开专用服务器（只跑服务器，不开游戏窗口）'
   $choice = Ask '请选择' ''
   switch ($choice) {
@@ -306,28 +332,15 @@ if ($Action -eq 'host') {
     }
   }
   if (-not $Room) { $Room = Ask '房间码（回车随机生成，朋友需要报这个码）' (New-RoomCode) }
-  $Room = $Room.ToUpper()
+  $Room = Normalize-RoomCode $Room
+  if (-not $Room) { $Room = New-RoomCode }
   $fw = Ensure-FirewallRule $intPort
   if ($fw -eq 'created') { Say "已添加防火墙入站规则（UDP $intPort）。" 'Green' }
   elseif ($fw -eq 'failed') {
     Say '未能自动添加防火墙规则（需要管理员权限）。同一局域网通常仍可直连；若朋友连不上，右键本脚本“以管理员身份运行”再试。' 'Yellow'
     Say "  手动放行：New-NetFirewallRule -DisplayName 'DDZ 斗地主 Godot 端口 $intPort (UDP-In)' -Direction Inbound -Action Allow -Protocol UDP -LocalPort $intPort" 'Yellow'
   }
-  $ips = @(Get-LanAddresses)
-  Say ''
-  Say '================ 把这段发给朋友 ================' 'Green'
-  Say "  房间码：$Room" 'Green'
-  if ($ips.Count -gt 0) {
-    $primary = $ips[0]
-    Say "  地址（优先尝试）：$($primary.Address):$intPort  [$($primary.Label)]" 'Green'
-    Say '  本机检测到的网络地址：' 'Gray'
-    foreach ($ip in $ips) { Say "    - $($ip.Address)  [$($ip.Label)]" 'DarkGray' }
-  } else {
-    Say '  没有检测到局域网 IPv4 地址，朋友暂时连不进来（本机自娱自乐可以选 127.0.0.1）。' 'Yellow'
-  }
-  Say '  朋友操作：双击「启动Godot联机.cmd」选 2，填上面的地址和房间码。' 'Gray'
-  Say "  公网联机还需在路由器把 UDP $intPort 转发到本机。" 'DarkGray'
-  Say '===============================================' 'Green'
+  Write-FriendInvite -inviteRoom $Room -invitePort $intPort
   $userArgs += "--host=$intPort"
   if ($Room) { $userArgs += "--room=$Room" }
 }
@@ -344,6 +357,14 @@ if ($Action -eq 'join') {
   Say "正在加入 $Join 房间 ${Room}..." 'Yellow'
   $userArgs += "--join=$Join"
   if ($Room) { $userArgs += "--room=$Room" }
+}
+
+if ($Action -eq 'play') {
+  $Room = Normalize-RoomCode $Room
+  if (-not $Room) { $Room = New-RoomCode }
+  $userArgs += "--room=$Room"
+  $userArgs += "--port=$intPort"
+  Write-FriendInvite -inviteRoom $Room -invitePort $intPort -lead "已在联机登录界面预填房间码 $Room；在游戏大厅点击「本机开服并加入」后，把下面内容发给朋友："
 }
 
 if ($Action -ne 'play') {

@@ -1,0 +1,29 @@
+{
+  "id": "winter-snowman",
+  "name": "冬日雪人",
+  "version": 1,
+  "background": "snowman-table.webp",
+  "card_faces": {
+    "SJ": "res://art/small king.png",
+    "BJ": "res://art/king.png"
+  },
+  "avatars": {
+    "farmer": "res://art/Farmer-nobg.png",
+    "bot": "res://art/New Asset-nobg.png"
+  },
+  "fonts": {
+    "latin": "res://art/word/Romance-Frances-2.ttf",
+    "cjk": "res://art/word/YeZiGongChangYouLongXingKai-2.ttf"
+  },
+  "audio": {
+    "voice_dir": "res://audio/voice",
+    "effects_dir": "res://audio/effects",
+    "music": "雪夜微光.ogg"
+  },
+  "table_ui": {
+    "surface": "#edf5fa",
+    "surface_opacity": 0.94,
+    "accent": "#294c68",
+    "accent_opacity": 0.95
+  }
+}

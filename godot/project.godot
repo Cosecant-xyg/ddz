@@ -8,12 +8,17 @@
 
 config_version=5
 
+[animation]
+
+compatibility/default_parent_skeleton_in_mesh_instance_3d=true
+
 [application]
 
 config/name="MFL 斗地主"
 config/description="3~12 人联机斗地主（Godot 移植版）"
+config/version="0.2.0-alpha"
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.5", "Forward Plus")
+config/features=PackedStringArray("4.8", "Forward Plus")
 
 [display]
 

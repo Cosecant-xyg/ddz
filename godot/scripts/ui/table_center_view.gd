@@ -3,6 +3,7 @@ extends RefCounted
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const CardView = preload("res://scripts/ui/card_view.gd")
+const Store = preload("res://scripts/ui/art_asset_store.gd")
 
 
 static func render_bottom_cards(
@@ -73,7 +74,8 @@ static func _group_panel(
 	seat_name: Callable,
 	claim_group: Callable
 ) -> Control:
-	var panel := UiTheme.make_panel(UiTheme.panel_style(UiTheme.TABLE_PANEL_SOFT, UiTheme.TABLE_LINE, 9))
+	var panel := UiTheme.make_panel()
+	panel.theme_type_variation = &"TableInfoPanel"
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	panel.add_child(box)
@@ -101,6 +103,7 @@ static func _group_panel(
 
 static func render_played(
 	name_label: Label,
+	verb_label: Label,
 	row: HBoxContainer,
 	combo_label: Label,
 	state: Dictionary,
@@ -113,16 +116,26 @@ static func render_played(
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	if cards.is_empty():
 		name_label.text = "本轮未开牌"
+		verb_label.visible = false
 		combo_label.text = ""
 		return
-	name_label.text = "%s 出牌" % str(seat_name.call(int(last_seat))) \
-		if last_seat != null else "出牌"
+	name_label.text = str(seat_name.call(int(last_seat))) if last_seat != null else ""
+	verb_label.text = "出牌"
+	verb_label.visible = true
+	var viewer_is_landlord := false
+	var last_is_landlord := false
+	for player in state.get("players", []):
+		if int(player.get("seat", -1)) == int(state.get("viewerSeat", -1)):
+			viewer_is_landlord = bool(player.get("isLandlord", false))
+		if last_seat != null and int(player.get("seat", -1)) == int(last_seat):
+			last_is_landlord = bool(player.get("isLandlord", false))
+	var name_color := UiTheme.table_accent_color() 		if Store.should_emphasize_team(last_is_landlord, viewer_is_landlord) else Color.BLACK
+	name_label.add_theme_color_override("font_color", name_color)
+	verb_label.add_theme_color_override("font_color", Color.BLACK)
 	for card in cards:
 		row.add_child(mini_card(card))
-	var combo: Dictionary = state.get("currentCombo", {}) \
-		if state.get("currentCombo") != null else {}
+	var combo: Dictionary = state.get("currentCombo", {}) 		if state.get("currentCombo") != null else {}
 	combo_label.text = str(combo.get("label", ""))
-
 
 static func mini_card(card) -> Control:
 	if typeof(card) != TYPE_DICTIONARY:

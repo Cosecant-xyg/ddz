@@ -1,11 +1,13 @@
 extends VBoxContainer
-## 设置弹窗内容组件：系统设置（延迟/语音/音效/测试配置）与操作设置（自动提示/滑过选牌）。
+## 设置弹窗内容组件：系统、操作、美术资产和关于页。
 
 signal volume_changed(percent: int)
 signal effects_changed(percent: int)
 signal auto_hint_changed(enabled: bool)
 signal test_config_submitted(config: Dictionary)
+signal appearance_changed(refresh_assets: bool)
 
+const Store = preload("res://scripts/ui/art_asset_store.gd")
 const TableTestConfigView = preload("res://scripts/ui/table_test_config_view.gd")
 
 @onready var _tabs: TabContainer = %SettingsTabs
@@ -18,6 +20,7 @@ const TableTestConfigView = preload("res://scripts/ui/table_test_config_view.gd"
 @onready var _test_panel: PanelContainer = %TestPanel
 @onready var _test_box: VBoxContainer = %TestBox
 
+
 var _rendering := false
 var _test_controls: Dictionary = {}
 var _last_room_state: Dictionary = {}
@@ -26,10 +29,39 @@ var _last_room_state: Dictionary = {}
 func _ready() -> void:
 	_tabs.set_tab_title(0, "系统设置")
 	_tabs.set_tab_title(1, "操作设置")
+	_tabs.set_tab_title(2, "美术资产")
+	_tabs.set_tab_title(3, "关于")
 	_volume_slider.value_changed.connect(_on_volume_slider_changed)
 	_effects_slider.value_changed.connect(_on_effects_slider_changed)
 	_auto_hint_check.set_pressed_no_signal(false)
 	_auto_hint_check.toggled.connect(_on_auto_hint_toggled)
+	%AppearanceSettings.changed.connect(appearance_changed.emit)
+	var hand_option: OptionButton = %HandDisplayOption
+	hand_option.clear()
+	hand_option.add_item("普通排列")
+	hand_option.set_item_metadata(0, "normal")
+	hand_option.add_item("重叠排列")
+	hand_option.set_item_metadata(1, "overlap")
+	hand_option.add_item("扇形排列")
+	hand_option.set_item_metadata(2, "fan")
+	hand_option.add_item("按点数合并（xN）")
+	hand_option.set_item_metadata(3, "grouped")
+	hand_option.item_selected.connect(_on_hand_display_selected)
+	_refresh_hand_display_option()
+
+
+func _refresh_hand_display_option() -> void:
+	var option: OptionButton = %HandDisplayOption
+	var mode := Store.hand_display_mode()
+	for index in option.item_count:
+		if option.get_item_metadata(index) == mode:
+			option.select(index)
+			return
+
+
+func _on_hand_display_selected(index: int) -> void:
+	Store.set_hand_display_mode(str(%HandDisplayOption.get_item_metadata(index)))
+	appearance_changed.emit(true)
 
 
 func render(
@@ -94,6 +126,11 @@ func _on_effects_slider_changed(value: float) -> void:
 	_effects_value_label.text = "%d%%" % percent
 	if not _rendering:
 		effects_changed.emit(percent)
+
+
+func _on_invert_name_emphasis_toggled(enabled: bool) -> void:
+	Store.set_invert_name_emphasis(enabled)
+	appearance_changed.emit(true)
 
 
 func _on_auto_hint_toggled(enabled: bool) -> void:

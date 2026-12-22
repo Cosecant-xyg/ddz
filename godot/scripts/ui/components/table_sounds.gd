@@ -1,7 +1,8 @@
 extends Node
 ## 落牌独占一路，送礼复用三路播放器。音效不打断语音，连点同类礼物时合并密集的撞击声。
 const Settings = preload("res://scripts/ui/audio_settings_store.gd")
-const CLIPS := {
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
+const DEFAULT_CLIPS := {
 	"card": preload("res://audio/effects/card.wav"),
 	"egg": preload("res://audio/effects/egg.wav"),
 	"tomato": preload("res://audio/effects/tomato.wav"),
@@ -10,6 +11,8 @@ const CLIPS := {
 	"gold": preload("res://audio/effects/gold.wav"),
 	"diamond": preload("res://audio/effects/diamond.wav"),
 }
+# 保留测试与旧调用读取的公开常量名。
+const CLIPS := DEFAULT_CLIPS
 
 var volume_percent := Settings.DEFAULT_EFFECTS_PERCENT
 var _channels: Array[AudioStreamPlayer] = []
@@ -33,6 +36,12 @@ func reset() -> void:
 		channel.stream = null
 
 
+func art_assets_changed() -> void:
+	for channel in _channels:
+		channel.stop()
+		channel.stream = null
+
+
 func _apply(percent: int) -> void:
 	volume_percent = clampi(percent, 0, 100)
 	for channel in _channels:
@@ -47,8 +56,11 @@ func set_volume_percent(percent: int) -> void:
 
 
 func play_effect(item: String) -> void:
-	if not CLIPS.has(item) or volume_percent == 0:
+	if volume_percent == 0 or not DEFAULT_CLIPS.has(item):
 		return
+	var stream = ArtAssetStore.load_effect(item)
+	if stream == null:
+		stream = DEFAULT_CLIPS[item]
 	var index := 0
 	if item != "card":
 		var now := Time.get_ticks_msec()
@@ -58,6 +70,6 @@ func play_effect(item: String) -> void:
 		_cursor = _cursor % 3 + 1
 		index = _cursor
 	var player := _channels[index]
-	player.stream = CLIPS[item]
+	player.stream = stream
 	if DisplayServer.get_name() != "headless":
 		player.play()
