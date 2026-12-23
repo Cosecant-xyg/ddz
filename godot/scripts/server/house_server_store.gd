@@ -14,6 +14,8 @@ var path := DEFAULT_PATH
 var state: Dictionary = {}
 var loaded := false
 var auth_challenges: Dictionary = {}
+var state_file_stamp := ""
+var storage_load_error := ""
 
 
 func configure(storage_path: String = DEFAULT_PATH) -> void:
@@ -27,20 +29,43 @@ func configure(storage_path: String = DEFAULT_PATH) -> void:
 func load_state() -> Dictionary:
 	if not FileAccess.file_exists(path):
 		state = _empty_state()
+		state_file_stamp = ""
+		storage_load_error = ""
 		loaded = true
 		return state
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		state = _empty_state()
+		state_file_stamp = ""
+		storage_load_error = "无法打开牌室数据文件。"
 		loaded = true
 		return state
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
 	file.close()
-	state = parsed if parsed is Dictionary else _empty_state()
+	if parsed is Dictionary:
+		state = parsed
+		storage_load_error = ""
+	else:
+		state = _empty_state()
+		storage_load_error = "牌室数据不是有效的 JSON 对象。"
 	_migrate()
 	_ensure_server_house_reference()
+	state_file_stamp = _file_stamp()
 	loaded = true
 	return state
+
+
+func refresh_external_state() -> void:
+	## 管理员工具会原子替换 JSON 快照。服务进程在请求边界重载外部更新，
+	## 这样新发行的邀请码无需重启服务就能生效。
+	if not loaded:
+		load_state()
+		return
+	if not FileAccess.file_exists(path):
+		return
+	var current_stamp := _file_stamp()
+	if current_stamp != "" and current_stamp != state_file_stamp:
+		load_state()
 
 
 func save() -> Error:
@@ -57,10 +82,16 @@ func save() -> Error:
 	FileAccess.set_unix_permissions(temporary, 384) # 0600
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
-	return DirAccess.rename_absolute(temporary, path)
+	var result := DirAccess.rename_absolute(temporary, path)
+	if result == OK:
+		state_file_stamp = _file_stamp()
+	return result
 
 
 func register_account(display_name: String, password: String, public_key: String = "") -> Dictionary:
+	refresh_external_state()
+	if storage_load_error != "":
+		return _error(storage_load_error + " 为避免覆盖原数据，已拒绝注册。")
 	if password.length() < 8:
 		return _error("密码至少需要 8 个字符。")
 	var account_id := HouseCrypto.random_id("acct")
@@ -87,6 +118,15 @@ func register_account(display_name: String, password: String, public_key: String
 
 
 func register_account_record(display_name: String, password_record: Dictionary, public_key: String = "", invite_code: String = "") -> Dictionary:
+	refresh_external_state()
+	if storage_load_error != "":
+		return _error(storage_load_error + " 为避免覆盖原数据，已拒绝注册。")
+	if not state.get("houses", {}).is_empty() and str(state.get("serverHouseId", "")) == "":
+		_ensure_server_house_reference()
+	if invite_code.strip_edges() != "" and state.get("houses", {}).is_empty():
+		return _error("服务器牌室尚未初始化，无法使用邀请码注册。")
+	if state.get("houses", {}).is_empty() and FileAccess.file_exists(path):
+		return _error("服务器牌室数据为空或尚未初始化，已拒绝创建默认牌室。")
 	if str(password_record.get("algorithm", "")) != "pbkdf2-hmac-sha256" or str(password_record.get("digest", "")).length() != 64:
 		return _error("密码派生记录无效。")
 	var account_id := HouseCrypto.random_id("acct")
@@ -100,10 +140,12 @@ func register_account_record(display_name: String, password_record: Dictionary, 
 		"devices": [{"deviceId": device_id, "publicKey": public_key, "createdAt": Time.get_unix_time_from_system(), "revoked": false}],
 	}
 	state["accounts"][account_id] = account
+	var created_house_id := ""
 	if state.get("houses", {}).is_empty():
 		var server_house := HouseModel.create_house(DEFAULT_SERVER_HOUSE_NAME, account_id, str(account.displayName))
 		state["houses"][server_house.houseId] = server_house
 		state["serverHouseId"] = server_house.houseId
+		created_house_id = str(server_house.houseId)
 	_append_event("accountCreated", account_id, {"displayName": account.displayName})
 	var error := save()
 	if error != OK:
@@ -113,12 +155,16 @@ func register_account_record(display_name: String, password_record: Dictionary, 
 		var joined := accept_invite(invite_code, account_id)
 		if not bool(joined.get("ok", false)):
 			state["accounts"].erase(account_id)
+			if created_house_id != "":
+				state["houses"].erase(created_house_id)
+				state["serverHouseId"] = ""
 			save()
 			return _error(str(joined.get("error", "邀请码无效。")))
 	return {"ok": true, "account": _public_account(account), "deviceId": device_id}
 
 
 func server_info() -> Dictionary:
+	refresh_external_state()
 	_ensure_server_house_reference()
 	var house_id := str(state.get("serverHouseId", ""))
 	var house: Dictionary = state.get("houses", {}).get(house_id, {})
@@ -133,6 +179,7 @@ func server_info() -> Dictionary:
 
 
 func issue_auth_challenge(account_id: String, display_name: String = "") -> Dictionary:
+	refresh_external_state()
 	var selected_id := account_id
 	if not state.get("accounts", {}).has(selected_id):
 		selected_id = _find_account_id_by_name(display_name)
@@ -144,6 +191,7 @@ func issue_auth_challenge(account_id: String, display_name: String = "") -> Dict
 
 
 func login_proof(account_id: String, nonce: String, proof: String, device_id: String = "", public_key: String = "") -> Dictionary:
+	refresh_external_state()
 	var challenge: Dictionary = auth_challenges.get(nonce, {})
 	if challenge.is_empty() or str(challenge.get("accountId", "")) != account_id:
 		return _error("登录挑战无效。")
@@ -159,6 +207,7 @@ func login_proof(account_id: String, nonce: String, proof: String, device_id: St
 
 
 func login(account_id: String, password: String, device_id: String = "", public_key: String = "") -> Dictionary:
+	refresh_external_state()
 	var account: Dictionary = state.get("accounts", {}).get(account_id, {})
 	if account.is_empty() or bool(account.get("revoked", false)):
 		return _error("账号或密码错误。")
@@ -191,6 +240,7 @@ func _finish_login(account: Dictionary, device_id: String, public_key: String) -
 
 
 func validate_session(token: String) -> Dictionary:
+	refresh_external_state()
 	var session: Dictionary = state.get("sessions", {}).get(token, {})
 	if session.is_empty():
 		return {}
@@ -216,6 +266,7 @@ func create_house(account_id: String, name: String) -> Dictionary:
 
 
 func get_house(house_id: String, account_id: String = "") -> Dictionary:
+	refresh_external_state()
 	_ensure_server_house_reference()
 	var selected_id := house_id if house_id != "" else str(state.get("serverHouseId", ""))
 	if selected_id == "" and not state.get("houses", {}).is_empty():
@@ -235,6 +286,7 @@ func create_invite(house_id: String, account_id: String, uses: int = 1, expires_
 
 
 func accept_invite(code: String, account_id: String) -> Dictionary:
+	refresh_external_state()
 	var house_id := str(state.get("serverHouseId", ""))
 	var house: Dictionary = state.get("houses", {}).get(house_id, {})
 	var account: Dictionary = state.get("accounts", {}).get(account_id, {})
@@ -393,3 +445,9 @@ func _public_account(account: Dictionary) -> Dictionary:
 
 func _error(message: String) -> Dictionary:
 	return {"ok": false, "error": message}
+
+
+func _file_stamp() -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	return "%s:%s" % [str(FileAccess.get_modified_time(path)), str(FileAccess.get_file_as_bytes(path).size())]

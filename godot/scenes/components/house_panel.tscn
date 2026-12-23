@@ -131,6 +131,7 @@ text = "读取本地牌室"
 visible = false
 
 [node name="MembersHeading" type="Label" parent="Content"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 text = "成员"

@@ -111,6 +111,7 @@ func _handle_packet(peer: ENetPacketPeer, message: Dictionary) -> void:
 
 
 func _handle_house_request(peer: ENetPacketPeer, message: Dictionary) -> void:
+	house_store.refresh_external_state()
 	var action := str(message.get("action", ""))
 	var result: Dictionary = {}
 	match action:

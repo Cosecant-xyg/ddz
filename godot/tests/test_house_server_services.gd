@@ -37,16 +37,27 @@ static func run(t) -> bool:
 	t.ok(not store.get_house("", account_id).is_empty(), "登录账号可以读取服务器唯一牌室")
 	var invite := store.create_invite(house_id, account_id, 2)
 	t.ok(not bool(invite.get("ok", false)), "普通账号不能发行邀请码")
-	var house_for_admin: Dictionary = store.state.houses[house_id]
+	# 管理员脚本在服务进程外原子替换快照，服务必须在下一次请求时看到它。
+	var admin_store := Store.new()
+	admin_store.configure(path)
+	var house_for_admin: Dictionary = admin_store.state.houses[house_id]
 	var admin_invite := HouseModel.create_invite(house_for_admin, account_id, 2)
-	store.state.houses[house_id] = house_for_admin
-	store.save()
+	admin_store.state.houses[house_id] = house_for_admin
+	admin_store.save()
 	invite = admin_invite
 	t.ok(bool(invite.get("ok", false)), "服务器管理员可以生成邀请")
-	var second := store.register_account("成员B", "server-password-456", "pub-b")
-	var accepted := store.accept_invite(str(invite.invite.code), str(second.account.accountId))
-	t.ok(bool(accepted.get("ok", false)), "服务器可以接受邀请")
-	var record := MatchRecord.create("server-match", house_id, [account_id, str(second.account.accountId)], [], {account_id: "sig-a", str(second.account.accountId): "sig-b"}, Scope.HOUSE)
+	var second := store.register_account_record("成员B", HouseCrypto.password_record("server-password-456"), "pub-b", str(invite.invite.code))
+	t.ok(bool(second.get("ok", false)), "第一次使用服务器邀请码注册并加入牌室")
+	admin_store.configure(path)
+	house_for_admin = admin_store.state.houses[house_id]
+	var second_admin_invite := HouseModel.create_invite(house_for_admin, account_id, 1)
+	admin_store.state.houses[house_id] = house_for_admin
+	admin_store.save()
+	var third := store.register_account_record("成员C", HouseCrypto.password_record("server-password-789"), "pub-c", str(second_admin_invite.invite.code))
+	t.ok(bool(third.get("ok", false)), "服务重载管理员刚发行的后续邀请码")
+	var second_id := str(second.account.accountId)
+	var third_id := str(third.account.accountId)
+	var record := MatchRecord.create("server-match", house_id, [account_id, second_id, third_id], [], {account_id: "sig-a", second_id: "sig-b", third_id: "sig-c"}, Scope.HOUSE)
 	var appended := store.append_match(house_id, record, account_id)
 	t.ok(bool(appended.get("ok", false)) and str(appended.report.status) == "verified", "服务器可以审计并保存对局")
 	var broker := Broker.new()
