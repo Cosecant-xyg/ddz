@@ -19,6 +19,9 @@ var auth_challenges: Dictionary = {}
 func configure(storage_path: String = DEFAULT_PATH) -> void:
 	path = storage_path
 	load_state()
+	if (not state.get("serverHouseId", false) or not state.get("houses", {}).has(str(state.get("serverHouseId", "")))) and not state.get("houses", {}).is_empty():
+		_ensure_server_house_reference()
+		save()
 
 
 func load_state() -> Dictionary:
@@ -117,6 +120,11 @@ func server_info() -> Dictionary:
 	_ensure_server_house_reference()
 	var house_id := str(state.get("serverHouseId", ""))
 	var house: Dictionary = state.get("houses", {}).get(house_id, {})
+	if house.is_empty():
+		for fallback_id in state.get("houses", {}):
+			house_id = str(fallback_id)
+			house = state.houses[fallback_id]
+			break
 	if not house.is_empty() and not FileAccess.file_exists(path + ".tmp"):
 		save()
 	return {"ok": true, "houseId": house_id, "name": str(house.get("name", DEFAULT_SERVER_HOUSE_NAME))}
