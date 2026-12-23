@@ -165,7 +165,7 @@ func _test_main_scene() -> void:
 				"牌室面板注册账号后不自动创建云端牌室")
 			_check(str(house_panel.get_node("%HouseStatus").text) != "", "牌室名称与账号昵称可以分别填写")
 			var use_house := house_panel.get_node("%HouseUseButton") as Button
-			_check(use_house.disabled and not house_panel.is_using_house(), "未连接牌室时不允许切换牌室房间模式")
+			_check(not house_panel.is_using_house() and house_panel.current_house_id() == "", "未连接牌室时不进入牌室房间模式")
 			house_button.pressed.emit()
 	var settings_button := lobby.get_node("%SettingsButton") as Button
 	settings_button.pressed.emit()

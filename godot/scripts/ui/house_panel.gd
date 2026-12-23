@@ -11,10 +11,12 @@ const HouseCrypto = preload("res://scripts/house/house_crypto.gd")
 
 @onready var _account_name_input: LineEdit = %HouseAccountNameInput
 @onready var _password_input: LineEdit = %HousePasswordInput
+@onready var _password_confirm_input: LineEdit = %HousePasswordConfirmInput
 @onready var _status: Label = %HouseStatus
 @onready var _members: VBoxContainer = %HouseMembers
 @onready var _invite_label: Label = %HouseInviteLabel
 @onready var _create_button: Button = %HouseCreateButton
+@onready var _connect_button: Button = %HouseConnectButton
 @onready var _load_button: Button = %HouseLoadButton
 @onready var _invite_button: Button = %HouseInviteButton
 @onready var _use_button: Button = %HouseUseButton
@@ -32,10 +34,12 @@ var _server_mode := false
 var _pending_password_record: Dictionary = {}
 var _pending_house_name := ""
 var _pending_house_id := ""
+var _server_connected := false
 
 
 func _ready() -> void:
 	_create_button.pressed.connect(_create_or_login)
+	_connect_button.pressed.connect(_connect_server)
 	_load_button.pressed.connect(_load_house)
 	_invite_button.pressed.connect(_create_invite)
 	_use_button.pressed.connect(_toggle_use)
@@ -43,6 +47,7 @@ func _ready() -> void:
 	_import_button.pressed.connect(_open_import_dialog)
 	_export_button.pressed.connect(_open_export_dialog)
 	visible = false
+	_set_account_controls_visible(false)
 	var picker := FileDialog.new()
 	picker.name = "HouseFilePicker"
 	picker.access = FileDialog.ACCESS_FILESYSTEM
@@ -91,12 +96,21 @@ func current_house_id() -> String:
 
 
 func _create_or_login() -> void:
+	if not _server_connected and _has_server_bridge():
+		_set_status("请先连接牌室服务器。", true)
+		return
 	var password := _password_input.text
 	if password.length() < 8:
 		_set_status("密码至少需要 8 个字符。", true)
 		return
 	var existing := IdentityStore.load_account()
 	if existing.is_empty():
+		if _password_confirm_input.text != password:
+			_set_status("两次输入的密码不一致。", true)
+			return
+		if _invite_input.text.strip_edges().is_empty():
+			_set_status("注册账号需要邀请码。", true)
+			return
 		var account_name := _account_name_input.text.strip_edges()
 		if account_name.is_empty():
 			account_name = "牌室成员"
@@ -112,7 +126,7 @@ func _create_or_login() -> void:
 			_set_status("账号已创建。请输入服务器邀请码连接牌室。", false)
 			return
 		_set_status("正在向牌室服务器注册账号……", false)
-		server_request.emit("register", {"displayName": account_name, "passwordRecord": _pending_password_record})
+		server_request.emit("register", {"displayName": account_name, "passwordRecord": _pending_password_record, "inviteCode": _invite_input.text.strip_edges()})
 	else:
 		var login := IdentityStore.verify_login(existing, password)
 		if not bool(login.get("ok", false)):
@@ -125,6 +139,24 @@ func _create_or_login() -> void:
 			_set_status("牌室账号登录成功（本地模式）。请读取或导入牌室。", false)
 			return
 		_request_challenge()
+
+
+func _connect_server() -> void:
+	if not _has_server_bridge():
+		_set_status("当前连接不是服务器牌室模式。", true)
+		return
+	_server_connected = false
+	_connect_button.disabled = true
+	_set_status("正在连接牌室服务器……", false)
+	server_request.emit("info", {})
+
+
+func _set_account_controls_visible(value: bool) -> void:
+	_account_name_input.visible = value
+	_password_input.visible = value
+	_password_confirm_input.visible = value
+	_create_button.visible = value
+	_invite_input.visible = value
 
 
 func _has_server_bridge() -> bool:
@@ -151,6 +183,11 @@ func handle_server_result(action: String, result: Dictionary) -> void:
 		handle_server_error(action, str(result.get("error", "牌室服务器操作失败。")))
 		return
 	match action:
+		"info":
+			_server_connected = true
+			_connect_button.disabled = false
+			_set_account_controls_visible(true)
+			_set_status("已连接牌室「%s」，请选择登录或注册。" % str(result.get("name", "默认牌室")), false)
 		"register":
 			var public_account: Dictionary = result.get("account", {})
 			_account["accountId"] = str(public_account.get("accountId", ""))
@@ -167,7 +204,7 @@ func handle_server_result(action: String, result: Dictionary) -> void:
 			_account["sessionToken"] = str(result.get("sessionToken", ""))
 			_account["deviceId"] = str(result.get("deviceId", _account.get("deviceId", "")))
 			IdentityStore.save_account(_account)
-			_set_status("牌室账号登录成功。请创建牌室或输入邀请码连接。", false)
+			_set_status("已登录服务器牌室。", false)
 			if _pending_house_id != "":
 				_request_get_house(_pending_house_id)
 			elif not _house.is_empty() and str(_house.get("houseId", "")) != "":
@@ -312,6 +349,7 @@ func _refresh_buttons() -> void:
 	_load_button.disabled = not FileAccess.file_exists(HouseStore.DEFAULT_PATH)
 	_invite_button.disabled = _house.is_empty() or _account.is_empty()
 	_use_button.disabled = _house.is_empty()
+	_connect_button.disabled = false
 	_use_button.text = "退出牌室房间模式" if _using_house else "使用牌室房间模式"
 
 

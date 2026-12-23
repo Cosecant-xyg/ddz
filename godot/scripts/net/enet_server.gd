@@ -114,10 +114,12 @@ func _handle_house_request(peer: ENetPacketPeer, message: Dictionary) -> void:
 	var action := str(message.get("action", ""))
 	var result: Dictionary = {}
 	match action:
+		"info":
+			result = house_store.server_info()
 		"challenge":
 			result = house_store.issue_auth_challenge(str(message.get("accountId", "")))
 		"register":
-			result = house_store.register_account_record(str(message.get("displayName", "成员")), message.get("passwordRecord", {}), str(message.get("publicKey", "")))
+			result = house_store.register_account_record(str(message.get("displayName", "成员")), message.get("passwordRecord", {}), str(message.get("publicKey", "")), str(message.get("inviteCode", "")))
 		"login":
 			result = house_store.login_proof(str(message.get("accountId", "")), str(message.get("nonce", "")), str(message.get("proof", "")), str(message.get("deviceId", "")), str(message.get("publicKey", "")))
 		"createHouse":

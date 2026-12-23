@@ -81,7 +81,7 @@ func register_account(display_name: String, password: String, public_key: String
 	return {"ok": true, "account": _public_account(account), "deviceId": device_id}
 
 
-func register_account_record(display_name: String, password_record: Dictionary, public_key: String = "") -> Dictionary:
+func register_account_record(display_name: String, password_record: Dictionary, public_key: String = "", invite_code: String = "") -> Dictionary:
 	if str(password_record.get("algorithm", "")) != "pbkdf2-hmac-sha256" or str(password_record.get("digest", "")).length() != 64:
 		return _error("密码派生记录无效。")
 	var account_id := HouseCrypto.random_id("acct")
@@ -104,7 +104,19 @@ func register_account_record(display_name: String, password_record: Dictionary, 
 	if error != OK:
 		state["accounts"].erase(account_id)
 		return _error("账号保存失败。")
+	if invite_code != "":
+		var joined := accept_invite(invite_code, account_id)
+		if not bool(joined.get("ok", false)):
+			state["accounts"].erase(account_id)
+			save()
+			return _error(str(joined.get("error", "邀请码无效。")))
 	return {"ok": true, "account": _public_account(account), "deviceId": device_id}
+
+
+func server_info() -> Dictionary:
+	var house_id := str(state.get("serverHouseId", ""))
+	var house: Dictionary = state.get("houses", {}).get(house_id, {})
+	return {"ok": true, "houseId": house_id, "name": str(house.get("name", DEFAULT_SERVER_HOUSE_NAME))}
 
 
 func issue_auth_challenge(account_id: String) -> Dictionary:
