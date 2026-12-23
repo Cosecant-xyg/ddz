@@ -19,9 +19,12 @@ static func run(t) -> bool:
 	var created := store.register_account("成员A", "server-password-123", "pub-a")
 	t.ok(bool(created.get("ok", false)), "服务器可以创建账号")
 	var account_id := str(created.account.accountId)
+	var info := store.server_info()
+	t.ok(str(info.get("name", "")) == "默认牌室" and str(info.get("houseId", "")) != "", "服务器信息返回唯一牌室名称和 ID")
 	var login := store.login(account_id, "server-password-123", str(created.deviceId), "pub-a")
 	t.ok(bool(login.get("ok", false)) and not str(login.get("sessionToken", "")).is_empty(), "服务器可以登录并签发会话")
-	var challenge := store.issue_auth_challenge(account_id)
+	var challenge := store.issue_auth_challenge("", "成员A")
+	t.ok(bool(challenge.get("ok", false)) and str(challenge.get("accountId", "")) == account_id, "服务器可以按账号名称签发登录挑战")
 	var account_record: Dictionary = store.state.accounts[account_id].password
 	var digest := HouseCrypto.decode_hex(str(account_record.get("digest", "")))
 	var proof := HouseCrypto.hmac_sha256(digest, str(challenge.get("nonce", "")).to_utf8_buffer()).hex_encode()
@@ -31,6 +34,7 @@ static func run(t) -> bool:
 	t.ok(not bool(house_result.get("ok", false)), "客户端不能创建第二个服务器牌室")
 	var house_id := str(store.state.get("serverHouseId", ""))
 	t.ok(house_id != "", "服务器自动拥有唯一牌室")
+	t.ok(not store.get_house("", account_id).is_empty(), "登录账号可以读取服务器唯一牌室")
 	var invite := store.create_invite(house_id, account_id, 2)
 	t.ok(not bool(invite.get("ok", false)), "普通账号不能发行邀请码")
 	var house_for_admin: Dictionary = store.state.houses[house_id]

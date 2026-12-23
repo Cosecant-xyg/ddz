@@ -158,6 +158,8 @@ func _test_main_scene() -> void:
 			var account_name := house_panel.get_node("%HouseAccountNameInput") as LineEdit
 			var house_password := house_panel.get_node("%HousePasswordInput") as LineEdit
 			var create_house := house_panel.get_node("%HouseCreateButton") as Button
+			_check(not account_name.visible and house_panel.get_node("%HouseConnectButton").visible,
+				"牌室面板先显示服务器连接，未连接时隐藏账号输入")
 			account_name.text = "主机昵称"
 			house_password.text = "test-password-123"
 			create_house.pressed.emit()
@@ -166,6 +168,14 @@ func _test_main_scene() -> void:
 			_check(str(house_panel.get_node("%HouseStatus").text) != "", "牌室名称与账号昵称可以分别填写")
 			var use_house := house_panel.get_node("%HouseUseButton") as Button
 			_check(not house_panel.is_using_house() and house_panel.current_house_id() == "", "未连接牌室时不进入牌室房间模式")
+			house_panel.handle_server_result("info", {"ok": true, "houseId": "house-test", "name": "免费鸡蛋"})
+			_check(account_name.visible, "连接服务器后才显示账号登录输入")
+			_check(str(house_panel.get_node("%ConnectedHouseLabel").text) == "已连接牌室：免费鸡蛋",
+				"连接后显示服务器返回的牌室名称")
+			var register_button := house_panel.get_node("%HouseRegisterButton") as Button
+			register_button.pressed.emit()
+			_check(house_panel.get_node("%HousePasswordConfirmInput").visible and house_panel.get_node("%HouseInviteInput").visible,
+				"注册账号时显示二次密码和服务器邀请码输入")
 			house_button.pressed.emit()
 	var settings_button := lobby.get_node("%SettingsButton") as Button
 	settings_button.pressed.emit()

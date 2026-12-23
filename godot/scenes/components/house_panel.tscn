@@ -25,26 +25,6 @@ theme_type_variation = &"TableMutedLabel"
 text = "管理成员、邀请和牌室房间"
 horizontal_alignment = 1
 
-[node name="HouseAccountNameInput" type="LineEdit" parent="Content"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"TableLineEdit"
-placeholder_text = "账号昵称"
-
-[node name="HousePasswordInput" type="LineEdit" parent="Content"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"TableLineEdit"
-placeholder_text = "账号密码（至少 8 位）"
-secret = true
-
-[node name="HousePasswordConfirmInput" type="LineEdit" parent="Content"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"TableLineEdit"
-placeholder_text = "确认密码（注册时填写）"
-secret = true
-
 [node name="ServerHeading" type="Label" parent="Content"]
 layout_mode = 2
 theme_type_variation = &"TableLabel"
@@ -77,7 +57,54 @@ layout_mode = 2
 theme_type_variation = &"TablePrimaryButton"
 text = "连接牌室服务器"
 
+[node name="ConnectedHouseLabel" type="Label" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableAccentTag"
+text = "尚未连接牌室服务器"
+visible = false
+autowrap_mode = 3
+
+[node name="HouseStatus" type="Label" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableTag"
+text = "请先输入服务器地址并连接牌室服务器。"
+autowrap_mode = 3
+
+[node name="AccountHeading" type="Label" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+text = "登录或注册牌室账号"
+visible = false
+
+[node name="HouseAccountNameInput" type="LineEdit" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableLineEdit"
+placeholder_text = "账号名称"
+visible = false
+
+[node name="HousePasswordInput" type="LineEdit" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableLineEdit"
+placeholder_text = "账号密码（至少 8 位）"
+secret = true
+visible = false
+
+[node name="HousePasswordConfirmInput" type="LineEdit" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableLineEdit"
+placeholder_text = "确认密码（注册时填写）"
+secret = true
+visible = false
+
 [node name="AccountActions" type="HBoxContainer" parent="Content"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_constants/separation = 8
 
@@ -86,7 +113,14 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TablePrimaryButton"
-text = "注册 / 登录账号"
+text = "登录账号"
+
+[node name="HouseRegisterButton" type="Button" parent="Content/AccountActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TableOutlineButton"
+text = "注册账号"
 
 [node name="HouseLoadButton" type="Button" parent="Content/AccountActions"]
 unique_name_in_owner = true
@@ -94,23 +128,19 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TableOutlineButton"
 text = "读取本地牌室"
-
-[node name="HouseStatus" type="Label" parent="Content"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"TableTag"
-text = "尚未登录牌室"
-autowrap_mode = 3
+visible = false
 
 [node name="MembersHeading" type="Label" parent="Content"]
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 text = "成员"
+visible = false
 
 [node name="HouseMembers" type="VBoxContainer" parent="Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
+visible = false
 
 [node name="HouseInviteLabel" type="Label" parent="Content"]
 unique_name_in_owner = true
@@ -118,25 +148,31 @@ layout_mode = 2
 theme_type_variation = &"TableAccentTag"
 text = "暂无邀请代码"
 autowrap_mode = 3
+visible = false
 
 [node name="ConnectHouseHeading" type="Label" parent="Content"]
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 text = "连接牌室"
+visible = false
 
 [node name="ConnectHouseHint" type="Label" parent="Content"]
 layout_mode = 2
 theme_type_variation = &"TableMutedLabel"
 text = "登录账号后输入邀请码，牌室名称和成员信息由服务器返回。"
 autowrap_mode = 3
+visible = false
 
 [node name="HouseInviteButton" type="Button" parent="Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TableOutlineButton"
 text = "生成一次性邀请"
+visible = false
 
 [node name="InviteRow" type="HBoxContainer" parent="Content"]
+unique_name_in_owner = true
+visible = false
 layout_mode = 2
 theme_override_constants/separation = 8
 
@@ -163,6 +199,7 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TableOutlineButton"
 text = "导入牌室文件"
+visible = false
 
 [node name="HouseExportButton" type="Button" parent="Content/FileActions"]
 unique_name_in_owner = true
@@ -170,15 +207,18 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TableOutlineButton"
 text = "导出牌室文件"
+visible = false
 
 [node name="HouseUseButton" type="Button" parent="Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TablePrimaryButton"
 text = "使用牌室房间模式"
+visible = false
 
 [node name="Hint" type="Label" parent="Content"]
 layout_mode = 2
 theme_type_variation = &"TableMutedLabel"
 text = "独立模式和匿名房间不会写入牌室数据。"
 autowrap_mode = 3
+visible = false

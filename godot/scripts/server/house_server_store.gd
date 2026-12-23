@@ -53,6 +53,8 @@ func save() -> Error:
 		return FileAccess.get_open_error()
 	file.store_string(JSON.stringify(state, "\t"))
 	file.close()
+	# 牌室数据包含密码派生记录和会话令牌，原子替换后仍保持仅服务用户可读。
+	FileAccess.set_unix_permissions(temporary, 384) # 0600
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
 	return DirAccess.rename_absolute(temporary, path)
@@ -130,12 +132,15 @@ func server_info() -> Dictionary:
 	return {"ok": true, "houseId": house_id, "name": str(house.get("name", DEFAULT_SERVER_HOUSE_NAME))}
 
 
-func issue_auth_challenge(account_id: String) -> Dictionary:
-	if not state.get("accounts", {}).has(account_id):
+func issue_auth_challenge(account_id: String, display_name: String = "") -> Dictionary:
+	var selected_id := account_id
+	if not state.get("accounts", {}).has(selected_id):
+		selected_id = _find_account_id_by_name(display_name)
+	if selected_id == "":
 		return _error("账号不存在。")
 	var nonce := HouseCrypto.random_id("nonce", 24)
-	auth_challenges[nonce] = {"accountId": account_id, "expiresAt": Time.get_unix_time_from_system() + 60}
-	return {"ok": true, "nonce": nonce}
+	auth_challenges[nonce] = {"accountId": selected_id, "expiresAt": Time.get_unix_time_from_system() + 60}
+	return {"ok": true, "nonce": nonce, "accountId": selected_id}
 
 
 func login_proof(account_id: String, nonce: String, proof: String, device_id: String = "", public_key: String = "") -> Dictionary:
@@ -211,7 +216,12 @@ func create_house(account_id: String, name: String) -> Dictionary:
 
 
 func get_house(house_id: String, account_id: String = "") -> Dictionary:
+	_ensure_server_house_reference()
 	var selected_id := house_id if house_id != "" else str(state.get("serverHouseId", ""))
+	if selected_id == "" and not state.get("houses", {}).is_empty():
+		for fallback_id in state.get("houses", {}):
+			selected_id = str(fallback_id)
+			break
 	var house: Dictionary = state.get("houses", {}).get(selected_id, {})
 	if house.is_empty():
 		return {}
@@ -247,6 +257,17 @@ func _ensure_server_house_reference() -> void:
 		state["serverHouseId"] = str(house_id)
 		return
 	state["serverHouseId"] = ""
+
+
+func _find_account_id_by_name(display_name: String) -> String:
+	var wanted := display_name.strip_edges()
+	if wanted == "":
+		return ""
+	for account_id in state.get("accounts", {}):
+		var account: Dictionary = state.accounts[account_id]
+		if not bool(account.get("revoked", false)) and str(account.get("displayName", "")) == wanted:
+			return str(account_id)
+	return ""
 
 
 func append_match(house_id: String, record: Dictionary, actor_id: String) -> Dictionary:
