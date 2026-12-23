@@ -8,6 +8,7 @@ const HouseAudit = preload("res://scripts/server/house_audit.gd")
 
 const SCHEMA_VERSION := 1
 const DEFAULT_PATH := "user://mfl_house_server.json"
+const DEFAULT_SERVER_HOUSE_NAME := "默认牌室"
 
 var path := DEFAULT_PATH
 var state: Dictionary = {}
@@ -34,6 +35,7 @@ func load_state() -> Dictionary:
 	file.close()
 	state = parsed if parsed is Dictionary else _empty_state()
 	_migrate()
+	_ensure_server_house_reference()
 	loaded = true
 	return state
 
@@ -67,6 +69,10 @@ func register_account(display_name: String, password: String, public_key: String
 		"devices": [{"deviceId": device_id, "publicKey": public_key, "createdAt": Time.get_unix_time_from_system(), "revoked": false}],
 	}
 	state["accounts"][account_id] = account
+	if state.get("houses", {}).is_empty():
+		var server_house := HouseModel.create_house(DEFAULT_SERVER_HOUSE_NAME, account_id, str(account.displayName))
+		state["houses"][server_house.houseId] = server_house
+		state["serverHouseId"] = server_house.houseId
 	_append_event("accountCreated", account_id, {"displayName": account.displayName})
 	var error := save()
 	if error != OK:
@@ -89,6 +95,10 @@ func register_account_record(display_name: String, password_record: Dictionary, 
 		"devices": [{"deviceId": device_id, "publicKey": public_key, "createdAt": Time.get_unix_time_from_system(), "revoked": false}],
 	}
 	state["accounts"][account_id] = account
+	if state.get("houses", {}).is_empty():
+		var server_house := HouseModel.create_house(DEFAULT_SERVER_HOUSE_NAME, account_id, str(account.displayName))
+		state["houses"][server_house.houseId] = server_house
+		state["serverHouseId"] = server_house.houseId
 	_append_event("accountCreated", account_id, {"displayName": account.displayName})
 	var error := save()
 	if error != OK:
@@ -174,20 +184,12 @@ func revoke_device(account_id: String, device_id: String) -> bool:
 
 
 func create_house(account_id: String, name: String) -> Dictionary:
-	if not state.get("accounts", {}).has(account_id):
-		return _error("账号不存在。")
-	var house := HouseModel.create_house(name, account_id, str(state.accounts[account_id].get("displayName", "成员")))
-	state["houses"][house.houseId] = house
-	_append_event("houseCreated", account_id, {"houseId": house.houseId})
-	var error := save()
-	if error != OK:
-		state["houses"].erase(house.houseId)
-		return _error("牌室保存失败。")
-	return {"ok": true, "house": house.duplicate(true)}
+	return _error("服务器本身就是固定牌室，客户端不能创建新的服务器牌室。")
 
 
 func get_house(house_id: String, account_id: String = "") -> Dictionary:
-	var house: Dictionary = state.get("houses", {}).get(house_id, {})
+	var selected_id := house_id if house_id != "" else str(state.get("serverHouseId", ""))
+	var house: Dictionary = state.get("houses", {}).get(selected_id, {})
 	if house.is_empty():
 		return {}
 	if account_id != "" and HouseModel.member(house, account_id) == null:
@@ -196,30 +198,40 @@ func get_house(house_id: String, account_id: String = "") -> Dictionary:
 
 
 func create_invite(house_id: String, account_id: String, uses: int = 1, expires_at: int = 0) -> Dictionary:
-	var house: Dictionary = state.get("houses", {}).get(house_id, {})
+	var selected_id := house_id if house_id != "" else str(state.get("serverHouseId", ""))
+	var house: Dictionary = state.get("houses", {}).get(selected_id, {})
 	var result := HouseModel.create_invite(house, account_id, uses, expires_at)
 	if not bool(result.get("ok", false)):
 		return result
-	state["houses"][house_id] = house
-	_append_event("inviteCreated", account_id, {"houseId": house_id, "inviteId": result.invite.inviteId})
+	state["houses"][selected_id] = house
+	_append_event("inviteCreated", account_id, {"houseId": selected_id, "inviteId": result.invite.inviteId})
 	save()
 	return result
 
 
 func accept_invite(code: String, account_id: String) -> Dictionary:
-	for house_id in state.get("houses", {}):
-		var house: Dictionary = state.houses[house_id]
-		var account: Dictionary = state.get("accounts", {}).get(account_id, {})
-		if account.is_empty():
-			return _error("账号不存在。")
-		var result := HouseModel.accept_invite(house, code, account_id, str(account.get("displayName", "成员")))
-		if bool(result.get("ok", false)):
-			state["houses"][house_id] = house
-			_append_event("memberJoined", account_id, {"houseId": house_id})
-			save()
-			result["house"] = house.duplicate(true)
-			return result
+	var house_id := str(state.get("serverHouseId", ""))
+	var house: Dictionary = state.get("houses", {}).get(house_id, {})
+	var account: Dictionary = state.get("accounts", {}).get(account_id, {})
+	if account.is_empty():
+		return _error("账号不存在。")
+	var result := HouseModel.accept_invite(house, code, account_id, str(account.get("displayName", "成员")))
+	if bool(result.get("ok", false)):
+		state["houses"][house_id] = house
+		_append_event("memberJoined", account_id, {"houseId": house_id})
+		save()
+		result["house"] = house.duplicate(true)
+		return result
 	return _error("邀请无效。")
+
+
+func _ensure_server_house_reference() -> void:
+	if str(state.get("serverHouseId", "")) != "" and state.get("houses", {}).has(str(state.serverHouseId)):
+		return
+	for house_id in state.get("houses", {}):
+		state["serverHouseId"] = str(house_id)
+		return
+	state["serverHouseId"] = ""
 
 
 func append_match(house_id: String, record: Dictionary, actor_id: String) -> Dictionary:
@@ -321,6 +333,7 @@ func _empty_state() -> Dictionary:
 		"createdAt": Time.get_unix_time_from_system(),
 		"updatedAt": Time.get_unix_time_from_system(),
 		"eventRoot": "",
+		"serverHouseId": "",
 		"accounts": {},
 		"sessions": {},
 		"houses": {},

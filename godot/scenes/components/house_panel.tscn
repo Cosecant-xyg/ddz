@@ -25,12 +25,6 @@ theme_type_variation = &"TableMutedLabel"
 text = "管理成员、邀请和牌室房间"
 horizontal_alignment = 1
 
-[node name="HouseNameInput" type="LineEdit" parent="Content"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"TableLineEdit"
-placeholder_text = "牌室名称"
-
 [node name="HouseAccountNameInput" type="LineEdit" parent="Content"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -81,13 +75,6 @@ size_flags_horizontal = 3
 theme_type_variation = &"TablePrimaryButton"
 text = "注册 / 登录账号"
 
-[node name="HouseCreateHouseButton" type="Button" parent="Content/AccountActions"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"TablePrimaryButton"
-text = "创建牌室"
-
 [node name="HouseLoadButton" type="Button" parent="Content/AccountActions"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -117,6 +104,17 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TableAccentTag"
 text = "暂无邀请代码"
+autowrap_mode = 3
+
+[node name="ConnectHouseHeading" type="Label" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+text = "连接牌室"
+
+[node name="ConnectHouseHint" type="Label" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"TableMutedLabel"
+text = "登录账号后输入邀请码，牌室名称和成员信息由服务器返回。"
 autowrap_mode = 3
 
 [node name="HouseInviteButton" type="Button" parent="Content"]

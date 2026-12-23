@@ -155,23 +155,17 @@ func _test_main_scene() -> void:
 		_check(house_button != null and house_panel != null, "大厅提供牌室管理入口")
 		if house_button != null and house_panel != null:
 			house_button.pressed.emit()
-			var house_name := house_panel.get_node("%HouseNameInput") as LineEdit
 			var account_name := house_panel.get_node("%HouseAccountNameInput") as LineEdit
 			var house_password := house_panel.get_node("%HousePasswordInput") as LineEdit
 			var create_house := house_panel.get_node("%HouseCreateButton") as Button
-			house_name.text = "测试牌室"
 			account_name.text = "主机昵称"
 			house_password.text = "test-password-123"
 			create_house.pressed.emit()
-			var create_house_data := house_panel.get_node("%HouseCreateHouseButton") as Button
-			create_house_data.pressed.emit()
-			_check(house_panel.is_using_house() == false and house_panel.current_house_id() != "",
-				"牌室面板可以创建并加载本地牌室")
+			_check(house_panel.is_using_house() == false and house_panel.current_house_id() == "",
+				"牌室面板注册账号后不自动创建云端牌室")
 			_check(str(house_panel.get_node("%HouseStatus").text) != "", "牌室名称与账号昵称可以分别填写")
 			var use_house := house_panel.get_node("%HouseUseButton") as Button
-			use_house.pressed.emit()
-			_check(house_panel.is_using_house(), "牌室面板可以切换牌室房间模式")
-			use_house.pressed.emit()
+			_check(use_house.disabled and not house_panel.is_using_house(), "未连接牌室时不允许切换牌室房间模式")
 			house_button.pressed.emit()
 	var settings_button := lobby.get_node("%SettingsButton") as Button
 	settings_button.pressed.emit()

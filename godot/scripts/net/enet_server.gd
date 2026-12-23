@@ -121,8 +121,7 @@ func _handle_house_request(peer: ENetPacketPeer, message: Dictionary) -> void:
 		"login":
 			result = house_store.login_proof(str(message.get("accountId", "")), str(message.get("nonce", "")), str(message.get("proof", "")), str(message.get("deviceId", "")), str(message.get("publicKey", "")))
 		"createHouse":
-			var session := house_store.validate_session(str(message.get("sessionToken", "")))
-			result = house_store.create_house(str(session.get("accountId", "")), str(message.get("name", "我的牌室"))) if not session.is_empty() else {"ok": false, "error": "登录状态无效。"}
+			result = {"ok": false, "error": "服务器本身就是固定牌室，客户端不能创建新的服务器牌室。"}
 		"getHouse":
 			var session := house_store.validate_session(str(message.get("sessionToken", "")))
 			result = {"ok": true, "house": house_store.get_house(str(message.get("houseId", "")), str(session.get("accountId", "")))} if not session.is_empty() else {"ok": false, "error": "登录状态无效。"}
