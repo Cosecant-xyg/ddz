@@ -16,5 +16,6 @@ mkdir -p -- "$output_dir"
 ( cd "$work_dir/dist" && zip -qr "$work_dir/MFL-DDZ-windows-x86_64.zip" MFL-DDZ-windows-x86_64 )
 cp -- "$work_dir/dist/MFL-DDZ-linux-x86_64.AppImage" "$output_dir/MFL-DDZ-linux-x86_64.AppImage"
 cp -- "$work_dir/MFL-DDZ-windows-x86_64.zip" "$output_dir/MFL-DDZ-windows-x86_64.zip"
-( cd "$output_dir" && sha256sum MFL-DDZ-linux-x86_64.AppImage MFL-DDZ-windows-x86_64.zip > SHA256SUMS.txt )
+( cd "$work_dir/dist" && cp -- MFL-DDZ-android-arm64.apk "$output_dir/MFL-DDZ-android-arm64.apk" )
+( cd "$output_dir" && sha256sum MFL-DDZ-linux-x86_64.AppImage MFL-DDZ-windows-x86_64.zip MFL-DDZ-android-arm64.apk > SHA256SUMS.txt )
 printf '%s\n' "$output_dir/MFL-DDZ-linux-x86_64.AppImage" "$output_dir/MFL-DDZ-windows-x86_64.zip" "$output_dir/SHA256SUMS.txt"
