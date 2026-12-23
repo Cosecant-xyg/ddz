@@ -114,8 +114,11 @@ func register_account_record(display_name: String, password_record: Dictionary, 
 
 
 func server_info() -> Dictionary:
+	_ensure_server_house_reference()
 	var house_id := str(state.get("serverHouseId", ""))
 	var house: Dictionary = state.get("houses", {}).get(house_id, {})
+	if not house.is_empty() and not FileAccess.file_exists(path + ".tmp"):
+		save()
 	return {"ok": true, "houseId": house_id, "name": str(house.get("name", DEFAULT_SERVER_HOUSE_NAME))}
 
 
