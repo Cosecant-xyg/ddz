@@ -17,6 +17,8 @@ static func platform_asset_name(platform: String = OS.get_name()) -> String:
 		return WINDOWS_ASSET
 	if platform == "Linux":
 		return LINUX_ASSET
+	if platform == "Android":
+		return ""
 	return ""
 
 
@@ -47,8 +49,19 @@ static func parse_release(body: PackedByteArray, platform: String = OS.get_name(
 	if not _looks_like_version(tag) and _looks_like_version(release_name):
 		version_label = release_name
 	var asset_name := platform_asset_name(platform)
-	if tag.is_empty() or asset_name.is_empty():
+	if tag.is_empty():
 		return {"error": "当前平台没有可用的发行包。"}
+	if platform == "Android":
+		return {
+			"version": version_label,
+			"release_url": str(release.get("html_url", "")),
+			"asset_name": "",
+			"asset_url": "",
+			"asset_size": 0,
+			"checksum_url": "",
+			"expected_hash": "",
+			"symbolic": true,
+		}
 	var asset: Dictionary = {}
 	var checksum_asset: Dictionary = {}
 	for item in release.get("assets", []):

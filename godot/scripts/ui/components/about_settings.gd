@@ -72,6 +72,12 @@ func _on_release_completed(result: int, response_code: int, _headers: PackedStri
 		_check_button.disabled = false
 		_open_link_button.disabled = false
 		return
+	if bool(_release.get("symbolic", false)):
+		_status_label.text = "发现 %s。Android 版本请打开 Release 页面手动下载安装。" % latest
+		_open_link_button.disabled = false
+		_check_button.disabled = false
+		OS.shell_open(str(_release.get("release_url", "https://github.com/%s/releases" % UpdateChecker.REPOSITORY)))
+		return
 	if not str(_release.get("expected_hash", "")).is_empty():
 		_status_label.text = "发现 %s，正在使用 Release 的 SHA-256 下载……" % latest
 		_start_asset_download(str(_release.get("expected_hash", "")))

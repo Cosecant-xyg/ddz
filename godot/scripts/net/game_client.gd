@@ -19,6 +19,8 @@ signal latency_updated(ms: int)
 signal reconnect_started(attempt: int)
 signal reconnected
 signal reconnect_failed(reason: String)
+signal house_result(action: String, result: Dictionary)
+signal house_error(action: String, message: String)
 
 const CHANNEL_RELIABLE := 0
 const CHANNEL_VOLATILE := 1
@@ -49,10 +51,12 @@ var _retry_port := 0
 var _retry_attempt := 0
 var _retry_at := 0
 var _retry_deadline := 0
+var _service_only := false
 
 
 func connect_to(host: String, p_port: int, join_body: Dictionary = {}) -> Error:
 	disconnect_from()
+	_service_only = false
 	connection = ENetConnection.new()
 	var error := connection.create_host(1, CHANNEL_COUNT)
 	if error != OK:
@@ -65,6 +69,24 @@ func connect_to(host: String, p_port: int, join_body: Dictionary = {}) -> Error:
 		return ERR_CANT_CONNECT
 	_pending_join = join_body
 	_join_request = join_body.duplicate()
+	_retry_host = host
+	_retry_port = p_port
+	return OK
+
+
+func connect_service(host: String, p_port: int) -> Error:
+	disconnect_from()
+	_service_only = true
+	connection = ENetConnection.new()
+	var error := connection.create_host(1, CHANNEL_COUNT)
+	if error != OK:
+		connection = null
+		return error
+	server_peer = connection.connect_to_host(host, p_port, CHANNEL_COUNT)
+	if server_peer == null:
+		connection.destroy()
+		connection = null
+		return ERR_CANT_CONNECT
 	_retry_host = host
 	_retry_port = p_port
 	return OK
@@ -90,6 +112,7 @@ func disconnect_from() -> void:
 	state = {}
 	_state_seq = -1
 	_resync_pending = false
+	_service_only = false
 
 
 func _process(_delta: float) -> void:
@@ -174,7 +197,8 @@ func poll() -> void:
 						connected_to_server.emit()
 					if connection == null:
 						return
-					_send(_with_type("join", _pending_join))
+					if not _service_only:
+						_send(_with_type("join", _pending_join))
 					_pending_join = {}
 					if reconnecting:
 						_retry_deadline = Time.get_ticks_msec() + RECONNECT_TIMEOUT_MS
@@ -259,6 +283,12 @@ func _handle_message(message: Dictionary) -> void:
 		"pong":
 			rtt_ms = Time.get_ticks_msec() - int(message.get("ts", Time.get_ticks_msec()))
 			latency_updated.emit(rtt_ms)
+		"houseResult":
+			var result: Variant = message.get("result", {})
+			if result is Dictionary:
+				house_result.emit(str(message.get("action", "")), result)
+			else:
+				house_error.emit(str(message.get("action", "")), "服务端返回了无效牌室数据。")
 
 
 func _apply_state_message(message: Dictionary) -> void:
@@ -289,6 +319,16 @@ func _request_resync() -> void:
 
 func send_action(body: Dictionary) -> void:
 	_send(_with_type("action", body))
+
+
+func send_house_request(action: String, body: Dictionary = {}) -> bool:
+	if server_peer == null or not server_peer.is_active():
+		return false
+	var request := body.duplicate(true)
+	request["t"] = "house"
+	request["action"] = action
+	_send(request)
+	return true
 
 
 func leave() -> void:

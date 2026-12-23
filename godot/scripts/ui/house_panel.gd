@@ -2,10 +2,12 @@ extends PanelContainer
 ## 大厅中的牌室管理面板。第一阶段使用本地牌室文件，牌桌仍复用现有房间流程。
 
 signal scope_changed(enabled: bool, house_id: String)
+signal server_request(action: String, body: Dictionary)
 
 const HouseModel = preload("res://scripts/house/house_model.gd")
 const HouseStore = preload("res://scripts/house/house_store.gd")
 const IdentityStore = preload("res://scripts/house/house_identity_store.gd")
+const HouseCrypto = preload("res://scripts/house/house_crypto.gd")
 
 @onready var _name_input: LineEdit = %HouseNameInput
 @onready var _account_name_input: LineEdit = %HouseAccountNameInput
@@ -25,6 +27,12 @@ const IdentityStore = preload("res://scripts/house/house_identity_store.gd")
 var _account: Dictionary = {}
 var _house: Dictionary = {}
 var _using_house := false
+var _server_host := "127.0.0.1"
+var _server_port := 27960
+var _server_mode := false
+var _pending_password_record: Dictionary = {}
+var _pending_house_name := ""
+var _pending_house_id := ""
 
 
 func _ready() -> void:
@@ -47,6 +55,22 @@ func _ready() -> void:
 func set_display_name(value: String) -> void:
 	if _account_name_input.text.strip_edges().is_empty():
 		_account_name_input.text = value
+
+
+func set_server_endpoint(host: String, port: int, force_server: bool = false) -> void:
+	_server_host = host if host != "" else "127.0.0.1"
+	_server_port = port if port > 0 else 27960
+	_server_mode = force_server or _server_host not in ["127.0.0.1", "localhost"]
+	%HouseServerHostInput.text = _server_host
+	%HouseServerPortInput.value = _server_port
+
+
+func server_host() -> String:
+	return _server_host
+
+
+func server_port() -> int:
+	return _server_port
 
 
 func open_panel(display_name: String) -> void:
@@ -82,24 +106,99 @@ func _create_or_login() -> void:
 			_set_status("账号创建失败。", true)
 			return
 		_account = created.account
-		IdentityStore.save_account(_account)
-		var house_name := _name_input.text.strip_edges()
-		if house_name.is_empty():
-			house_name = "我的牌室"
-		_house = HouseModel.create_house(house_name, str(_account.accountId), account_name)
-		if HouseStore.save_house(_house) != OK:
-			_set_status("牌室文件保存失败。", true)
+		_pending_password_record = _account.get("password", {}).duplicate(true)
+		_pending_house_name = _name_input.text.strip_edges()
+		if _pending_house_name.is_empty():
+			_pending_house_name = "我的牌室"
+		if not _has_server_bridge():
+			_create_local_house(account_name)
 			return
-		_set_status("牌室已创建，当前设备已登录。", false)
+		_set_status("正在向牌室服务器注册账号……", false)
+		server_request.emit("register", {"displayName": account_name, "passwordRecord": _pending_password_record})
 	else:
 		var login := IdentityStore.verify_login(existing, password)
 		if not bool(login.get("ok", false)):
 			_set_status(str(login.get("error", "登录失败。")), true)
 			return
 		_account = existing
-		_load_house()
-		_set_status("牌室账号登录成功。", false)
+		_pending_password_record = _account.get("password", {}).duplicate(true)
+		_pending_house_name = _name_input.text.strip_edges()
+		if not _has_server_bridge():
+			_load_house()
+			_set_status("牌室账号登录成功（本地模式）。", false)
+			return
+		_request_challenge()
+
+
+func _has_server_bridge() -> bool:
+	return _server_mode and not get_signal_connection_list(&"server_request").is_empty()
+
+
+func _create_local_house(account_name: String) -> void:
+	IdentityStore.save_account(_account)
+	_house = HouseModel.create_house(_pending_house_name, str(_account.accountId), account_name)
+	if HouseStore.save_house(_house) != OK:
+		_set_status("牌室文件保存失败。", true)
+		return
+	_set_status("牌室已创建，当前设备已登录。", false)
 	_refresh()
+
+
+func _request_challenge() -> void:
+	_set_status("正在连接牌室服务器并验证账号……", false)
+	server_request.emit("challenge", {"accountId": str(_account.get("accountId", ""))})
+
+
+func handle_server_result(action: String, result: Dictionary) -> void:
+	if not bool(result.get("ok", false)):
+		handle_server_error(action, str(result.get("error", "牌室服务器操作失败。")))
+		return
+	match action:
+		"register":
+			var public_account: Dictionary = result.get("account", {})
+			_account["accountId"] = str(public_account.get("accountId", ""))
+			_account["deviceId"] = str(result.get("deviceId", ""))
+			_account["serverRegistered"] = true
+			IdentityStore.save_account(_account)
+			_request_challenge()
+		"challenge":
+			var nonce := str(result.get("nonce", ""))
+			var digest := HouseCrypto.decode_hex(str(_pending_password_record.get("digest", "")))
+			var proof := HouseCrypto.hmac_sha256(digest, nonce.to_utf8_buffer()).hex_encode()
+			server_request.emit("login", {"accountId": str(_account.get("accountId", "")), "nonce": nonce, "proof": proof, "deviceId": str(_account.get("deviceId", ""))})
+		"login":
+			_account["sessionToken"] = str(result.get("sessionToken", ""))
+			_account["deviceId"] = str(result.get("deviceId", _account.get("deviceId", "")))
+			IdentityStore.save_account(_account)
+			_set_status("牌室账号登录成功，正在读取服务器牌室……", false)
+			if _pending_house_id != "":
+				_request_get_house(_pending_house_id)
+			elif not _house.is_empty() and str(_house.get("houseId", "")) != "":
+				_request_get_house(str(_house.get("houseId", "")))
+			else:
+				var house_name := _pending_house_name if _pending_house_name != "" else "我的牌室"
+				server_request.emit("createHouse", {"sessionToken": str(_account.get("sessionToken", "")), "name": house_name})
+		"createHouse", "getHouse":
+			_house = result.get("house", {})
+			HouseStore.save_house(_house)
+			_refresh()
+			_set_status("已连接服务器牌室「%s」。" % str(_house.get("name", "未命名")), false)
+		"createInvite":
+			_invite_label.text = "邀请代码：%s" % str(result.get("invite", {}).get("code", ""))
+			_set_status("服务器邀请已生成。", false)
+		"acceptInvite":
+			_house = result.get("house", _house)
+			HouseStore.save_house(_house)
+			_refresh()
+			_set_status("已加入服务器牌室。", false)
+
+
+func handle_server_error(_action: String, message: String) -> void:
+	_set_status(message, true)
+
+
+func _request_get_house(house_id: String) -> void:
+	server_request.emit("getHouse", {"sessionToken": str(_account.get("sessionToken", "")), "houseId": house_id})
 
 
 func _load_house() -> void:
@@ -115,6 +214,9 @@ func _load_house() -> void:
 func _create_invite() -> void:
 	if _house.is_empty() or _account.is_empty():
 		_set_status("请先登录并加载牌室。", true)
+		return
+	if str(_account.get("sessionToken", "")) != "":
+		server_request.emit("createInvite", {"sessionToken": str(_account.get("sessionToken", "")), "houseId": current_house_id(), "uses": 1})
 		return
 	var result := HouseModel.create_invite(_house, str(_account.get("accountId", "")), 1)
 	if not bool(result.get("ok", false)):
@@ -138,6 +240,9 @@ func _toggle_use() -> void:
 func _accept_invite() -> void:
 	if _house.is_empty() or _account.is_empty():
 		_set_status("请先登录并导入或读取牌室。", true)
+		return
+	if str(_account.get("sessionToken", "")) != "":
+		server_request.emit("acceptInvite", {"sessionToken": str(_account.get("sessionToken", "")), "code": _invite_input.text.strip_edges()})
 		return
 	var result := HouseModel.accept_invite(
 		_house,

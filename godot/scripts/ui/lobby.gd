@@ -4,6 +4,7 @@ extends Control
 signal submitted(body: Dictionary, host_local: bool)
 signal settings_requested
 signal house_scope_changed(enabled: bool, house_id: String)
+signal house_server_request(action: String, body: Dictionary)
 
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const Modes = preload("res://scripts/core/modes.gd")
@@ -44,6 +45,7 @@ func _ready() -> void:
 	%SettingsButton.pressed.connect(settings_requested.emit)
 	_house_button.pressed.connect(_toggle_house_panel)
 	_house_panel.scope_changed.connect(_on_house_scope_changed)
+	_house_panel.server_request.connect(func(action: String, body: Dictionary) -> void: house_server_request.emit(action, body))
 	_refresh_mode_hint()
 
 
@@ -51,6 +53,7 @@ func _toggle_house_panel() -> void:
 	_house_panel.visible = not _house_panel.visible
 	if _house_panel.visible:
 		_house_panel.set_display_name(_name_input.text.strip_edges())
+		_house_panel.set_server_endpoint(_host_input.text.strip_edges(), int(_port_input.value))
 
 
 func _on_house_scope_changed(enabled: bool, house_id: String) -> void:
@@ -62,6 +65,18 @@ func _on_house_scope_changed(enabled: bool, house_id: String) -> void:
 func set_house_scope(enabled: bool, house_id: String) -> void:
 	_house_scope_enabled = enabled
 	_house_id = house_id
+
+
+func handle_house_result(action: String, result: Dictionary) -> void:
+	_house_panel.handle_server_result(action, result)
+
+
+func handle_house_error(action: String, message: String) -> void:
+	_house_panel.handle_server_error(action, message)
+
+
+func house_server_endpoint() -> Dictionary:
+	return {"host": _house_panel.server_host(), "port": _house_panel.server_port()}
 
 
 func _resize_form() -> void:

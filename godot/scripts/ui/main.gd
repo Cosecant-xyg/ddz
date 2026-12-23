@@ -12,6 +12,7 @@ const DEFAULT_PORT := 27960
 const DEFAULT_HOST := "127.0.0.1"
 
 var client: Node
+var house_client: Node
 var local_server: Node = null
 @onready var lobby: Control = $Lobby
 @onready var _lobby_settings = $LobbySettings
@@ -58,6 +59,8 @@ func _ready() -> void:
 	client.left_room.connect(_on_left)
 	client.latency_updated.connect(_on_latency)
 	client.server_error.connect(_on_server_error)
+	client.house_result.connect(func(action: String, result: Dictionary) -> void: lobby.handle_house_result(action, result))
+	client.house_error.connect(func(action: String, message: String) -> void: lobby.handle_house_error(action, message))
 	client.reconnect_started.connect(_on_reconnect_started)
 	client.reconnected.connect(_on_reconnected)
 	client.reconnect_failed.connect(_on_reconnect_failed)
@@ -65,6 +68,12 @@ func _ready() -> void:
 	lobby.submitted.connect(_on_lobby_submit)
 	lobby.settings_requested.connect(_open_lobby_settings)
 	lobby.house_scope_changed.connect(_on_house_scope_changed)
+	lobby.house_server_request.connect(_on_house_server_request)
+	house_client = GameClient.new()
+	add_child(house_client)
+	house_client.connected_to_server.connect(_flush_house_requests)
+	house_client.house_result.connect(func(action: String, result: Dictionary) -> void: lobby.handle_house_result(action, result))
+	house_client.house_error.connect(func(action: String, message: String) -> void: lobby.handle_house_error(action, message))
 
 	table_screen.action_requested.connect(func(body: Dictionary) -> void: client.send_action(body))
 	table_screen.appearance_changed.connect(_apply_appearance)
@@ -93,6 +102,28 @@ func _open_lobby_settings() -> void:
 func _on_house_scope_changed(enabled: bool, house_id: String) -> void:
 	_house_scope_enabled = enabled
 	_house_id = house_id
+
+
+func _on_house_server_request(action: String, body: Dictionary) -> void:
+	var endpoint: Dictionary = lobby.house_server_endpoint()
+	if house_client.server_peer != null and house_client.server_peer.is_active():
+		house_client.send_house_request(action, body)
+		return
+	var error: Error = house_client.connect_service(str(endpoint.get("host", DEFAULT_HOST)), int(endpoint.get("port", DEFAULT_PORT)))
+	if error != OK:
+		lobby.handle_house_error(action, "无法连接牌室服务器：%s" % error_string(error))
+		return
+	_house_request_queue.append({"action": action, "body": body})
+
+
+var _house_request_queue: Array[Dictionary] = []
+
+
+func _flush_house_requests() -> void:
+	var pending := _house_request_queue.duplicate(true)
+	_house_request_queue.clear()
+	for request in pending:
+		house_client.send_house_request(str(request.get("action", "")), request.get("body", {}))
 
 
 func _apply_appearance(refresh_assets: bool) -> void:
