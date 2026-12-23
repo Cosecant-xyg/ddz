@@ -1,8 +1,10 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/lobby.gd" id="1_lobby"]
 
 [ext_resource type="Texture2D" path="res://art/background/background.png" id="2_background"]
+
+[ext_resource type="PackedScene" path="res://scenes/components/house_panel.tscn" id="3_house"]
 
 [node name="Lobby" type="Control"]
 layout_mode = 3
@@ -50,6 +52,15 @@ theme_type_variation = &"TableOutlineButton"
 text = "设置"
 theme_override_font_sizes/font_size = 18
 
+[node name="HouseButton" type="Button" parent="PageMargin/Page"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(128, 42)
+layout_mode = 2
+size_flags_horizontal = 8
+theme_type_variation = &"TableOutlineButton"
+text = "牌室"
+theme_override_font_sizes/font_size = 18
+
 [node name="PageScroll" type="ScrollContainer" parent="PageMargin/Page"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -72,6 +83,11 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
 theme_type_variation = &"LobbyFormPanel"
+
+[node name="HousePanel" parent="PageMargin/Page/PageScroll/Content" instance=ExtResource("3_house")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
 
 [node name="FormContent" type="VBoxContainer" parent="PageMargin/Page/PageScroll/Content/Form"]
 layout_mode = 2

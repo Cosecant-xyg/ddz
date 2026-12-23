@@ -8,6 +8,8 @@ const GameServer = preload("res://scripts/server/game_server.gd")
 const RoomMembership = preload("res://scripts/server/room_membership.gd")
 const State = preload("res://scripts/room/state.gd")
 const Room = preload("res://scripts/room/room.gd")
+const HouseServerStore = preload("res://scripts/server/house_server_store.gd")
+const ComputeBroker = preload("res://scripts/server/compute_broker.gd")
 
 signal peer_joined(peer_id: int, player_id: String)
 signal peer_left(peer_id: int, player_id: String)
@@ -22,12 +24,14 @@ var port := 0
 ## peer_id -> { "peer": ENetPacketPeer, "playerId": String, "roomCode": String,
 ##   "seq": int, "lastState": Dictionary }
 var sessions: Dictionary = {}
+var house_store := HouseServerStore.new()
 
 
 ## 在 _init 里连接信号，这样节点即使还没进入场景树（例如无头测试）也能正常广播。
 func _init() -> void:
 	game.room_changed.connect(_on_room_changed)
 	game.room_event.connect(_on_room_event)
+	house_store.configure()
 
 
 func start(p_port: int, max_clients: int = 32) -> Error:
@@ -45,6 +49,15 @@ func stop() -> void:
 		connection.destroy()
 		connection = null
 	sessions.clear()
+
+
+func set_compute_mode(mode: int) -> void:
+	game.set_compute_mode(mode)
+
+
+func configure_storage(storage_path: String) -> void:
+	if storage_path.strip_edges() != "":
+		house_store.configure(storage_path.strip_edges())
 
 
 func _process(_delta: float) -> void:
@@ -89,6 +102,60 @@ func _handle_packet(peer: ENetPacketPeer, message: Dictionary) -> void:
 			_handle_resync(peer)
 		"ping":
 			_send(peer, { "t": "pong", "ts": message.get("ts", 0) }, false)
+		"house":
+			_handle_house_request(peer, message)
+		"compute":
+			_handle_compute_request(peer, message)
+		"health":
+			_send(peer, {"t": "health", "ok": true, "rooms": game.rooms.size(), "sessions": sessions.size()})
+
+
+func _handle_house_request(peer: ENetPacketPeer, message: Dictionary) -> void:
+	var action := str(message.get("action", ""))
+	var result: Dictionary = {}
+	match action:
+		"challenge":
+			result = house_store.issue_auth_challenge(str(message.get("accountId", "")))
+		"register":
+			result = house_store.register_account_record(str(message.get("displayName", "成员")), message.get("passwordRecord", {}), str(message.get("publicKey", "")))
+		"login":
+			result = house_store.login_proof(str(message.get("accountId", "")), str(message.get("nonce", "")), str(message.get("proof", "")), str(message.get("deviceId", "")), str(message.get("publicKey", "")))
+		"createHouse":
+			var session := house_store.validate_session(str(message.get("sessionToken", "")))
+			result = house_store.create_house(str(session.get("accountId", "")), str(message.get("name", "我的牌室"))) if not session.is_empty() else {"ok": false, "error": "登录状态无效。"}
+		"getHouse":
+			var session := house_store.validate_session(str(message.get("sessionToken", "")))
+			result = {"ok": true, "house": house_store.get_house(str(message.get("houseId", "")), str(session.get("accountId", "")))} if not session.is_empty() else {"ok": false, "error": "登录状态无效。"}
+		"createInvite":
+			var session := house_store.validate_session(str(message.get("sessionToken", "")))
+			result = house_store.create_invite(str(message.get("houseId", "")), str(session.get("accountId", "")), int(message.get("uses", 1)), int(message.get("expiresAt", 0))) if not session.is_empty() else {"ok": false, "error": "登录状态无效。"}
+		"acceptInvite":
+			var session := house_store.validate_session(str(message.get("sessionToken", "")))
+			result = house_store.accept_invite(str(message.get("code", "")), str(session.get("accountId", ""))) if not session.is_empty() else {"ok": false, "error": "登录状态无效。"}
+		"appendMatch":
+			var session := house_store.validate_session(str(message.get("sessionToken", "")))
+			result = house_store.append_match(str(message.get("houseId", "")), message.get("record", {}), str(session.get("accountId", ""))) if not session.is_empty() else {"ok": false, "error": "登录状态无效。"}
+		"backup":
+			var backup_path := str(message.get("path", ""))
+			result = {"ok": false, "error": "服务端不允许客户端指定备份路径。"} if backup_path != "" else {"ok": true, "schemaVersion": house_store.state.get("schemaVersion", 1), "eventRoot": house_store.state.get("eventRoot", "")}
+		_:
+			result = {"ok": false, "error": "未知牌室服务动作。"}
+	_send(peer, {"t": "houseResult", "action": action, "result": result})
+
+
+func _handle_compute_request(peer: ENetPacketPeer, message: Dictionary) -> void:
+	var action := str(message.get("action", ""))
+	var result: Dictionary = {}
+	match action:
+		"register":
+			result = game.compute_broker.register_node(str(message.get("nodeId", "")), message.get("capabilities", {}))
+		"claim":
+			result = {"ok": true, "task": game.compute_broker.claim(str(message.get("nodeId", "")))}
+		"complete":
+			result = game.compute_broker.complete(str(message.get("taskId", "")), str(message.get("nodeId", "")), message.get("result", {}))
+		_:
+			result = {"ok": false, "error": "未知计算服务动作。"}
+	_send(peer, {"t": "computeResult", "action": action, "result": result})
 
 
 func _handle_join(peer: ENetPacketPeer, message: Dictionary) -> void:
@@ -105,6 +172,8 @@ func _handle_join(peer: ENetPacketPeer, message: Dictionary) -> void:
 		"mode": message.get("mode", "classic3"),
 		"testMode": message.get("testMode", false),
 		"debug": message.get("debug", false),
+		"scope": message.get("scope", "standalone"),
+		"houseId": message.get("houseId", ""),
 		"sessionToken": message.get("sessionToken", ""),
 	}, true)
 	if not bool(result.get("ok", false)):

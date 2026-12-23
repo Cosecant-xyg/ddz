@@ -105,6 +105,8 @@ var setupLoggedRound := 0
 var lowCardCounts: Array = []
 var createdAt := 0
 var lastActivityAt := 0
+var scope := "standalone"
+var houseId := ""
 
 ## AI 手牌特征（ai/evaluate.gd 的 hand_features）；置空时相关 AI 决策直接跳过。
 var handFeatures: Callable = Evaluate.hand_features

@@ -3,7 +3,7 @@
 **仓库根目录**：`H:\Downloads\ddz-main`（当前工作副本）
 **唯一主工程**：`godot/`
 **引擎版本**：Godot 4.8（GL Compatibility）
-**最近更新**（2026-12-22）项目版本标记为 `0.2.0-alpha`。设置弹窗新增“关于”页，显示项目 GitHub 链接并支持检查 Release 列表，正式版不存在时兼容最新预发布版。更新包下载后按 `SHA256SUMS.txt` 或 GitHub 资产自带的 SHA-256 digest 校验并暂存，提示关闭程序后手动替换并重启，避免覆盖正在运行的 EXE 或 AppImage。发布脚本会自动生成 Windows ZIP、Linux AppImage 和 SHA-256 清单。设置页签文字固定使用黑色，选中页签使用常规控件色填充和细强调色边框，不再使用难以辨认的深色填充。按点数合并的手牌支持逐张增减、Shift 整组操作，以及左/右键拖动时每个牌组每次手势只处理一次。名字强调色读取当前主题的 table_ui.accent，友方或敌方可切换。出牌区把名字和“出牌”拆开，当前行动只高亮头像区并填满左侧，不改变整张席位卡边框。
+**最近更新**（2026-12-23）项目版本标记为 `0.2.0-alpha`。专用服务器新增账号挑战响应登录、牌室服务持久化、事件哈希审计、可选志愿计算任务和账本扩展字段。默认服务器本地计算，`--compute=assisted` 仅启用志愿节点辅助，`--data=...` 指定服务端 JSON 存储。牌室基础层已接入大厅“牌室”面板，可在游戏内创建/登录本地牌室、分别填写牌室名称和账号昵称、读取牌室、查看成员、生成或接受一次性邀请、导入/导出牌室文件，并切换牌室房间模式。房间状态携带 `roomScope` 和 `houseId`，服务器拒绝同一房间混用不同作用域。牌室支持动态成员、账号密码派生验证、设备身份、独立/匿名/牌室三种作用域、多人对局待确认记录和本地原子持久化。牌室没有固定成员上限，数量限制由创建者配置。设置弹窗新增“关于”页，显示项目 GitHub 链接并支持检查 Release 列表，正式版不存在时兼容最新预发布版。更新包下载后按 `SHA256SUMS.txt` 或 GitHub 资产自带的 SHA-256 digest 校验并暂存，提示关闭程序后手动替换并重启，避免覆盖正在运行的 EXE 或 AppImage。发布脚本会自动生成 Windows ZIP、Linux AppImage 和 SHA-256 清单。设置页签文字固定使用黑色，选中页签使用常规控件色填充和细强调色边框，不再使用难以辨认的深色填充。按点数合并的手牌支持逐张增减、Shift 整组操作，以及左/右键拖动时每个牌组每次手势只处理一次。名字强调色读取当前主题的 table_ui.accent，友方或敌方可切换。出牌区把名字和“出牌”拆开，当前行动只高亮头像区并填满左侧，不改变整张席位卡边框。
 
 本次安全维护：ENet 加入/重连改为使用服务端签发的会话令牌，公共状态不包含令牌；同一 `playerId` 的无令牌冒用会被拒绝。服务器限制房间总数，并清理无活跃连接且超过 30 分钟的空房。
 **维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
@@ -141,7 +141,7 @@ ddz-main/
 
 ### 关键脚本职责
 
-- `scripts/core/modes.gd`：人数、牌副、地主名额和测试模式配置。`scripts/core/launch_args.gd`：解析 `--host`、`--join`、`--server`、`--port`、`--room`、`--name`、`--mode`、`--account`、`--test`、`--debug`，生成大厅自动加入或专用服务器配置；不访问场景和网络。
+- `scripts/core/modes.gd`：人数、牌副、地主名额和测试模式配置。`scripts/core/launch_args.gd`：解析 `--host`、`--join`、`--server`、`--port`、`--room`、`--name`、`--mode`、`--account`、`--test`、`--debug`、`--compute` 和 `--data`，生成大厅自动加入或专用服务器配置；不访问场景和网络。
 - `scripts/core/combo.gd`、`bomb_rules.gd`：牌型与炸弹规则。
 - `scripts/core/scoring.gd`、`finish_trick.gd`：计分与出完牌后的接牌规则。
 - `scripts/game/round_setup.gd`：纯发牌与初始牌局构造器；按模式生成手牌、地主牌组、标记分布、地主席位和开局阶段提示，不写 Room、不写历史、不调度 AI。
@@ -204,6 +204,9 @@ ddz-main/
 - `scripts/ui/components/right_rail_panel.gd`：右侧抽屉子场景根脚本；覆盖于牌桌右侧，聚合历史记录、聊天与计分榜三页，计分榜内置导出按钮，并通过 `chat_message_submitted` / `scoreboard_requested` / `export_requested` 向父场景转发意图。
 - `scripts/ui/components/hand_panel.gd`：手牌区子场景根脚本；操作按钮居中置于手牌上方，底部信息栏容纳 HandHint 与托管预览，TipLabel 按需显示；封装手牌滑过选牌、提示文案与预览倒计时。
 - `scripts/ui/update_checker.gd` 与 `scripts/ui/components/about_settings.gd`：解析 GitHub Release 列表、选择正式版或最新预发布的当前平台资产、读取清单或资产 digest 并校验 SHA-256，以及关于页的检查和下载状态；`scenes/components/table/about_settings.tscn` 是设置中的关于页子场景。
+- `scripts/house/house_model.gd`、`house_identity_store.gd`、`house_match_record.gd`、`house_scope.gd` 和 `house_store.gd`：牌室成员、邀请、账号设备、本地密码派生、独立/匿名/牌室作用域、多人对局待确认记录及本地 JSON 持久化基础。当前模块不改变现有大厅和牌桌入口，后续再接入牌室界面与联机同步。
+- `scenes/components/house_panel.tscn` 与 `scripts/ui/house_panel.gd`：大厅牌室管理面板，负责本地创建/登录、读取、成员显示、邀请生成和牌室房间作用域切换。
+- `scripts/server/house_server_store.gd`、`house_audit.gd` 和 `compute_broker.gd`：专用服务器持久化、账号挑战响应登录、牌室服务、事件哈希审计、可选志愿计算任务租约、备份和经济账本扩展接口。专用服务器支持 `--compute=server|assisted` 与 `--data=...`，服务器本地计算始终作为回退路径。
 - `scripts/ui/components/modal_layer.gd`：弹窗壳子场景根脚本；管理遮罩、居中面板、标题、关闭按钮、滚动正文和 ESC/遮罩关闭，并向牌桌暴露 `open()`、`close()`、`is_open()`、`get_body()` 等稳定接口。
 - `scripts/ui/components/gift_popup.gd` + `scenes/components/table/gift_popup.tscn`：头像右键信息与送礼浮层组件；固定约 236px 紧凑面板，上半部为魅力值、欢乐豆、当前积分、段位、胜率等个人信息占位字段，底部为与面板等宽、较矮的横向滚动礼物栏；只把礼物 `id/name/price` 目录渲染为按钮，通过 `gift_selected(target_seat, item_id)` 回传选择。`gift_popup` 根节点 `MOUSE_FILTER_IGNORE`，仅内部 `Panel` 接收输入；礼物列表必须 `duplicate(true)`，`hide_popup()` 不得清空状态共享数组；查看自己信息时允许展示但禁用全部送礼按钮。席位卡片通过 `avatar` 元数据暴露头像，`table_board.gd` 提供 `seat_at_global_point()` / `get_seat_panel()`，统一由 `table.gd` 的 `_input()` 只命中头像区域右键、切换目标并打开浮层；不在底部操作区占位，也不走 `ModalLayer`。
 - `scripts/ui/components/table_sounds.gd` 预载 `audio/effects/` 的 7 段 WAV。落牌独占一路，礼物共用三路，70 ms 内同款命中合并。出牌与语音共用去重签名，礼物由 `table_gift_fx.gd` 的 `impact` 触发，飞行及重复消息不播放。切换房间清空播放器。
@@ -271,11 +274,12 @@ ddz-main/
 - `addBots` 的 `aiLevel` 保留 `classic`（经典AI，默认）和 `advanced`（战术AI）以兼容协议，未知策略返回 400。策略与显示名独立。
 - 新增 `renameBot` 动作，参数为 `targetId` 和 `name`。服务器以当前连接核对房主，拒绝真人目标、失效 ID 及空白、超长和控制字符。修改玩家名称、追加历史，经原有快照广播并回传目标 ID 和名字。对局中不改变牌权、计时或积分。 新增 `setReady` 动作，参数为 `{ "action": "setReady", "ready": bool }`；服务器拒绝房主、机器人和非等待/结束阶段的请求，非房主真人的准备状态写入玩家快照，并作为房主开始/重开与自动重开的统一门槛；取消准备时返回 `clearAutoRestart: true`，由服务端清理自动重开任务。
 - 客户端入口：`scripts/ui/main.gd` 创建 `GameClient`，连接后可加入房间。
-- 本机开服：`main.gd` 创建 `EnetServer` 并监听大厅填写的端口；专用服务器可用 `--server[=端口]` 启动。常用参数另有 `--host[=端口]`、`--join=地址[:端口]`、`--room`、`--name`、`--mode`、`--account`、`--test`、`--debug`。
+- 本机开服：`main.gd` 创建 `EnetServer` 并监听大厅填写的端口；专用服务器可用 `--server[=端口]` 启动。常用参数另有 `--host[=端口]`、`--join=地址[:端口]`、`--room`、`--name`、`--mode`、`--account`、`--test`、`--debug`、`--compute=server|assisted` 和 `--data=服务端JSON路径`。
 - 默认端口：`27960`。
 - 房间码：服务端生成的短码，允许同一房间的客户端获得各自的脱敏状态快照。
 - 服务器权威：牌局状态和动作校验在服务端，客户端只提交动作并渲染返回状态。状态、动作和 `joined` 走可靠通道；`ping/pong` 走不可靠通道。断线后客户端按 1.2/2.5/4 秒间隔自动重连，每次 6 秒超时，成功时使用同一 `playerId` 和会话令牌回到原房间和座位；缺少或错误令牌不能接管现有玩家。服务器最多保留 1000 个房间，无活跃 ENet 连接且超过 30 分钟的房间会在新 join 时清理；房间已不存在则拒绝重连，禁止凭空建房。
 - 询问动作：客户端提交 `{ "action": "useDoubleCard" }` 或 `{ "action": "declareOpenHand" }`。服务端仅接受真人在 `postLandlordDecision` 阶段发出的首次请求；广播后的快照包含 `phaseDeadline`、`phaseRemainingMs`、`phaseTimeoutMs`、`canUseDoubleCard`、`canDeclareOpenHand`、`doubleCardSeats`、`yourDoubleCard`、`yourOpenHand`、`openHandSeats`、`openHands` 与玩家 `isDoubleCard`、`isOpenHand` 字段。`openHands` 只包含其他明牌者的实时手牌，不重复下发查看者自己的手牌。
+- 牌室服务：ENet 管理报文支持 `house` 的账号注册、挑战 nonce、HMAC-SHA256 登录证明、牌室创建/读取/邀请/加入和对局提交；服务端持久化保存版本化 JSON 快照，事件以哈希链追加。`compute` 报文支持志愿节点注册、任务领取、状态哈希校验和结果提交。`--compute=server` 是默认模式，`assisted` 只作为可选加速，服务器本地计算仍是回退路径。当前经济系统只保留 `ledgerEntries` 和审计事件扩展字段，不定义货币规则。
 
 未来若加入跨公网联机，应优先在现有多人房间与 ENet 架构上扩展，不要回退到旧版 HTTP/SSE 结构。
 

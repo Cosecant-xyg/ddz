@@ -12,6 +12,7 @@ const RoomMembership = preload("res://scripts/server/room_membership.gd")
 const RoomSessionController = preload("res://scripts/server/room_session_controller.gd")
 const ServerActionController = preload("res://scripts/server/server_action_controller.gd")
 const ServerTickController = preload("res://scripts/server/server_tick_controller.gd")
+const ComputeBroker = preload("res://scripts/server/compute_broker.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
@@ -25,11 +26,20 @@ const ROOM_IDLE_TIMEOUT_MS := 30 * 60 * 1000
 
 var rooms: Dictionary = {}
 var _scheduler := ServerTickScheduler.new()
+var compute_broker := ComputeBroker.new()
 var scheduling_measurement_now_ms: int:
 	get:
 		return _scheduler.measurement_now_ms
 	set(value):
 		_scheduler.measurement_now_ms = value
+
+
+func _init() -> void:
+	_scheduler.compute_broker = compute_broker
+
+
+func set_compute_mode(mode: int) -> void:
+	compute_broker.set_mode(mode)
 
 
 func set_scheduling_measurement_now(now: int) -> void:

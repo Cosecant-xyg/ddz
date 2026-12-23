@@ -26,12 +26,18 @@ var _last_host := DEFAULT_HOST
 var _last_port := DEFAULT_PORT
 var _launch_args: Dictionary = {}
 var _identity_account := ""
+var _house_scope_enabled := false
+var _house_id := ""
 
 
 func _ready() -> void:
 	_launch_args = LaunchArgs.parse(OS.get_cmdline_user_args())
 	if bool(_launch_args.get("server", false)):
-		_start_dedicated_server(int(_launch_args.get("port", DEFAULT_PORT)))
+		_start_dedicated_server(
+			int(_launch_args.get("port", DEFAULT_PORT)),
+			str(_launch_args.get("computeMode", "server")),
+			str(_launch_args.get("serverData", "")),
+		)
 		return
 	_music_player.finished.connect(_restart_music)
 	_apply_appearance(false)
@@ -58,6 +64,7 @@ func _ready() -> void:
 
 	lobby.submitted.connect(_on_lobby_submit)
 	lobby.settings_requested.connect(_open_lobby_settings)
+	lobby.house_scope_changed.connect(_on_house_scope_changed)
 
 	table_screen.action_requested.connect(func(body: Dictionary) -> void: client.send_action(body))
 	table_screen.appearance_changed.connect(_apply_appearance)
@@ -81,6 +88,11 @@ func _ready() -> void:
 
 func _open_lobby_settings() -> void:
 	table_screen.open_lobby_settings(_lobby_settings)
+
+
+func _on_house_scope_changed(enabled: bool, house_id: String) -> void:
+	_house_scope_enabled = enabled
+	_house_id = house_id
 
 
 func _apply_appearance(refresh_assets: bool) -> void:
@@ -131,6 +143,8 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 		"mode": str(body.get("mode", "classic3")),
 		"testMode": bool(body.get("testMode", false)),
 		"debug": bool(body.get("debug", false)),
+		"scope": str(body.get("scope", "standalone")),
+		"houseId": str(body.get("houseId", "")),
 	}
 	var connect_error: Error = client.connect_to(_last_host, _last_port, join_body)
 	if connect_error != OK:
@@ -145,13 +159,17 @@ func _ensure_local_server(port: int) -> Error:
 	return int(result.get("error", FAILED))
 
 ## --server[=端口]：只跑 ENet 服务器，不建客户端、不进大厅（配合 --headless 无窗口运行）。
-func _start_dedicated_server(port: int) -> void:
+func _start_dedicated_server(port: int, compute_mode: String = "server", storage_path: String = "") -> void:
 	lobby.visible = false
 	table_screen.visible = false
 	if DisplayServer.get_name() != "headless":
 		get_window().title = "斗地主专用服务器 - UDP %d" % port
 	var result := LocalServerHost.replace(self, local_server, port)
 	local_server = result.get("server")
+	if local_server != null and local_server.has_method("set_compute_mode"):
+		local_server.set_compute_mode(1 if compute_mode == "assisted" else 0)
+	if local_server != null and local_server.has_method("configure_storage") and storage_path != "":
+		local_server.configure_storage(storage_path)
 	var error := int(result.get("error", FAILED))
 	if error != OK:
 		printerr("专用服务器启动失败（端口 %d 可能被占用）：%s" % [port, error_string(error)])

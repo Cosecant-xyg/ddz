@@ -24,6 +24,8 @@ static func parse(args: PackedStringArray) -> Dictionary:
 		"debug": false,
 		"account": "",
 		"server": false,
+		"computeMode": "server",
+		"serverData": "",
 		"error": "",
 	}
 	var explicit_port := 0
@@ -83,6 +85,13 @@ static func parse(args: PackedStringArray) -> Dictionary:
 					if server_port == 0:
 						return _fail(result, "--server 的端口无效：%s" % value)
 					explicit_port = server_port
+			"compute":
+				var compute_mode := value.to_lower()
+				if compute_mode not in ["server", "assisted"]:
+					return _fail(result, "--compute 只支持 server 或 assisted")
+				result["computeMode"] = compute_mode
+			"data":
+				result["serverData"] = value.strip_edges()
 			_:
 				return _fail(result, "未识别的参数：--%s" % key)
 	if result["error"] != "":

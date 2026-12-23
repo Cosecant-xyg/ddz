@@ -3,6 +3,7 @@ extends Control
 
 signal submitted(body: Dictionary, host_local: bool)
 signal settings_requested
+signal house_scope_changed(enabled: bool, house_id: String)
 
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const Modes = preload("res://scripts/core/modes.gd")
@@ -22,6 +23,10 @@ const FORM_SCROLL_MARGIN := 20.0
 @onready var _status: Label = %Status
 @onready var _join_button: Button = %JoinButton
 @onready var _host_button: Button = %HostButton
+@onready var _house_button: Button = %HouseButton
+@onready var _house_panel = %HousePanel
+var _house_scope_enabled := false
+var _house_id := ""
 
 
 func _ready() -> void:
@@ -37,7 +42,26 @@ func _ready() -> void:
 	_join_button.pressed.connect(func() -> void: _submit(false))
 	_host_button.pressed.connect(func() -> void: _submit(true))
 	%SettingsButton.pressed.connect(settings_requested.emit)
+	_house_button.pressed.connect(_toggle_house_panel)
+	_house_panel.scope_changed.connect(_on_house_scope_changed)
 	_refresh_mode_hint()
+
+
+func _toggle_house_panel() -> void:
+	_house_panel.visible = not _house_panel.visible
+	if _house_panel.visible:
+		_house_panel.set_display_name(_name_input.text.strip_edges())
+
+
+func _on_house_scope_changed(enabled: bool, house_id: String) -> void:
+	_house_scope_enabled = enabled
+	_house_id = house_id
+	house_scope_changed.emit(enabled, house_id)
+
+
+func set_house_scope(enabled: bool, house_id: String) -> void:
+	_house_scope_enabled = enabled
+	_house_id = house_id
 
 
 func _resize_form() -> void:
@@ -86,6 +110,8 @@ func _submit(host_local: bool) -> void:
 		"mode": str(Modes.public_mode_ids()[maxi(0, _mode_select.selected)]),
 		"testMode": _test_check.button_pressed,
 		"debug": _debug_check.button_pressed,
+		"scope": "house" if _house_scope_enabled else "standalone",
+		"houseId": _house_id if _house_scope_enabled else "",
 	}
 	submitted.emit(body, host_local)
 

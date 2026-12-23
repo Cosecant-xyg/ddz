@@ -10,9 +10,14 @@ var _seat: int
 var _player_id: String
 var _task_id: int
 var _action := {}
+var _broker = null
+var _remote_task_id := ""
+var _observation: Dictionary = {}
+var _policy: RefCounted = null
+var _fallback_started := false
 
 
-func start(room, player: Dictionary) -> void:
+func start(room, player: Dictionary, broker = null) -> void:
 	_round = room.round
 	_seq = room.lastActionSeq
 	_seat = player.seat
@@ -20,11 +25,25 @@ func start(room, player: Dictionary) -> void:
 	var deadline := Time.get_ticks_msec() + 1100
 	var obs := Agent.advanced_observation(room, _seat)
 	obs["searchDeadlineMs"] = deadline
+	_observation = obs
 	var base = Agent.get_policy(obs.modeId)
 	var policy := HeuristicPolicy.new(base.weights, base.value_model, {
 		"pimc": false, "endgameValueModel": base.endgame_value_models,
 	})
-	_task_id = WorkerThreadPool.add_task(_think.bind(obs, policy), false, "MFL advanced AI")
+	_policy = policy
+	_broker = broker
+	if broker != null and int(broker.mode) == 1:
+		var task: Dictionary = broker.submit("advanced_ai", obs, Time.get_ticks_msec() + 1100, "builtin-advanced")
+		_remote_task_id = str(task.get("taskId", ""))
+		_task_id = -1
+		return
+	_start_local()
+
+
+func _start_local() -> void:
+	if _task_id > 0:
+		return
+	_task_id = WorkerThreadPool.add_task(_think.bind(_observation, _policy), false, "MFL advanced AI")
 
 
 func _think(obs: Dictionary, policy: RefCounted) -> void:
@@ -44,4 +63,15 @@ func result(room, player: Dictionary) -> Dictionary:
 	if room.phase != "playing" or room.round != _round or room.lastActionSeq != _seq \
 			or room.turnSeat != _seat or player.id != _player_id or player.seat != _seat:
 		return {}
+	if _remote_task_id != "" and _broker != null:
+		var task: Dictionary = _broker.get_task(_remote_task_id)
+		if str(task.get("status", "")) == "completed":
+			var result: Dictionary = task.get("result", {})
+			var remote_action: Dictionary = result.get("action", {})
+			if not remote_action.is_empty():
+				return remote_action
+			if not _fallback_started:
+				_fallback_started = true
+				_start_local()
+			return {}
 	return _action

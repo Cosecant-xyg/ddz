@@ -41,6 +41,8 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 
 	return {
 		"roomCode": room.code,
+		"roomScope": room.scope,
+		"houseId": room.houseId,
 		"hostId": room.hostId,
 		"isHost": viewer_id != null and room.hostId == viewer_id,
 		"mode": StateRoomMeta.mode(mode),

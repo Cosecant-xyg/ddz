@@ -1,0 +1,140 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/house_panel.gd" id="1_house"]
+
+[node name="HousePanel" type="PanelContainer"]
+custom_minimum_size = Vector2(470, 0)
+layout_mode = 2
+theme_type_variation = &"LobbyFormPanel"
+script = ExtResource("1_house")
+
+[node name="Content" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 28
+text = "牌室"
+horizontal_alignment = 1
+
+[node name="Description" type="Label" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"TableMutedLabel"
+text = "管理成员、邀请和牌室房间"
+horizontal_alignment = 1
+
+[node name="HouseNameInput" type="LineEdit" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableLineEdit"
+placeholder_text = "牌室名称"
+
+[node name="HouseAccountNameInput" type="LineEdit" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableLineEdit"
+placeholder_text = "账号昵称"
+
+[node name="HousePasswordInput" type="LineEdit" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableLineEdit"
+placeholder_text = "账号密码（至少 8 位）"
+secret = true
+
+[node name="AccountActions" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HouseCreateButton" type="Button" parent="Content/AccountActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TablePrimaryButton"
+text = "创建 / 登录牌室"
+
+[node name="HouseLoadButton" type="Button" parent="Content/AccountActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TableOutlineButton"
+text = "读取本地牌室"
+
+[node name="HouseStatus" type="Label" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableTag"
+text = "尚未登录牌室"
+autowrap_mode = 3
+
+[node name="MembersHeading" type="Label" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+text = "成员"
+
+[node name="HouseMembers" type="VBoxContainer" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="HouseInviteLabel" type="Label" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableAccentTag"
+text = "暂无邀请代码"
+autowrap_mode = 3
+
+[node name="HouseInviteButton" type="Button" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableOutlineButton"
+text = "生成一次性邀请"
+
+[node name="InviteRow" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HouseInviteInput" type="LineEdit" parent="Content/InviteRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TableLineEdit"
+placeholder_text = "输入邀请代码"
+
+[node name="HouseAcceptInviteButton" type="Button" parent="Content/InviteRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableOutlineButton"
+text = "接受邀请"
+
+[node name="FileActions" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="HouseImportButton" type="Button" parent="Content/FileActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TableOutlineButton"
+text = "导入牌室文件"
+
+[node name="HouseExportButton" type="Button" parent="Content/FileActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TableOutlineButton"
+text = "导出牌室文件"
+
+[node name="HouseUseButton" type="Button" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TablePrimaryButton"
+text = "使用牌室房间模式"
+
+[node name="Hint" type="Label" parent="Content"]
+layout_mode = 2
+theme_type_variation = &"TableMutedLabel"
+text = "独立模式和匿名房间不会写入牌室数据。"
+autowrap_mode = 3

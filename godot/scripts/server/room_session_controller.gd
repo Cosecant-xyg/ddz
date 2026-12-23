@@ -28,8 +28,15 @@ static func join(
 	if room == null:
 		var mode_id = "six3test" if wants_test else body.get("mode")
 		room = Room.new(room_code, str(mode_id) if mode_id != null else "classic3")
+		room.scope = str(body.get("scope", "standalone"))
+		room.houseId = str(body.get("houseId", "")) if room.scope == "house" else ""
 		rooms[room_code] = room
 		created = true
+	else:
+		var requested_scope := str(body.get("scope", "standalone"))
+		var requested_house := str(body.get("houseId", ""))
+		if requested_scope != room.scope or (requested_scope == "house" and requested_house != room.houseId):
+			return {"ok": false, "statusCode": 409, "error": "房间作用域与牌室不一致。"}
 
 	var membership := RoomMembership.join(
 		room,

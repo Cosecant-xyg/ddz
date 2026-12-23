@@ -17,6 +17,7 @@ const TURN_TIMEOUT_MS := 30000
 
 var timers: Dictionary = {}
 var measurement_now_ms := -1
+var compute_broker = null
 
 
 func ensure_runtime(code: String) -> Dictionary:
@@ -107,7 +108,7 @@ func schedule_bot_turn(room: Room, base_now: int = -1) -> bool:
 		if player != null and player.get("aiLevel") == "advanced":
 			var job := AdvancedBotJob.new()
 			runtime_state["botJob"] = job
-			job.start(room, player)
+			job.start(room, player, compute_broker)
 	return true
 
 
