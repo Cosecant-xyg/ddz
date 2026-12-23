@@ -17,16 +17,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      GODOT_BIN: Godot_v4.5-stable_linux.x86_64
+      GODOT_VERSION: 4.8
+      GODOT_BIN: Godot_v4.8-stable_linux.x86_64
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download Godot 4.5
+      - name: Download Godot 4.8
         run: |
           set -euo pipefail
           curl -fL --retry 3 -o /tmp/godot.zip \
-            "https://github.com/godotengine/godot/releases/download/4.5-stable/${GODOT_BIN}.zip"
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/${GODOT_BIN}.zip"
           unzip -q /tmp/godot.zip -d "$HOME/godot"
           chmod +x "$HOME/godot/${GODOT_BIN}"
           echo "$HOME/godot" >> "$GITHUB_PATH"
