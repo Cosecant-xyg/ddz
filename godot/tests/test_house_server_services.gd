@@ -6,6 +6,7 @@ const Audit = preload("res://scripts/server/house_audit.gd")
 const Broker = preload("res://scripts/server/compute_broker.gd")
 const MatchRecord = preload("res://scripts/house/house_match_record.gd")
 const Scope = preload("res://scripts/house/house_scope.gd")
+const HouseModel = preload("res://scripts/house/house_model.gd")
 
 static func title() -> String:
 	return "牌室服务器服务"
@@ -31,7 +32,13 @@ static func run(t) -> bool:
 	var house_id := str(store.state.get("serverHouseId", ""))
 	t.ok(house_id != "", "服务器自动拥有唯一牌室")
 	var invite := store.create_invite(house_id, account_id, 2)
-	t.ok(bool(invite.get("ok", false)), "服务器可以生成邀请")
+	t.ok(not bool(invite.get("ok", false)), "普通账号不能发行邀请码")
+	var house_for_admin: Dictionary = store.state.houses[house_id]
+	var admin_invite := HouseModel.create_invite(house_for_admin, account_id, 2)
+	store.state.houses[house_id] = house_for_admin
+	store.save()
+	invite = admin_invite
+	t.ok(bool(invite.get("ok", false)), "服务器管理员可以生成邀请")
 	var second := store.register_account("成员B", "server-password-456", "pub-b")
 	var accepted := store.accept_invite(str(invite.invite.code), str(second.account.accountId))
 	t.ok(bool(accepted.get("ok", false)), "服务器可以接受邀请")

@@ -47,6 +47,7 @@ func _ready() -> void:
 	_import_button.pressed.connect(_open_import_dialog)
 	_export_button.pressed.connect(_open_export_dialog)
 	visible = false
+	_invite_button.visible = false
 	_set_account_controls_visible(false)
 	var picker := FileDialog.new()
 	picker.name = "HouseFilePicker"
@@ -142,9 +143,7 @@ func _create_or_login() -> void:
 
 
 func _connect_server() -> void:
-	if not _has_server_bridge():
-		_set_status("当前连接不是服务器牌室模式。", true)
-		return
+	set_server_endpoint(str(%HouseServerHostInput.text).strip_edges(), int(%HouseServerPortInput.value), true)
 	_server_connected = false
 	_connect_button.disabled = true
 	_set_status("正在连接牌室服务器……", false)
@@ -348,6 +347,7 @@ func _refresh() -> void:
 func _refresh_buttons() -> void:
 	_load_button.disabled = not FileAccess.file_exists(HouseStore.DEFAULT_PATH)
 	_invite_button.disabled = _house.is_empty() or _account.is_empty()
+	_invite_button.visible = false
 	_use_button.disabled = _house.is_empty()
 	_connect_button.disabled = false
 	_use_button.text = "退出牌室房间模式" if _using_house else "使用牌室房间模式"

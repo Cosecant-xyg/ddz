@@ -210,15 +210,7 @@ func get_house(house_id: String, account_id: String = "") -> Dictionary:
 
 
 func create_invite(house_id: String, account_id: String, uses: int = 1, expires_at: int = 0) -> Dictionary:
-	var selected_id := house_id if house_id != "" else str(state.get("serverHouseId", ""))
-	var house: Dictionary = state.get("houses", {}).get(selected_id, {})
-	var result := HouseModel.create_invite(house, account_id, uses, expires_at)
-	if not bool(result.get("ok", false)):
-		return result
-	state["houses"][selected_id] = house
-	_append_event("inviteCreated", account_id, {"houseId": selected_id, "inviteId": result.invite.inviteId})
-	save()
-	return result
+	return _error("邀请码只能由服务器管理员发行。")
 
 
 func accept_invite(code: String, account_id: String) -> Dictionary:

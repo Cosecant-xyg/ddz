@@ -128,8 +128,7 @@ func _handle_house_request(peer: ENetPacketPeer, message: Dictionary) -> void:
 			var session := house_store.validate_session(str(message.get("sessionToken", "")))
 			result = {"ok": true, "house": house_store.get_house(str(message.get("houseId", "")), str(session.get("accountId", "")))} if not session.is_empty() else {"ok": false, "error": "登录状态无效。"}
 		"createInvite":
-			var session := house_store.validate_session(str(message.get("sessionToken", "")))
-			result = house_store.create_invite(str(message.get("houseId", "")), str(session.get("accountId", "")), int(message.get("uses", 1)), int(message.get("expiresAt", 0))) if not session.is_empty() else {"ok": false, "error": "登录状态无效。"}
+			result = {"ok": false, "error": "邀请码只能由服务器管理员发行。"}
 		"acceptInvite":
 			var session := house_store.validate_session(str(message.get("sessionToken", "")))
 			result = house_store.accept_invite(str(message.get("code", "")), str(session.get("accountId", ""))) if not session.is_empty() else {"ok": false, "error": "登录状态无效。"}
