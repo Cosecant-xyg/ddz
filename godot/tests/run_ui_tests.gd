@@ -163,6 +163,8 @@ func _test_main_scene() -> void:
 			account_name.text = "主机昵称"
 			house_password.text = "test-password-123"
 			create_house.pressed.emit()
+			var create_house_data := house_panel.get_node("%HouseCreateHouseButton") as Button
+			create_house_data.pressed.emit()
 			_check(house_panel.is_using_house() == false and house_panel.current_house_id() != "",
 				"牌室面板可以创建并加载本地牌室")
 			_check(str(house_panel.get_node("%HouseStatus").text) != "", "牌室名称与账号昵称可以分别填写")

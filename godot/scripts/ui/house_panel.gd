@@ -16,6 +16,7 @@ const HouseCrypto = preload("res://scripts/house/house_crypto.gd")
 @onready var _members: VBoxContainer = %HouseMembers
 @onready var _invite_label: Label = %HouseInviteLabel
 @onready var _create_button: Button = %HouseCreateButton
+@onready var _create_house_button: Button = %HouseCreateHouseButton
 @onready var _load_button: Button = %HouseLoadButton
 @onready var _invite_button: Button = %HouseInviteButton
 @onready var _use_button: Button = %HouseUseButton
@@ -37,6 +38,7 @@ var _pending_house_id := ""
 
 func _ready() -> void:
 	_create_button.pressed.connect(_create_or_login)
+	_create_house_button.pressed.connect(_create_house)
 	_load_button.pressed.connect(_load_house)
 	_invite_button.pressed.connect(_create_invite)
 	_use_button.pressed.connect(_toggle_use)
@@ -107,11 +109,9 @@ func _create_or_login() -> void:
 			return
 		_account = created.account
 		_pending_password_record = _account.get("password", {}).duplicate(true)
-		_pending_house_name = _name_input.text.strip_edges()
-		if _pending_house_name.is_empty():
-			_pending_house_name = "我的牌室"
 		if not _has_server_bridge():
-			_create_local_house(account_name)
+			IdentityStore.save_account(_account)
+			_set_status("账号已创建。请点击“创建牌室”或输入邀请码连接。", false)
 			return
 		_set_status("正在向牌室服务器注册账号……", false)
 		server_request.emit("register", {"displayName": account_name, "passwordRecord": _pending_password_record})
@@ -122,10 +122,8 @@ func _create_or_login() -> void:
 			return
 		_account = existing
 		_pending_password_record = _account.get("password", {}).duplicate(true)
-		_pending_house_name = _name_input.text.strip_edges()
 		if not _has_server_bridge():
-			_load_house()
-			_set_status("牌室账号登录成功（本地模式）。", false)
+			_set_status("牌室账号登录成功（本地模式）。请读取或导入牌室。", false)
 			return
 		_request_challenge()
 
@@ -142,6 +140,21 @@ func _create_local_house(account_name: String) -> void:
 		return
 	_set_status("牌室已创建，当前设备已登录。", false)
 	_refresh()
+
+
+func _create_house() -> void:
+	if _account.is_empty():
+		_set_status("请先注册或登录账号。", true)
+		return
+	var house_name := _name_input.text.strip_edges()
+	if house_name.is_empty():
+		house_name = "我的牌室"
+	_pending_house_name = house_name
+	if _has_server_bridge() and str(_account.get("sessionToken", "")) != "":
+		server_request.emit("createHouse", {"sessionToken": str(_account.get("sessionToken", "")), "name": house_name})
+		_set_status("正在创建服务器牌室……", false)
+		return
+	_create_local_house(str(_account.get("displayName", "牌室成员")))
 
 
 func _request_challenge() -> void:
@@ -170,14 +183,11 @@ func handle_server_result(action: String, result: Dictionary) -> void:
 			_account["sessionToken"] = str(result.get("sessionToken", ""))
 			_account["deviceId"] = str(result.get("deviceId", _account.get("deviceId", "")))
 			IdentityStore.save_account(_account)
-			_set_status("牌室账号登录成功，正在读取服务器牌室……", false)
+			_set_status("牌室账号登录成功。请创建牌室或输入邀请码连接。", false)
 			if _pending_house_id != "":
 				_request_get_house(_pending_house_id)
 			elif not _house.is_empty() and str(_house.get("houseId", "")) != "":
 				_request_get_house(str(_house.get("houseId", "")))
-			else:
-				var house_name := _pending_house_name if _pending_house_name != "" else "我的牌室"
-				server_request.emit("createHouse", {"sessionToken": str(_account.get("sessionToken", "")), "name": house_name})
 		"createHouse", "getHouse":
 			_house = result.get("house", {})
 			HouseStore.save_house(_house)
@@ -238,11 +248,17 @@ func _toggle_use() -> void:
 
 
 func _accept_invite() -> void:
-	if _house.is_empty() or _account.is_empty():
-		_set_status("请先登录并导入或读取牌室。", true)
+	if _account.is_empty():
+		_set_status("请先注册或登录账号。", true)
 		return
 	if str(_account.get("sessionToken", "")) != "":
+		if _invite_input.text.strip_edges().is_empty():
+			_set_status("请输入邀请码。", true)
+			return
 		server_request.emit("acceptInvite", {"sessionToken": str(_account.get("sessionToken", "")), "code": _invite_input.text.strip_edges()})
+		return
+	if _house.is_empty():
+		_set_status("本地模式需要先读取牌室文件。", true)
 		return
 	var result := HouseModel.accept_invite(
 		_house,
@@ -310,6 +326,7 @@ func _refresh() -> void:
 func _refresh_buttons() -> void:
 	_load_button.disabled = not FileAccess.file_exists(HouseStore.DEFAULT_PATH)
 	_invite_button.disabled = _house.is_empty() or _account.is_empty()
+	_create_house_button.disabled = _account.is_empty()
 	_use_button.disabled = _house.is_empty()
 	_use_button.text = "退出牌室房间模式" if _using_house else "使用牌室房间模式"
 

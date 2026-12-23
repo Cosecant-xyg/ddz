@@ -79,7 +79,14 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TablePrimaryButton"
-text = "创建 / 登录牌室"
+text = "注册 / 登录账号"
+
+[node name="HouseCreateHouseButton" type="Button" parent="Content/AccountActions"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TablePrimaryButton"
+text = "创建牌室"
 
 [node name="HouseLoadButton" type="Button" parent="Content/AccountActions"]
 unique_name_in_owner = true
