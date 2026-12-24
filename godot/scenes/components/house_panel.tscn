@@ -92,6 +92,8 @@ layout_mode = 2
 theme_type_variation = &"TableLineEdit"
 placeholder_text = "账号密码（至少 8 位）"
 secret = true
+context_menu_enabled = false
+shortcut_keys_enabled = false
 visible = false
 
 [node name="HousePasswordConfirmInput" type="LineEdit" parent="Content"]
@@ -100,6 +102,8 @@ layout_mode = 2
 theme_type_variation = &"TableLineEdit"
 placeholder_text = "确认密码（注册时填写）"
 secret = true
+context_menu_enabled = false
+shortcut_keys_enabled = false
 visible = false
 
 [node name="AccountActions" type="HBoxContainer" parent="Content"]
