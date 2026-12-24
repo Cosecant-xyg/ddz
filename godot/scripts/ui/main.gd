@@ -74,6 +74,7 @@ func _ready() -> void:
 	house_client.connected_to_server.connect(_flush_house_requests)
 	house_client.house_result.connect(func(action: String, result: Dictionary) -> void: lobby.handle_house_result(action, result))
 	house_client.house_error.connect(func(action: String, message: String) -> void: lobby.handle_house_error(action, message))
+	lobby.restore_saved_house_login()
 
 	table_screen.action_requested.connect(func(body: Dictionary) -> void: client.send_action(body))
 	table_screen.appearance_changed.connect(_apply_appearance)

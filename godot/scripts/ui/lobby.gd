@@ -45,6 +45,10 @@ func _ready() -> void:
 	%SettingsButton.pressed.connect(settings_requested.emit)
 	_house_button.pressed.connect(_toggle_house_panel)
 	_house_panel.scope_changed.connect(_on_house_scope_changed)
+	_house_panel.server_endpoint_changed.connect(func(host: String, port: int) -> void:
+		_host_input.text = host
+		_port_input.value = port
+	)
 	_house_panel.server_request.connect(func(action: String, body: Dictionary) -> void: house_server_request.emit(action, body))
 	_refresh_mode_hint()
 
@@ -53,7 +57,10 @@ func _toggle_house_panel() -> void:
 	_house_panel.visible = not _house_panel.visible
 	if _house_panel.visible:
 		_house_panel.set_display_name(_name_input.text.strip_edges())
-		_house_panel.set_server_endpoint(_host_input.text.strip_edges(), int(_port_input.value))
+		# 已保存的牌室登录端点优先保留。只有没有持久化登录资料时，
+		# 才用大厅当前输入值初始化牌室面板。
+		if not _house_panel.has_saved_login():
+			_house_panel.set_server_endpoint(_host_input.text.strip_edges(), int(_port_input.value))
 
 
 func _on_house_scope_changed(enabled: bool, house_id: String) -> void:
@@ -77,6 +84,13 @@ func handle_house_error(action: String, message: String) -> void:
 
 func house_server_endpoint() -> Dictionary:
 	return {"host": _house_panel.server_host(), "port": _house_panel.server_port()}
+
+
+func restore_saved_house_login() -> void:
+	if not _house_panel.has_saved_login():
+		return
+	if not _house_panel.visible:
+		_toggle_house_panel()
 
 
 func _resize_form() -> void:

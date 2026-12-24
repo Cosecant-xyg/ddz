@@ -3,6 +3,7 @@ extends PanelContainer
 
 signal scope_changed(enabled: bool, house_id: String)
 signal server_request(action: String, body: Dictionary)
+signal server_endpoint_changed(host: String, port: int)
 
 const HouseModel = preload("res://scripts/house/house_model.gd")
 const HouseStore = preload("res://scripts/house/house_store.gd")
@@ -66,6 +67,15 @@ func _ready() -> void:
 	picker.use_native_dialog = true
 	picker.file_selected.connect(_on_file_selected)
 	add_child(picker)
+	_account = IdentityStore.load_account()
+	if not _account.is_empty():
+		_account_name_input.text = str(_account.get("displayName", ""))
+		if not str(_account.get("password", {}).get("digest", "")).is_empty():
+			_password_input.text = "••••••••"
+	var saved_host := str(_account.get("serverHost", ""))
+	var saved_port := int(_account.get("serverPort", 0))
+	if saved_host != "" and saved_port > 0:
+		set_server_endpoint(saved_host, saved_port, true)
 
 
 func set_display_name(value: String) -> void:
@@ -89,10 +99,18 @@ func server_port() -> int:
 	return _server_port
 
 
+func has_saved_login() -> bool:
+	return not str(_account.get("displayName", "")).is_empty() \
+		and not str(_account.get("password", {}).get("digest", "")).is_empty() \
+		and not str(_account.get("serverHost", "")).is_empty()
+
+
 func open_panel(display_name: String) -> void:
 	set_display_name(display_name)
 	visible = true
 	_refresh_buttons()
+	if not _server_connected and not str(_account.get("serverHost", "")).is_empty():
+		_connect_server()
 
 
 func close_panel() -> void:
@@ -168,6 +186,9 @@ func _register_account() -> void:
 
 func _connect_server() -> void:
 	set_server_endpoint(str(%HouseServerHostInput.text).strip_edges(), int(%HouseServerPortInput.value), true)
+	_account["serverHost"] = _server_host
+	_account["serverPort"] = _server_port
+	IdentityStore.save_account(_account)
 	_server_connected = false
 	_connect_button.disabled = true
 	_set_status("正在连接牌室服务器……", false)
@@ -216,13 +237,18 @@ func handle_server_result(action: String, result: Dictionary) -> void:
 	match action:
 		"info":
 			_server_connected = true
+			server_endpoint_changed.emit(_server_host, _server_port)
 			_server_house_id = str(result.get("houseId", ""))
 			_server_house_name = str(result.get("name", "默认牌室"))
 			_connect_button.disabled = false
 			_connected_house_label.text = "已连接牌室：%s" % _server_house_name
 			_connected_house_label.visible = true
 			_set_account_controls_visible(true)
-			_set_status("已连接牌室「%s」，请选择登录或注册。" % _server_house_name, false)
+			if has_saved_login():
+				_pending_password_record = _account.get("password", {}).duplicate(true)
+				_request_challenge()
+			else:
+				_set_status("已连接牌室「%s」，请选择登录或注册。" % _server_house_name, false)
 		"register":
 			var public_account: Dictionary = result.get("account", {})
 			_account["accountId"] = str(public_account.get("accountId", ""))
@@ -240,6 +266,8 @@ func handle_server_result(action: String, result: Dictionary) -> void:
 		"login":
 			_account["sessionToken"] = str(result.get("sessionToken", ""))
 			_account["deviceId"] = str(result.get("deviceId", _account.get("deviceId", "")))
+			_account["serverHost"] = _server_host
+			_account["serverPort"] = _server_port
 			IdentityStore.save_account(_account)
 			_set_status("已登录服务器牌室。", false)
 			if _server_house_id != "":
@@ -265,6 +293,8 @@ func handle_server_result(action: String, result: Dictionary) -> void:
 
 
 func handle_server_error(_action: String, message: String) -> void:
+	_server_connected = false
+	_connect_button.disabled = false
 	_set_status(message, true)
 
 

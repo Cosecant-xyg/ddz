@@ -27,6 +27,13 @@ static func save_account(account: Dictionary, path: String = CONFIG_PATH) -> Err
 	return OK
 
 
+static func save_server_endpoint(account: Dictionary, host: String, port: int, path: String = CONFIG_PATH) -> Error:
+	var copy := account.duplicate(true)
+	copy["serverHost"] = host.strip_edges()
+	copy["serverPort"] = port
+	return save_account(copy, path)
+
+
 static func load_account(path: String = CONFIG_PATH) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {}

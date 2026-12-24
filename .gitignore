@@ -25,3 +25,5 @@ replays/*.txt
 
 # ---- 本地 Godot 发布包 ----
 /dist/
+
+.local-dev/
