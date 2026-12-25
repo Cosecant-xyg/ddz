@@ -2,6 +2,8 @@ extends RefCounted
 ## 牌桌纯布局计算：圆角矩形 U 形席位排列、背景框与公共区尺寸，不依赖场景节点。
 
 const SIDE_ANCHOR_RATIO := 0.68
+const SEAT_GAP := 8.0
+const MIN_SEAT_SCALE := 0.20
 
 
 static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) -> Dictionary:
@@ -17,7 +19,7 @@ static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) ->
 			"tableFrame": Rect2(),
 			"uPath": PackedVector2Array(),
 		}
-	var card_size := seat_card_size(total)
+	var card_size := seat_card_size_for_table(table_size, total)
 	var half_card := card_size * 0.5
 	var edge_margin := 8.0
 	var left := minf(table_size.x * 0.5, half_card.x + edge_margin)
@@ -42,13 +44,15 @@ static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) ->
 		if viewer_seat >= 0:
 			order_index = posmod(seat - viewer_seat, total)
 		var position := bottom_center
-		if total > 1:
+		if viewer_seat < 0:
+			position = _spectator_position(u_rect, order_index, total, card_size, SEAT_GAP)
+		elif total > 1:
 			if viewer_seat >= 0 and order_index == 0:
 				position = bottom_center
 			else:
 				var t := 0.5
 				if viewer_seat >= 0 and total > 2:
-					position = _multi_side_position(u_rect, order_index, total)
+					position = _multi_side_position(u_rect, order_index, total, card_size, SEAT_GAP)
 				else:
 					t = float(order_index) / float(total - 1)
 					position = point_on_polyline(u_path, t)
@@ -76,22 +80,92 @@ static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) ->
 
 
 static func seat_card_size(_total: int) -> Vector2:
+	if _total >= 9:
+		return Vector2(148, 88)
 	return Vector2(148, 108)
 
 
-static func _multi_side_position(rect: Rect2, order_index: int, total: int) -> Vector2:
+static func seat_card_size_for_table(table_size: Vector2, total: int) -> Vector2:
+	var base := seat_card_size(total)
+	if total <= 3:
+		return base
+	var side_count := _side_seat_count(total)
+	var spectator_top_count := total - side_count * 2
+	var other_seats := total - 1
+	var viewer_side_count := _side_seat_count(other_seats)
+	var viewer_top_count := other_seats - viewer_side_count * 2
+	var top_count := maxi(1, maxi(spectator_top_count, viewer_top_count))
+	var vertical_limit := (
+		table_size.y * SIDE_ANCHOR_RATIO - 6.0 - float(side_count) * SEAT_GAP
+	) / (float(side_count) + SIDE_ANCHOR_RATIO)
+	var horizontal_limit := (
+		table_size.x - 16.0 - float(top_count + 1) * SEAT_GAP
+	) / float(top_count + 2)
+	var scale := minf(1.0, minf(vertical_limit / base.y, horizontal_limit / base.x))
+	scale = clampf(scale, MIN_SEAT_SCALE, 1.0)
+	return base * scale
+
+
+static func _side_seat_count(total: int) -> int:
+	return mini(3, maxi(1, roundi(float(total) * 0.34)))
+
+
+static func _spectator_position(
+	rect: Rect2,
+	order_index: int,
+	total: int,
+	card_size: Vector2,
+	gap: float
+) -> Vector2:
+	var side_count := _side_seat_count(total)
+	var top_count := total - side_count * 2
+	var side_top := rect.position.y + card_size.y + gap
+	var side_bottom := rect.end.y
+	if order_index < side_count:
+		if side_count == 1:
+			return Vector2(rect.position.x, rect.position.y + rect.size.y * 0.52)
+		var fraction := float(order_index) / float(maxi(1, side_count - 1))
+		return Vector2(rect.position.x, lerpf(side_bottom, side_top, fraction))
+	if order_index < side_count + top_count:
+		var top_index := order_index - side_count
+		var fraction := float(top_index) / float(maxi(1, top_count - 1))
+		var left := rect.position.x + card_size.x + gap
+		var right := rect.end.x - card_size.x - gap
+		return Vector2(lerpf(left, right, fraction), rect.position.y)
+	var right_index := order_index - side_count - top_count
+	if side_count == 1:
+		return Vector2(rect.end.x, rect.position.y + rect.size.y * 0.52)
+	var fraction := float(right_index) / float(maxi(1, side_count - 1))
+	return Vector2(rect.end.x, lerpf(side_top, side_bottom, fraction))
+
+
+static func _multi_side_position(
+	rect: Rect2,
+	order_index: int,
+	total: int,
+	card_size: Vector2,
+	gap: float
+) -> Vector2:
 	var others := total - 1
-	var fraction := float(order_index - 1) / float(maxi(1, others - 1))
-	if others <= 2:
-		return Vector2(rect.position.x if order_index == 1 else rect.end.x, rect.position.y + rect.size.y * 0.52)
-	if fraction <= 0.34:
-		var local := fraction / 0.34
-		return Vector2(rect.position.x, lerpf(rect.end.y, rect.position.y, local))
-	if fraction <= 0.66:
-		var local := (fraction - 0.34) / 0.32
-		return Vector2(lerpf(rect.position.x, rect.end.x, local), rect.position.y)
-	var local := (fraction - 0.66) / 0.34
-	return Vector2(rect.end.x, lerpf(rect.position.y, rect.end.y, local))
+	var side_count := _side_seat_count(others)
+	var top_count := others - side_count * 2
+	var side_top := rect.position.y + card_size.y + gap
+	if order_index <= side_count:
+		if side_count == 1:
+			return Vector2(rect.position.x, rect.position.y + rect.size.y * 0.52)
+		var fraction := float(order_index - 1) / float(maxi(1, side_count - 1))
+		return Vector2(rect.position.x, lerpf(rect.end.y, side_top, fraction))
+	if order_index <= side_count + top_count:
+		var top_index := order_index - side_count - 1
+		var fraction := float(top_index) / float(maxi(1, top_count - 1))
+		var left := rect.position.x + card_size.x + gap
+		var right := rect.end.x - card_size.x - gap
+		return Vector2(lerpf(left, right, fraction), rect.position.y)
+	var right_index := order_index - side_count - top_count - 1
+	if side_count == 1:
+		return Vector2(rect.end.x, rect.position.y + rect.size.y * 0.52)
+	var fraction := float(right_index) / float(maxi(1, side_count - 1))
+	return Vector2(rect.end.x, lerpf(side_top, rect.end.y, fraction))
 
 ## 生成从左侧底部上行、经过顶部、再沿右侧下行的 U 形折线，供席位采样与测试。
 static func u_shape_points(rect: Rect2, corner_radius: float, segments_per_corner: int = 8) -> PackedVector2Array:

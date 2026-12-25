@@ -105,6 +105,8 @@ static func layout(
 	var table_size := table_area.size
 	if table_size.x <= 1.0 or table_size.y <= 1.0:
 		return
+	# 牌桌会在 VBoxContainer 完成布局后一帧才得到最终尺寸。
+	# 延迟布局期间保留上一帧位置，避免把所有席位暂时压到同一点。
 	var viewer_seat := int(state.get("viewerSeat", -1))
 	var metrics := RoundTableLayout.calculate(table_size, total, viewer_seat)
 	var card_size: Vector2 = metrics["cardSize"]

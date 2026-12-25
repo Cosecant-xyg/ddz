@@ -2,6 +2,7 @@ extends RefCounted
 ## 牌桌布局纯计算测试：覆盖人数分档、U 形席位路径、视角旋转和边界。
 
 const RoundTableLayout = preload("res://scripts/ui/round_table_layout.gd")
+const SeatPanelFactory = preload("res://scripts/ui/seat_panel_factory.gd")
 
 
 static func title() -> String:
@@ -10,21 +11,50 @@ static func title() -> String:
 
 static func run(t) -> bool:
 	_card_sizes(t)
+	_compact_seat_content(t)
 	_viewer_at_bottom(t)
 	_u_shape_order(t)
 	_seat_bounds(t)
+	_no_seat_overlap(t)
 	_felt_size_range(t)
 	_shape_points(t)
 	_empty_table(t)
 	return true
 
 
+static func _compact_seat_content(t) -> void:
+	var panel := SeatPanelFactory.occupied(
+		{"seat": 0, "name": "Player One", "cardCount": 26, "score": 1250, "isLandlord": true},
+		0,
+		null,
+		false,
+		false,
+		"playing",
+		true,
+		1,
+		[],
+		false,
+		Callable(),
+		Callable()
+	)
+	var avatar: Control = panel.get_meta("avatar")
+	var badge: Control = panel.get_meta("landlord_badge")
+	var score_label: Label = panel.get_meta("score_label")
+	t.eq(avatar.custom_minimum_size, Vector2(30, 30), "9 人以上席位头像缩小")
+	t.eq(badge.custom_minimum_size, Vector2(16, 16), "9 人以上地主标记缩小")
+	t.ok(not score_label.text.contains("\n"), "9 人以上积分使用单行文本")
+	var info: VBoxContainer = panel.get_child(0).get_child(1)
+	var stats: HBoxContainer = info.get_child(1)
+	t.eq(stats.get_child_count(), 1, "紧凑席位合并身份和剩余牌数以节省宽度")
+	panel.free()
+
+
 static func _card_sizes(t) -> void:
 	t.eq(RoundTableLayout.seat_card_size(3), Vector2(148, 108), "3~12 人统一席位尺寸")
 	t.eq(RoundTableLayout.seat_card_size(5), Vector2(148, 108), "5~6 人统一席位尺寸")
 	t.eq(RoundTableLayout.seat_card_size(8), Vector2(148, 108), "7~8 人统一席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(10), Vector2(148, 108), "9~10 人统一席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(12), Vector2(148, 108), "12 人统一席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(10), Vector2(148, 88), "9~10 人使用矮型席位卡")
+	t.eq(RoundTableLayout.seat_card_size(12), Vector2(148, 88), "12 人使用矮型席位卡")
 	var layout := RoundTableLayout.calculate(Vector2(1600, 900), 12, 0)
 	var positions: Array = layout["seatPositions"]
 	var top_count := 0
@@ -32,13 +62,15 @@ static func _card_sizes(t) -> void:
 	var right_count := 0
 	for index in range(1, positions.size()):
 		var position: Vector2 = positions[index]
-		if position.y < 180.0:
-			top_count += 1
-		elif position.x < 220.0:
+		if position.x < 220.0:
 			left_count += 1
 		elif position.x > 1380.0:
 			right_count += 1
-	t.eq(top_count > 0 and left_count > 0 and right_count > 0, true, "12 人席位分布到顶部和两侧")
+		else:
+			top_count += 1
+	t.eq(top_count, 5, "12 人桌顶部有五个席位")
+	t.eq(left_count, 3, "12 人桌左侧有三个席位")
+	t.eq(right_count, 3, "12 人桌右侧有三个席位")
 
 
 static func _viewer_at_bottom(t) -> void:
@@ -79,6 +111,22 @@ static func _seat_bounds(t) -> void:
 					"席位水平方向留在牌桌内")
 				t.ok(point.y >= half.y - 0.01 and point.y <= table_size.y - half.y + 0.01,
 					"席位垂直方向留在牌桌内")
+
+
+static func _no_seat_overlap(t) -> void:
+	for table_size in [Vector2(640, 480), Vector2(800, 600), Vector2(1024, 640), Vector2(1280, 720), Vector2(1600, 900)]:
+		for total in range(3, 13):
+			for viewer_seat in [-1, 0, total / 2, total - 1]:
+				var layout := RoundTableLayout.calculate(table_size, total, viewer_seat)
+				var card: Vector2 = layout["cardSize"]
+				var half := card * 0.5
+				var rectangles: Array[Rect2] = []
+				for position in layout["seatPositions"]:
+					rectangles.append(Rect2(position - half, card))
+				for first in rectangles.size():
+					for second in range(first + 1, rectangles.size()):
+						t.ok(not rectangles[first].intersects(rectangles[second]),
+							"%d 人 %s 查看者 %d 席位卡片不重叠" % [total, str(table_size), viewer_seat])
 
 
 static func _felt_size_range(t) -> void:
