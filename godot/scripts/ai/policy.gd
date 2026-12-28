@@ -1,5 +1,5 @@
 extends RefCounted
-## 启发式策略：对应网页版 ai/policy.js。
+## 启发式策略。
 
 const Combo = preload("res://scripts/core/combo.gd")
 const Util = preload("res://scripts/core/util.gd")

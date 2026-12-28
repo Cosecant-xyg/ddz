@@ -167,7 +167,22 @@ static func validate_file(path: String, formats: Array) -> bool:
 		return false
 	if path.begins_with("res://"):
 		var type := "Texture2D" if extension in IMAGES else ("FontFile" if extension in FONTS else "AudioStream")
-		return ResourceLoader.exists(path, type)
+		if ResourceLoader.exists(path, type):
+			return true
+		if not FileAccess.file_exists(path):
+			return false
+		var pack_bytes := FileAccess.get_file_as_bytes(path)
+		if pack_bytes.is_empty() or pack_bytes.size() > MAX_BYTES:
+			return false
+		if extension in IMAGES:
+			var image := Image.new()
+			return image.load_png_from_buffer(pack_bytes) == OK and image.get_width() <= 8192 and image.get_height() <= 8192
+		if extension in FONTS:
+			var font := FontFile.new()
+			font.data = pack_bytes
+			return pack_bytes.size() <= 32 * 1024 * 1024 and not font.get_supported_chars().is_empty()
+		var audio := read_audio(path)
+		return audio != null and audio.get_length() > 0.0
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null or file.get_length() <= 0 or file.get_length() > MAX_BYTES:
 		return false

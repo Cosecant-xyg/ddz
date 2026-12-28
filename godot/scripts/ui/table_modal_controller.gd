@@ -5,6 +5,7 @@ extends RefCounted
 const RulesModel = preload("res://scripts/ui/rules_modal_model.gd")
 const ScoreboardModel = preload("res://scripts/ui/scoreboard_model.gd")
 const TableExportModel = preload("res://scripts/ui/table_export_model.gd")
+const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
 
 var _modal_component = null
 var _export_dialog = null
@@ -75,24 +76,35 @@ func open_settings(
 	on_test_config_submitted: Callable = Callable(),
 	on_appearance_changed: Callable = Callable()
 ) -> void:
-	if layer == null or _play_voice == null:
+	if layer == null:
 		return
-	var effects = _play_voice.effects
 	var settings = layer.show_settings(
-		_play_voice.get_volume_percent(),
-		effects.volume_percent,
+		_play_voice.get_volume_percent() if _play_voice != null else AudioSettingsStore.load_percent(),
+		_play_voice.get_effect_volume_percent() if _play_voice != null else AudioSettingsStore.load_effects_percent(),
 		latency_ms,
 		room_state,
 		auto_hint_enabled
 	)
-	settings.volume_changed.connect(_play_voice.set_volume_percent)
-	settings.effects_changed.connect(effects.set_volume_percent)
+	settings.volume_changed.connect(_on_volume_changed)
+	settings.effects_changed.connect(_on_effects_changed)
 	if on_appearance_changed.is_valid():
 		settings.appearance_changed.connect(on_appearance_changed)
 	if on_auto_hint_changed.is_valid():
 		settings.auto_hint_changed.connect(on_auto_hint_changed)
 	if on_test_config_submitted.is_valid():
 		settings.test_config_submitted.connect(on_test_config_submitted)
+
+
+func _on_volume_changed(percent: int) -> void:
+	if _play_voice != null:
+		_play_voice.set_volume_percent(percent)
+	AudioSettingsStore.save_percent(percent)
+
+
+func _on_effects_changed(percent: int) -> void:
+	if _play_voice != null:
+		_play_voice.set_effect_volume_percent(percent)
+	AudioSettingsStore.save_effects_percent(percent)
 
 
 func set_settings_latency(ms: int) -> void:

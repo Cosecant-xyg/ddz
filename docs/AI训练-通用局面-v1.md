@@ -1,5 +1,7 @@
 # 通用 AI：跨人数/副数/地主数方案与首轮结果
 
+> **历史记录（非当前运行说明）**：本文是早期 Node.js 版的训练实验记录，指标和命令仅对应当时版本。旧版已移除，可从 Git 历史（`6fa71df` 及更早提交）查阅。
+
 **状态**：实验性；默认不启用，`AI_POLICY=universal` 才走通用模型。  
 **日期**：2026-12-08  
 **相关代码**：`ai/simulator.js`、`ai/universal-features.js`、`ai/universal-model.js`、`ai/universal-policy.js`、`ai/train-universal.js`、`ai/eval-modes.js`、`ai/eval-universal.js`

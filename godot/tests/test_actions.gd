@@ -1,5 +1,5 @@
 extends RefCounted
-## 玩家操作校验与状态快照：对应网页版 server.js 的 handleAction / buildState。
+## 玩家操作校验与状态快照回归测试。
 
 const Actions = preload("res://scripts/room/actions.gd")
 const Room = preload("res://scripts/room/room.gd")

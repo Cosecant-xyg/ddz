@@ -69,7 +69,7 @@ func _ready() -> void:
 	)
 
 	_table_board.action_requested.connect(_send)
-	_table_board.gift_impact.connect(_play_voice.effects.play_effect)
+	_table_board.gift_impact.connect(_play_voice.play_effect)
 	_table_board.group_claim_requested.connect(func(group_id: String) -> void:
 		_send({ "action": "claimLandlordGroup", "groupId": group_id }))
 	_table_board.combo_choice_requested.connect(_send_play_with_key)
@@ -483,7 +483,7 @@ func _close_modal() -> void:
 	close_modal()
 
 # ---------------------------------------------------------------------------
-# 规则说明（对齐网页版 rules-history.js 文案）
+# 规则说明
 # ---------------------------------------------------------------------------
 
 func _open_rules() -> void:
@@ -494,7 +494,7 @@ static func rules_sections(room_state: Dictionary) -> Array:
 	return RulesModel.build_sections(room_state)
 
 # ---------------------------------------------------------------------------
-# 计分榜（对齐网页版 scoreboard.js）
+# 计分榜
 # ---------------------------------------------------------------------------
 
 func _open_scoreboard() -> void:
@@ -517,7 +517,7 @@ static func archive_delta_for(archive: Dictionary, player: Dictionary) -> Varian
 	return ScoreboardModel.archive_delta_for(archive, player)
 
 # ---------------------------------------------------------------------------
-# 对局记录导出（对齐网页版 saveHistory）
+# 对局记录导出
 # ---------------------------------------------------------------------------
 
 func _open_settings() -> void:
@@ -611,10 +611,14 @@ func _on_test_config_submitted(config: Dictionary) -> void:
 
 
 func apply_art_assets() -> void:
+	theme = UiTheme.make_theme()
+	get_window().content_scale_factor = ArtAssetStore.ui_scale_percent() / 100.0
 	_background.texture = ArtAssetStore.get_texture("background", _default_background)
 	for node in _all_descendants(self):
 		if node.has_method("art_assets_changed"):
 			node.art_assets_changed()
+		elif node is CanvasItem:
+			node.theme = theme
 	if not state.is_empty():
 		_table_board.render_state(state, _seat_name, _player_name_by_id, _format_score)
 		_refresh_hand()

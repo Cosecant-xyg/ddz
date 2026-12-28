@@ -1,6 +1,5 @@
 extends RefCounted
 ## 牌型识别与比较。
-## 对应网页版 server.js 的 listCombos / analyzeCombo / canBeat / createCombo / publicCombo。
 
 const Cards = preload("res://scripts/core/cards.gd")
 const BombRules = preload("res://scripts/core/bomb_rules.gd")

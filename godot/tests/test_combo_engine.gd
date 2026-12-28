@@ -1,5 +1,5 @@
 extends RefCounted
-## 牌型引擎回归测试，移植自网页版 test/combo-engine.test.js。
+## 牌型引擎回归测试。
 
 const Combo = preload("res://scripts/core/combo.gd")
 

@@ -1,7 +1,6 @@
 extends RefCounted
-## 房间状态机：对应网页版 server.js 的 createRoom / makeRound / commitPlay / commitPass /
-## finishPlayer / applySettlement / archiveRound 等纯状态逻辑（不含 HTTP/SSE 与机器人调度）。
-## 字段名沿用网页版的 camelCase，方便 build_state 与前端字段一一对应。
+## 房间状态机：开局、叫分、出牌、结算与归档等状态逻辑（不含网络传输与机器人调度）。
+## 状态字段采用 camelCase，与 build_state 快照及客户端字段一一对应。
 
 const Combo = preload("res://scripts/core/combo.gd")
 const Scoring = preload("res://scripts/core/scoring.gd")

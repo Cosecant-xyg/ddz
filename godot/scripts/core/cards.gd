@@ -1,6 +1,5 @@
 extends RefCounted
 ## 牌、牌堆、排序与牌面文本。
-## 对应网页版 server.js 的 SUITS / rankLabel / createDeck / shuffle / sortCards / cloneCard。
 
 const Util = preload("res://scripts/core/util.gd")
 

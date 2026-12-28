@@ -35,6 +35,8 @@ func _ready() -> void:
 	_effects_slider.value_changed.connect(_on_effects_slider_changed)
 	_auto_hint_check.set_pressed_no_signal(false)
 	_auto_hint_check.toggled.connect(_on_auto_hint_toggled)
+	%InvertNameEmphasis.set_pressed_no_signal(Store.invert_name_emphasis())
+	%InvertNameEmphasis.toggled.connect(_on_invert_name_emphasis_toggled)
 	%AppearanceSettings.changed.connect(appearance_changed.emit)
 	var hand_option: OptionButton = %HandDisplayOption
 	hand_option.clear()
@@ -77,6 +79,7 @@ func render(
 	_effects_slider.set_value_no_signal(float(clampi(effects_percent, 0, 100)))
 	_effects_value_label.text = "%d%%" % int(_effects_slider.value)
 	_auto_hint_check.set_pressed_no_signal(auto_hint_enabled)
+	%InvertNameEmphasis.set_pressed_no_signal(Store.invert_name_emphasis())
 	_rendering = false
 	set_latency(latency_ms)
 	render_test_config(room_state)

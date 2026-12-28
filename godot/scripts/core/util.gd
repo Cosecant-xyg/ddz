@@ -1,8 +1,8 @@
 extends RefCounted
-## 移植辅助函数。
+## 通用工具函数。
 
-## JS 的 Array.prototype.sort 是稳定排序，GDScript 的 sort_custom 不是。
-## cmp 返回负数 / 0 / 正数，语义与 JS 的比较函数一致。
+## GDScript 的 sort_custom 不是稳定排序，这里提供稳定排序。
+## cmp 返回负数 / 0 / 正数。
 static func stable_sort(arr: Array, cmp: Callable) -> void:
 	var decorated: Array = []
 	for index in arr.size():

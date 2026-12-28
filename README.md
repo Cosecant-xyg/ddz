@@ -1,6 +1,6 @@
 # MFL 多人斗地主（Multiplayer_Fight_the_Landlord）
 
-3~12 人多人斗地主，支持 `classic3`（3 人 1 副）、`five2`（5 人 2 副）、`six3`（6 人 3 副）、`six2`（6 人 2 副）、`twelve6`（12 人 6 副 4 地主）。当前主程序是 **Godot 4.8 工程**（`godot/`），仓库同时保留早期的 Node.js 版本（`MFL-html-main/`）作为历史参考。
+3~12 人多人斗地主，公开模式从 `classic3`（3 人 1 副）到 `twelve6`（12 人 6 副 4 地主）。项目使用 **Godot 4.8** 开发，主工程位于 `godot/`。
 
 本次版本变化见 [更新说明](CHANGELOG.md)。
 
@@ -61,7 +61,7 @@ Windows 和 Linux 构建共用 `godot/export_presets.cfg`。请安装 [Godot 4.8
    - 首次运行会自动导入美术资源（约 10~60 秒，只需一次）。
    - 默认选择 **3. 打开联机登录界面**，此时会看到 `main` 联机大厅，而不是直接进入牌桌；脚本会自动生成房间码并预填到大厅，同时在终端打印一段可直接发给朋友的房间码、地址和操作说明。
    - 若自动找不到 Godot，脚本会要求粘贴 `Godot_v4.x-stable_win64.exe` 的完整路径。
-4. 也可以手动用 Godot 编辑器打开 `godot/project.godot`，点击右上角运行；主场景是 `res://scenes/main.tscn`。
+4. 也可以手动用 Godot 编辑器打开 `godot/project.godot`，点击右上角运行。启动场景是 `res://scenes/boot.tscn`：通过编辑器运行源码时，若图片、字体、音频等资源的导入缓存缺失或损坏，会先自动重新导入，再进入 `res://scenes/main.tscn`；导出的游戏直接启动，不会尝试调用编辑器。
 
 ### 方式二：联机步骤
 
@@ -72,13 +72,23 @@ Windows 和 Linux 构建共用 `godot/export_presets.cfg`。请安装 [Godot 4.8
 
 ### 朋友打不开时逐项检查
 
-- 确认朋友下载的是 **Code → Download ZIP** 的完整源码，而不是只保存了 GitHub 网页；不要只复制 `godot/` 里的单个文件。
+- 确认朋友下载的是 **Code → Download ZIP** 的完整源码，而不是只保存了 GitHub 网页；解压后要保留 `godot/` 和随附的启动脚本。
 - 确认安装的是 **Godot 4.8**；Godot 3.x 无法打开此工程。
 - 解压后先检查根目录是否存在 `启动Godot联机.cmd` 和 `godot/project.godot`，不要在 ZIP 预览窗口里直接运行。
 - Windows 首次运行若提示“Windows 已保护你的电脑”，点“更多信息 → 仍要运行”；如果杀毒软件拦截了 `.cmd`，请允许运行。
 - 如果脚本找不到 Godot，双击后在提示处粘贴 Godot 可执行文件的完整路径，或设置环境变量 `GODOT_EXE`。
 - 如果打开后是黑屏/报缺少资源，删除解压目录中的 `godot/.godot` 后重新双击脚本，让脚本重新导入资源。
 - 如果只是 GitHub 网页打不开，请先确认网络能访问 `github.com`；连不上时应使用可访问的网络，或让房主把 ZIP 和 Godot 安装包通过网盘/聊天工具发给朋友。
+
+## 目录结构
+
+| 路径 | 内容 |
+|---|---|
+| `启动Godot联机.cmd` | Windows 一键启动入口（Godot 版） |
+| `scripts/start-godot.ps1` | Godot 启动、导入、联机地址提示和防火墙脚本 |
+| `godot/` | Godot 4.8 主工程（场景、脚本、美术、音频、测试） |
+| `godot/project.godot` | Godot 工程入口，主场景 `res://scenes/boot.tscn`；源码启动时检查并按需恢复导入缓存，然后加载 `res://scenes/main.tscn` |
+| `docs/` | 规则、概率与 AI 研究资料及引擎许可；开发入口以本说明和工程大纲为准 |
 
 ## 开发与测试（Godot）
 
@@ -92,41 +102,18 @@ cd godot
 
 没有本地 Godot 时，可以直接查看最近的 GitHub Actions 结果：<https://github.com/Cosecant-xyg/ddz/actions>。
 
-## 目录结构
-
-| 路径 | 内容 |
-|---|---|
-| `启动Godot联机.cmd` | Windows 一键启动入口（Godot 版） |
-| `scripts/start-godot.ps1` | Godot 启动、导入、联机地址提示和防火墙脚本 |
-| `godot/` | Godot 4.8 主工程（场景、脚本、美术、音频、测试） |
-| `godot/project.godot` | Godot 工程入口，主场景 `res://scenes/main.tscn` |
-| `MFL-html-main/` | 早期 Node.js 版本（历史参考，非当前主程序） |
-| `docs/` | 规则、概率、AI、Git 协作文档 |
-
 ## 文档
 
 | 文档 | 说明 |
 |---|---|
 | `AGENTS.md` | 项目总览、文件地图、协议、维护规则（先读这个） |
-| `NOTICE.md` | 开源声明与致谢：注明基于 summer581/ddz-html 框架二次开发 |
-| `docs/规则基线-已确认.md` | 规则基线，规则冲突时以此为准 |
+| `NOTICE.md` | 语音来源与 Godot 引擎许可 |
+| `docs/规则基线-已确认.md` | 历史规则基线，现行规则入口及模式以工程大纲为准 |
 | `docs/概率模拟-标准局面.md` | 星炸/王炸概率与平衡参考 |
-| `docs/AI训练-标准局面-v3.md` | 当前 AI 指标与做法 |
-| `docs/GIT-协作指南.md` | 怎么用 git 和同学同步代码（新手向） |
+| `docs/AI训练-标准局面-v3.md` | 早期 AI 实验记录与当时的指标 |
+| `docs/GIT-协作指南.md` | Git 日常协作与提交前检查 |
 
-## 早期 Node.js 版本
-
-如果需要运行历史版本，需要 Node.js ≥ 18：
-
-```powershell
-cd MFL-html-main
-.\start.ps1            # 默认 http://localhost:3000/
-npm test
-```
-
-## 开源声明
-
-本项目基于 [summer581/ddz-html](https://github.com/summer581/ddz-html) 的框架二次开发，原框架代码版权归原作者所有。完整声明与致谢见 [`NOTICE.md`](NOTICE.md)。
+## 牌室与专用服务器
 
 牌室基础层已经加入 Godot 主工程，并接入大厅中的“牌室”面板。它支持没有固定成员上限的动态牌室、一次性邀请、账号与设备身份、独立/匿名/牌室房间作用域，以及多人对局的待确认记录。当前可以在游戏内创建或读取本地牌室、分别设置牌室名称和账号昵称、查看成员、生成或接受邀请、导入/导出牌室文件并选择牌室房间模式。现有独立模式继续保持原有入口，离线同步和正式牌室数据合并将在后续阶段接入。
 

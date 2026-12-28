@@ -1,5 +1,5 @@
 extends RefCounted
-## 玩家操作处理：对应网页版 server.js 的 handleAction（去掉 HTTP 读写与广播）。
+## 玩家操作校验与处理。
 ## 返回 { "ok": bool, "statusCode": int, "error": String, "state"/"combos"/... }。
 ## 广播、机器人调度与 AI 托管由服务器层在收到结果后处理。
 

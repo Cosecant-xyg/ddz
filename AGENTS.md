@@ -9,7 +9,11 @@
 服务器端牌室模型为一台服务器对应一个固定牌室，默认名称为“默认牌室”，客户端不能创建云端牌室；服务器已有名称由服务端数据返回。牌室登录资料会保存服务器端点、账号和密码派生记录，打开牌室面板时自动恢复端点并尝试登录；牌室成功连接后同步大厅网络地址。
 本轮牌室流程修复后，客户端先连接服务器并显示服务器返回的牌室名称，再显示账号登录控件；注册账号才显示二次密码和服务器发行的邀请码。账号登录挑战可以按账号名称查询，客户端不发行邀请码。freeegg 测试服务的数据文件已恢复为 deploy 可读并固定为 0600 权限，实际 ENet info 返回“免费鸡蛋”。核心、UI、ENet 测试均在隔离可写数据目录下通过。
 本次安全维护：ENet 加入/重连改为使用服务端签发的会话令牌，公共状态不包含令牌；同一 `playerId` 的无令牌冒用会被拒绝。服务器限制房间总数，并清理无活跃连接且超过 30 分钟的空房。
-**维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程；根目录 HTML 版、旧副本和实验目录仅作为历史参考，不属于当前开发目标。
+**维护要求**：每次修改代码后，同步更新本文件中的游戏大纲、工程状态和测试结论。本文只描述 Godot 主工程。
+
+**工作区清理**（2026-12-28）：游戏运行入口为 `启动Godot联机.cmd` → `scripts/start-godot.ps1`，唯一主工程为 `godot/`。不再使用的历史运行源码、旧入口和旧版对局复盘工具（`replays/`）已移除；研究资料与原始配置表不属于当前游戏或 CI 的依赖。研究资料中的旧命令仅作历史记录。当前地图与实际工作区一致，本次未改游戏逻辑。
+
+**导入缓存自恢复**（2026-12-28）：`project.godot` 的主场景改为 `scenes/boot.tscn`，由 `scripts/bootstrap.gd` 在源码启动时核对资源的 `.import` 记录、导入产物与 `.md5` 校验信息。发现缺失、空文件或与源资源不一致时，清理失效产物及编辑器文件扫描缓存，使用当前 Godot 可执行文件执行 `--headless --path <godot 目录> --import`，验证缓存恢复后才加载 `scenes/main.tscn`。导入子进程异常时显示明确错误并退出，不把缺少资源的界面当作正常启动；导出模板不执行编辑器导入。`启动Godot联机.cmd`、编辑器 F5 与直接运行源码共用此入口。按用户要求本次未运行自动测试，待用户实际启动验证。
 
 ---
 
@@ -19,7 +23,7 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 
 当前原则：
 
-- 玩法以“合理、好玩、便于多人桌扩展”为优先，不要求严格保留旧版规则。
+- 玩法以“合理、好玩、便于多人桌扩展”为优先，不要求严格照搬既有规则。
 - 人数、牌副数、地主数和胜利条件采用模式模板，当前公开模板已连续覆盖 3～12 人。
 - 固定页面结构优先在 `.tscn` 中编辑；GDScript 只负责状态绑定、动态数据和动作发送。
 - 先保证桌面端信息清楚和操作顺畅，再逐步确定美术方向与响应式方案。
@@ -93,7 +97,7 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 ### 运行游戏
 
 1. 使用 Godot 4.5.1 打开 `godot/project.godot`。
-2. 按 F5 运行主场景。
+2. 按 F5 运行启动场景 `scenes/boot.tscn`；它会按需恢复导入缓存，再加载 `scenes/main.tscn`。
 3. 大厅中点击“本机开服并加入”即可单机开房。
 4. 等待阶段在底部点击“添加经典AI”或“添加战术AI”补齐人数。非房主点击“准备”，房主在所有非房主准备后点击“开始游戏”。进入对局后右键其他席位可送礼，左侧 `>` 展开记牌器。
 
@@ -137,8 +141,11 @@ ddz-main/
 ├─ scripts/start-godot.ps1          # Godot 一键开服/加入/专用服务器启动脚本
 ├─ 启动Godot联机.cmd               # Windows 双击联机入口
 ├─ .github/workflows/godot-tests.yml # Godot 导入与三套 headless 测试 CI
-├─ MFL-html-main/                   # 旧网页版参考，不维护
-├─ docs/                            # 旧版规则/AI/实验文档，仅参考
+├─ docs/                            # 规则、概率与 AI 研究资料及引擎许可；现行入口以本文为准
+├─ scripts/package-godot.ps1        # Windows 打包、可选 WSL Linux 构建
+├─ scripts/package-godot.sh         # Linux 打包与 Windows 归档
+├─ scripts/package-release.sh       # Release 归档与 SHA-256 清单
+├─ scripts/server/mfl-house-admin.py # 专用服务器管理 CLI 源码
 └─ AGENTS.md                        # 本大纲与维护手册
 ```
 
@@ -207,8 +214,8 @@ ddz-main/
 - `scripts/ui/components/right_rail_panel.gd`：右侧抽屉子场景根脚本；覆盖于牌桌右侧，聚合历史记录、聊天与计分榜三页，计分榜内置导出按钮，并通过 `chat_message_submitted` / `scoreboard_requested` / `export_requested` 向父场景转发意图。
 - `scripts/ui/components/hand_panel.gd`：手牌区子场景根脚本；操作按钮居中置于手牌上方，底部信息栏容纳 HandHint 与托管预览，TipLabel 按需显示；封装手牌滑过选牌、提示文案与预览倒计时。
 - `scripts/ui/update_checker.gd` 与 `scripts/ui/components/about_settings.gd`：解析 GitHub Release 列表、选择正式版或最新预发布的当前平台资产、读取清单或资产 digest 并校验 SHA-256，以及关于页的检查和下载状态；`scenes/components/table/about_settings.tscn` 是设置中的关于页子场景。
-- `scripts/house/house_model.gd`、`house_identity_store.gd`、`house_match_record.gd`、`house_scope.gd` 和 `house_store.gd`：牌室成员、邀请、账号设备、本地密码派生、独立/匿名/牌室作用域、多人对局待确认记录及本地 JSON 持久化基础。当前模块不改变现有大厅和牌桌入口，后续再接入牌室界面与联机同步。
-- `scenes/components/house_panel.tscn` 与 `scripts/ui/house_panel.gd`：大厅牌室管理面板，负责本地创建/登录、读取、成员显示、邀请生成和牌室房间作用域切换。
+- `scripts/house/house_model.gd`、`house_identity_store.gd`、`house_match_record.gd`、`house_scope.gd` 和 `house_store.gd`：牌室成员、邀请、账号设备、本地密码派生、独立/匿名/牌室作用域、多人对局待确认记录及本地 JSON 持久化基础。这是牌室数据基础层，不是独立游戏入口；大厅与牌桌是客户端固定入口，联机流程以第 5 节为准。
+- `scenes/components/house_panel.tscn` 与 `scripts/ui/house_panel.gd`：大厅牌室管理面板，负责恢复并连接服务器、显示牌室，再登录或注册账号、查看成员，以及切换牌室房间作用域。
 - `scripts/server/house_server_store.gd`、`house_audit.gd` 和 `compute_broker.gd`：专用服务器持久化、账号挑战响应登录、牌室服务、事件哈希审计、可选志愿计算任务租约、备份和经济账本扩展接口。专用服务器支持 `--compute=server|assisted` 与 `--data=...`，服务器本地计算始终作为回退路径。`scripts/server/mfl-house-admin.py` 安装为服务器 PATH 中的 `mfl-house-admin`，无参数进入固定牌室交互式 TUI，也支持 `status`、账号/邀请码列表、批量发行或撤销邀请码、撤销/删除账号和创建备份等命令行操作。管理工具直接原子替换快照，会把生产快照恢复为 `deploy` 服务用户可读的 0600 权限，服务在请求边界检测外部更新，发行邀请码后无需重启服务。服务端读取失败或牌室为空时拒绝带邀请码注册，避免覆盖原数据或生成意外的默认牌室。
 - `scripts/ui/components/modal_layer.gd`：弹窗壳子场景根脚本；管理遮罩、居中面板、标题、关闭按钮、滚动正文和 ESC/遮罩关闭，并向牌桌暴露 `open()`、`close()`、`is_open()`、`get_body()` 等稳定接口。
 - `scripts/ui/components/gift_popup.gd` + `scenes/components/table/gift_popup.tscn`：头像右键信息与送礼浮层组件；固定约 236px 紧凑面板，上半部为魅力值、欢乐豆、当前积分、段位、胜率等个人信息占位字段，底部为与面板等宽、较矮的横向滚动礼物栏；只把礼物 `id/name/price` 目录渲染为按钮，通过 `gift_selected(target_seat, item_id)` 回传选择。`gift_popup` 根节点 `MOUSE_FILTER_IGNORE`，仅内部 `Panel` 接收输入；礼物列表必须 `duplicate(true)`，`hide_popup()` 不得清空状态共享数组；查看自己信息时允许展示但禁用全部送礼按钮。席位卡片通过 `avatar` 元数据暴露头像，`table_board.gd` 提供 `seat_at_global_point()` / `get_seat_panel()`，统一由 `table.gd` 的 `_input()` 只命中头像区域右键、切换目标并打开浮层；不在底部操作区占位，也不走 `ModalLayer`。
@@ -284,7 +291,7 @@ ddz-main/
 - 询问动作：客户端提交 `{ "action": "useDoubleCard" }` 或 `{ "action": "declareOpenHand" }`。服务端仅接受真人在 `postLandlordDecision` 阶段发出的首次请求；广播后的快照包含 `phaseDeadline`、`phaseRemainingMs`、`phaseTimeoutMs`、`canUseDoubleCard`、`canDeclareOpenHand`、`doubleCardSeats`、`yourDoubleCard`、`yourOpenHand`、`openHandSeats`、`openHands` 与玩家 `isDoubleCard`、`isOpenHand` 字段。`openHands` 只包含其他明牌者的实时手牌，不重复下发查看者自己的手牌。
 - 牌室服务：ENet 管理报文支持 `house` 的账号注册、挑战 nonce、HMAC-SHA256 登录证明、牌室创建/读取/邀请/加入和对局提交；服务端持久化保存版本化 JSON 快照，事件以哈希链追加。`compute` 报文支持志愿节点注册、任务领取、状态哈希校验和结果提交。`--compute=server` 是默认模式，`assisted` 只作为可选加速，服务器本地计算仍是回退路径。当前经济系统只保留 `ledgerEntries` 和审计事件扩展字段，不定义货币规则。
 
-未来若加入跨公网联机，应优先在现有多人房间与 ENet 架构上扩展，不要回退到旧版 HTTP/SSE 结构。
+未来若加入跨公网联机，应优先在现有多人房间与 ENet 架构上扩展。
 
 ## 6. UI 开发约定
 
@@ -414,6 +421,12 @@ GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 pus
 - 多人局策略利用有限采样估计接牌机会，除三人和六人外尚缺分模式对照。真实跨设备局域网与扬声器听感仍待验证。
 
 
+### 工作区与复测范围（2026-12-28）
+
+- 清理后保留 22 个 `.tscn`、165 个游戏脚本和 63 个测试脚本；CI 与发布脚本仍只打包和测试 `godot/`。旧版对局复盘工具与独立概率炸弹研究工具已移除，其余历史研究与原始配置表未纳入构建。
+- 脚本引用核对未发现 Godot 源码、场景、CI 或发布脚本依赖已移除的源码。未在独立的 Godot 4.8 环境运行三套回归；此前所列测试是该版本当时的结果，本次文档和目录清理不把它们当作新一次复测。
+- 本机发现 Godot 4.5 控制台版，版本与主工程要求不同，尚未据此建立新基线。运行和测试以第 3 节、CI 或实际的 Godot 4.8 为准。当前说明可用 `scripts/package-godot.ps1`/`.sh` 构建。
+
 ## 8. 维护规则（强制）
 
 每次修改代码后必须执行以下收尾：
@@ -424,9 +437,9 @@ GitHub Actions 在 `.github/workflows/godot-tests.yml` 中为 `godot/**` 的 pus
 4. 改 UI 时同步更新第 6 节，并记录布局是否经过实际运行验证。
 5. 增删脚本或场景时同步更新第 4 节工程地图。
 6. 运行与改动范围匹配的测试；至少运行 `run_ui_tests.gd`，涉及规则/网络时再加 `run_tests.gd` / `run_net_tests.gd`。
-7. 提交前检查 `git status --short`，不要用 `git add -A` 把根目录旧版 HTML、报表、实验包或对局记录混入提交。
-8. 只提交 `godot/`、`AGENTS.md` 及明确需要的仓库级配置，提交信息写清本次改动。
-9. 本地发布先在临时目录完成 Windows 和 Linux 的打包验证，再用新版替换工作区 `outputs/MFL-DDZ-linux-x86_64.AppImage` 与 `outputs/MFL-DDZ-windows-x86_64.zip`。清理已替换的包副本及中间的 EXE/PCK，公开输出名始终固定。
+7. 提交前检查 `git status --short`；不要混入未跟踪的个人对局记录或临时文件。保留的历史分析和说明应和当前工程改动分别核对，悬空无关的导入要移除。
+8. 提交内容按本次目标筛选，包括明确涉及的 Godot 工程、文档、研究工具和仓库配置；提交信息写清本次改动。删除的历史分析在 Git 中可追溯。
+9. 本地发布使用现行打包入口，按相应构建说明选择输出目录，不覆盖正在运行的程序。Windows 产物的公开名称是 `MFL-DDZ-windows-x86_64.zip`，Linux 为 `MFL-DDZ-linux-x86_64.AppImage`，清单为 `SHA256SUMS.txt`；不要放入仓库，发布名与校验清单保持一致。
 
 ## 9. 后续优先级
 

@@ -7,6 +7,7 @@ signal house_scope_changed(enabled: bool, house_id: String)
 signal house_server_request(action: String, body: Dictionary)
 
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
+const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const Modes = preload("res://scripts/core/modes.gd")
 const MAX_FORM_WIDTH := 760.0
 const FORM_SCROLL_MARGIN := 20.0
@@ -100,10 +101,23 @@ func _resize_form() -> void:
 
 
 func apply_art_assets() -> void:
+	theme = UiTheme.make_theme()
+	get_window().content_scale_factor = ArtAssetStore.ui_scale_percent() / 100.0
 	_wallpaper.texture = ArtAssetStore.get_texture("background", _default_wallpaper)
 	var warning: Label = %ThemeWarning
 	warning.text = ArtAssetStore.theme_warning()
 	warning.visible = not warning.text.is_empty()
+	var house_panel = get_node_or_null("%HousePanel")
+	if house_panel != null:
+		_refresh_child_theme(house_panel)
+
+
+func _refresh_child_theme(root: Node) -> void:
+	for node in root.get_children():
+		if node is CanvasItem:
+			node.theme = theme
+		if node.get_child_count() > 0 and not node.has_method("apply_art_assets"):
+			_refresh_child_theme(node)
 
 
 func prefill(name_text: String, room_code: String, host: String, port: int) -> void:

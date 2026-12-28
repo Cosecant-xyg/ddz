@@ -1,5 +1,5 @@
 extends RefCounted
-## 价值模型：特征提取与推理。对应网页版 ai/value.js 的运行时部分（不含训练）。
+## 价值模型：特征提取与推理（不含训练）。
 ## 特征顺序必须与 data/value-*.json 里的 featureNames 完全一致。
 
 const Evaluate = preload("res://scripts/ai/evaluate.gd")

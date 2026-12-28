@@ -1,5 +1,5 @@
 extends RefCounted
-## 王炸-星炸跨序列规则核验，移植自网页版 test/bomb-cross.test.js。
+## 王炸-星炸跨序列规则核验。
 
 const Combo = preload("res://scripts/core/combo.gd")
 const BombRules = preload("res://scripts/core/bomb_rules.gd")

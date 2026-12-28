@@ -1,5 +1,5 @@
 extends RefCounted
-## AI 层回归：发牌、自博弈、价值模型特征、策略与 PIMC。对应网页版 test/ai.test.js 等。
+## AI 层回归：发牌、自博弈、价值模型特征、策略与 PIMC。
 
 const Cards = preload("res://scripts/core/cards.gd")
 const Util = preload("res://scripts/core/util.gd")

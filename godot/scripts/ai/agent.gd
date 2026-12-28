@@ -1,5 +1,5 @@
 extends RefCounted
-## AI 入口：把房间状态转成观测，再交给策略。对应网页版 ai/agent.js。
+## AI 入口：把房间状态转成观测，再交给策略。
 ## 经典 AI 保留启发式 + 价值模型 + PIMC，战术AI 复用原评分并评估下家可能的回应。
 
 const Room = preload("res://scripts/room/room.gd")

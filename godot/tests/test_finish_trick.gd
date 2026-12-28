@@ -1,5 +1,5 @@
 extends RefCounted
-## 出完牌后最后一手接牌规则，移植自网页版 test/finish-trick.test.js。
+## 出完牌后最后一手接牌规则回归测试。
 
 const FinishTrick = preload("res://scripts/core/finish_trick.gd")
 

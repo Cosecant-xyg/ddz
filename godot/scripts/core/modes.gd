@@ -1,6 +1,5 @@
 extends RefCounted
 ## 游戏模式与测试模式配置。
-## 对应网页版 server.js 的 GAME_MODES / getModeConfig / landlordGroupSizeFor / normalizeTestConfig / victoryNeeds。
 
 const Util = preload("res://scripts/core/util.gd")
 

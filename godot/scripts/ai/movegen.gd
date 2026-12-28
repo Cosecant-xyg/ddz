@@ -1,5 +1,5 @@
 extends RefCounted
-## 合法出牌生成：对应网页版 ai/movegen.js。
+## 合法出牌生成。
 
 const Combo = preload("res://scripts/core/combo.gd")
 const Util = preload("res://scripts/core/util.gd")

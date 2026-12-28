@@ -1,5 +1,5 @@
 extends RefCounted
-## 合法出牌生成：对应网页版 test/ai.test.js 的“合法出牌生成”部分。
+## 合法出牌生成回归测试。
 
 const Cards = preload("res://scripts/core/cards.gd")
 const Combo = preload("res://scripts/core/combo.gd")

@@ -1,5 +1,5 @@
 extends RefCounted
-## 12 人局配置与发牌：对应网页版 test/twelve-mode.test.js。
+## 12 人局配置与发牌回归测试。
 
 const Room = preload("res://scripts/room/room.gd")
 const Modes = preload("res://scripts/core/modes.gd")

@@ -1,5 +1,5 @@
 extends RefCounted
-## 模式配置测试，移植自网页版 test/mode-config.test.js。
+## 模式配置测试。
 
 const Modes = preload("res://scripts/core/modes.gd")
 

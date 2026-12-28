@@ -1,5 +1,5 @@
 extends RefCounted
-## 面向单个玩家的状态快照：对应网页版 server.js 的 buildState。
+## 面向单个玩家的状态快照。
 ## 牌一律序列化成 Dictionary，方便直接经 ENet 发送给客户端。
 
 const Cards = preload("res://scripts/core/cards.gd")

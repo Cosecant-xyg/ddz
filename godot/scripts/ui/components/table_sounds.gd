@@ -2,22 +2,37 @@ extends Node
 ## 落牌独占一路，送礼复用三路播放器。音效不打断语音，连点同类礼物时合并密集的撞击声。
 const Settings = preload("res://scripts/ui/audio_settings_store.gd")
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
-const DEFAULT_CLIPS := {
-	"card": preload("res://audio/effects/card.wav"),
-	"egg": preload("res://audio/effects/egg.wav"),
-	"tomato": preload("res://audio/effects/tomato.wav"),
-	"flower": preload("res://audio/effects/flower.wav"),
-	"silver": preload("res://audio/effects/silver.wav"),
-	"gold": preload("res://audio/effects/gold.wav"),
-	"diamond": preload("res://audio/effects/diamond.wav"),
+## 运行时读取，避免缺少本机导入缓存时阻断牌桌和设置。导出包另行保留原始 WAV。
+const DEFAULT_CLIP_PATHS := {
+	"card": "res://audio/effects/card.wav",
+	"egg": "res://audio/effects/egg.wav",
+	"tomato": "res://audio/effects/tomato.wav",
+	"flower": "res://audio/effects/flower.wav",
+	"silver": "res://audio/effects/silver.wav",
+	"gold": "res://audio/effects/gold.wav",
+	"diamond": "res://audio/effects/diamond.wav",
 }
-# 保留测试与旧调用读取的公开常量名。
-const CLIPS := DEFAULT_CLIPS
 
 var volume_percent := Settings.DEFAULT_EFFECTS_PERCENT
 var _channels: Array[AudioStreamPlayer] = []
 var _last_hit := {}
 var _cursor := 0
+
+
+func has_default_clips() -> bool:
+	for item in DEFAULT_CLIP_PATHS:
+		var stream := _load_default_clip(item)
+		if stream == null or stream.get_length() <= 0.0:
+			return false
+	return true
+
+
+func _load_default_clip(item: String) -> AudioStream:
+	if not DEFAULT_CLIP_PATHS.has(item):
+		return null
+	var path: String = str(DEFAULT_CLIP_PATHS[item])
+	var stream: AudioStream = ArtAssetStore._load_audio_path(path)
+	return stream if stream != null and stream.get_length() > 0.0 else null
 
 
 func _ready() -> void:
@@ -31,12 +46,14 @@ func _ready() -> void:
 func reset() -> void:
 	_last_hit.clear()
 	_cursor = 0
-	for channel in _channels:
-		channel.stop()
-		channel.stream = null
+	_stop_channels()
 
 
 func art_assets_changed() -> void:
+	_stop_channels()
+
+
+func _stop_channels() -> void:
 	for channel in _channels:
 		channel.stop()
 		channel.stream = null
@@ -56,11 +73,14 @@ func set_volume_percent(percent: int) -> void:
 
 
 func play_effect(item: String) -> void:
-	if volume_percent == 0 or not DEFAULT_CLIPS.has(item):
+	if volume_percent == 0 or not DEFAULT_CLIP_PATHS.has(item):
 		return
 	var stream = ArtAssetStore.load_effect(item)
 	if stream == null:
-		stream = DEFAULT_CLIPS[item]
+		stream = _load_default_clip(item)
+	# 自定义主题缺样本时回退到内置音效；没有可读音频则安全跳过。
+	if stream == null or _channels.is_empty():
+		return
 	var index := 0
 	if item != "card":
 		var now := Time.get_ticks_msec()

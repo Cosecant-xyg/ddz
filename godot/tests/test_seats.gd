@@ -1,5 +1,5 @@
 extends RefCounted
-## 座位操作测试，移植自网页版 test/seats.test.js。
+## 座位操作测试。
 
 const Seats = preload("res://scripts/core/seats.gd")
 

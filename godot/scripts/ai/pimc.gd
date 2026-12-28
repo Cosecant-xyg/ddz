@@ -1,6 +1,5 @@
 extends RefCounted
 ## 终局 PIMC：按公开信息采样对手手牌，对候选动作做启发式 rollout。
-## 对应网页版 ai/pimc.js。
 
 const Cards = preload("res://scripts/core/cards.gd")
 const Util = preload("res://scripts/core/util.gd")

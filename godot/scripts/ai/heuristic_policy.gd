@@ -1,5 +1,5 @@
 extends RefCounted
-## 启发式策略对象：对应网页版 ai/policy.js 的 HeuristicPolicy / makePolicy。
+## 启发式策略对象：HeuristicPolicy / makePolicy。
 
 const Util = preload("res://scripts/core/util.gd")
 const Evaluate = preload("res://scripts/ai/evaluate.gd")

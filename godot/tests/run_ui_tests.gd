@@ -1561,7 +1561,7 @@ func _test_feature_panel() -> void:
 			debug_visible = true
 	_check(debug_visible, "调试身份可在手牌检查模型看到 AI 手牌")
 
-	# 导出：出完牌进入 ended 后启用，并输出与网页版一致的结构
+	# 导出：出完牌进入 ended 后启用，并输出完整的对局记录结构
 	var landlord_seat := int(room.landlordSeat)
 	room.hands[landlord_seat] = [room.hands[landlord_seat][0]]
 	room.turnSeat = landlord_seat

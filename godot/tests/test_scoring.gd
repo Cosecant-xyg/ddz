@@ -1,5 +1,5 @@
 extends RefCounted
-## 计分回归测试，移植自网页版 test/scoring.test.js。
+## 计分回归测试。
 
 const Scoring = preload("res://scripts/core/scoring.gd")
 const Combo = preload("res://scripts/core/combo.gd")

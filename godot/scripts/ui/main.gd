@@ -128,12 +128,10 @@ func _flush_house_requests() -> void:
 
 
 func _apply_appearance(refresh_assets: bool) -> void:
-	theme = UiTheme.make_theme()
-	table_screen.theme = theme
-	get_window().content_scale_factor = ArtAssetStore.ui_scale_percent() / 100.0
-	if refresh_assets:
-		lobby.apply_art_assets()
-		table_screen.apply_art_assets()
+	# 主题、控件颜色和字体缩放由各场景及其子场景一并应用。
+	lobby.apply_art_assets()
+	table_screen.apply_art_assets()
+	theme = lobby.theme
 	_sync_music()
 
 

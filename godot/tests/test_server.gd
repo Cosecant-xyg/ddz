@@ -1,5 +1,5 @@
 extends RefCounted
-## 服务器层：加入/退出、机器人回合调度、AI 托管。对应网页版 server.js 的对应逻辑与 test/autoplay.test.js。
+## 服务器层：加入/退出、机器人回合调度、AI 托管。
 
 const Room = preload("res://scripts/room/room.gd")
 const GameServer = preload("res://scripts/server/game_server.gd")

@@ -1,5 +1,5 @@
 extends RefCounted
-## 手牌特征与“最少手数”估算：对应网页版 ai/evaluate.js。
+## 手牌特征与“最少手数”估算。
 ## counts 是长度为 18 的数组，下标即点数（3~17）。
 
 const Util = preload("res://scripts/core/util.gd")

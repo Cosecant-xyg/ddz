@@ -476,6 +476,8 @@ static func get_texture(kind: String, fallback: Texture2D = null) -> Texture2D:
 		if imported is Texture2D:
 			_texture_cache[path] = imported
 			return imported
+		if not FileAccess.file_exists(path):
+			return fallback
 	var image := Image.new()
 	if image.load(path) != OK:
 		return fallback
@@ -520,6 +522,8 @@ static func get_texture_path(path: String, fallback: Texture2D = null) -> Textur
 		if imported is Texture2D:
 			_texture_cache[resolved] = imported
 			return imported
+		if not FileAccess.file_exists(resolved):
+			return fallback
 	var image := Image.new()
 	if image.load(resolved) != OK:
 		return fallback
@@ -738,7 +742,10 @@ static func _load_audio_path(path: String):
 
 static func _read_audio_path(path: String) -> AudioStream:
 	if path.begins_with("res://"):
-		return load(path) as AudioStream if ResourceLoader.exists(path, "AudioStream") else null
+		if ResourceLoader.exists(path, "AudioStream"):
+			return load(path) as AudioStream
+		# 从工程运行时可读取原始音频；导出包仍优先使用已导入的资源。
+		return Manifest.read_audio(path) if FileAccess.file_exists(path) else null
 	return Manifest.read_audio(path) if FileAccess.file_exists(path) else null
 
 
@@ -810,3 +817,6 @@ static func _clear_cache() -> void:
 	_font_cache.clear()
 	_audio_cache.clear()
 	_custom_voice_files.clear()
+	_voice_variants.clear()
+	_music_stream = null
+	_music_key = ""

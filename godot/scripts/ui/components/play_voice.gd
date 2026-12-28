@@ -16,11 +16,16 @@ var _current_plan: Array[String] = []
 var _pending_clips: Array[String] = []
 var _announcement_count := 0
 var _volume_percent: int = AudioSettingsStore.DEFAULT_VOLUME_PERCENT
+var _effects_volume_percent: int = AudioSettingsStore.DEFAULT_EFFECTS_PERCENT
 
 
 func _ready() -> void:
 	_volume_percent = AudioSettingsStore.load_percent()
+	_effects_volume_percent = AudioSettingsStore.load_effects_percent()
 	_apply_volume()
+	_apply_effects_volume()
+	if effects != null:
+		effects.reset()
 	if _player != null:
 		_player.finished.connect(_on_player_finished)
 
@@ -33,7 +38,8 @@ func reset_session() -> void:
 	_current_plan.clear()
 	_pending_clips.clear()
 	_announcement_count = 0
-	effects.reset()
+	if effects != null:
+		effects.reset()
 	if _player != null:
 		_player.stop()
 		_player.stream = null
@@ -60,7 +66,7 @@ func sync_state(state: Dictionary) -> void:
 	_last_signature = signature
 	var action = state.get("lastAction")
 	if (action is Dictionary and action.get("type") == "play") or (not action is Dictionary and state.get("currentCombo") != null):
-		effects.play_effect("card")
+		play_effect("card")
 	_current_plan = PlayVoiceModel.clip_plan(state)
 	if _current_plan.is_empty():
 		return
@@ -112,6 +118,26 @@ func set_volume_percent(percent: int) -> void:
 
 func get_volume_percent() -> int:
 	return _volume_percent
+
+
+func play_effect(item: String) -> void:
+	if effects != null:
+		effects.play_effect(item)
+
+
+func set_effect_volume_percent(percent: int) -> void:
+	_effects_volume_percent = clampi(percent, 0, 100)
+	_apply_effects_volume()
+	AudioSettingsStore.save_effects_percent(_effects_volume_percent)
+
+
+func get_effect_volume_percent() -> int:
+	return _effects_volume_percent
+
+
+func _apply_effects_volume() -> void:
+	if effects != null:
+		effects._apply(_effects_volume_percent)
 
 
 func get_volume_db() -> float:

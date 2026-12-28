@@ -1,5 +1,5 @@
 extends RefCounted
-## 模拟器随机数：与网页版 mulberry32 保持一致的固定种子序列。
+## 模拟器随机数：固定种子序列（mulberry32）。
 
 
 class Rng:
