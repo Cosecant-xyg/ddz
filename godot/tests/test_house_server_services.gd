@@ -67,6 +67,12 @@ static func run(t) -> bool:
 	t.ok(str(claimed.get("taskId", "")) == str(task.get("taskId", "")), "志愿节点可以领取计算任务")
 	var completed := broker.complete(str(task.taskId), "node-a", {"stateHash": task.stateHash, "action": "pass"})
 	t.ok(bool(completed.get("ok", false)), "计算结果可以回传并校验状态哈希")
+	var pending := store.issue_auth_challenge(account_id)
+	admin_store.configure(path)
+	admin_store.state.accounts.erase(account_id)
+	admin_store.save()
+	t.ok(store.validate_session(str(login.sessionToken)).is_empty(), "外部删除账号后旧会话失效")
+	t.ok(not store.login_proof(account_id, str(pending.nonce), proof).ok, "删除前签发的挑战随账号失效")
 	var backup := "user://mfl_house_server_services_backup.json"
 	t.ok(store.create_backup(backup) == OK and FileAccess.file_exists(backup), "服务器数据可以创建备份")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

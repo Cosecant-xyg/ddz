@@ -60,7 +60,8 @@ func render_actions(
 	send_hint: Callable,
 	send_play: Callable,
 	clear_selection: Callable,
-	toggle_autoplay: Callable
+	toggle_autoplay: Callable,
+	experimental_ai: Array = []
 ) -> Button:
 	_play_button = TableActionsView.build(
 		_actions,
@@ -71,7 +72,8 @@ func render_actions(
 		send_hint,
 		send_play,
 		clear_selection,
-		toggle_autoplay
+		toggle_autoplay,
+		experimental_ai
 	)
 	for child in _actions.get_children():
 		if child is Label:

@@ -1,9 +1,9 @@
 extends RefCounted
 ## 利用既有出牌间隔计算战术AI。工作线程只得到只读观测和独立策略，主线程不等待搜索。
 const Agent = preload("res://scripts/ai/agent.gd")
-const AdvancedPolicy = preload("res://scripts/ai/advanced_policy.gd")
 const HeuristicPolicy = preload("res://scripts/ai/heuristic_policy.gd")
 
+var _level: String
 var _round: int
 var _seq: int
 var _seat: int
@@ -18,6 +18,7 @@ var _fallback_started := false
 
 
 func start(room, player: Dictionary, broker = null) -> void:
+	_level = player.get("aiLevel", "advanced")
 	_round = room.round
 	_seq = room.lastActionSeq
 	_seat = player.seat
@@ -32,7 +33,7 @@ func start(room, player: Dictionary, broker = null) -> void:
 	})
 	_policy = policy
 	_broker = broker
-	if broker != null and int(broker.mode) == 1:
+	if _level == "advanced" and broker != null and int(broker.mode) == 1:
 		var task: Dictionary = broker.submit("advanced_ai", obs, Time.get_ticks_msec() + 1100, "builtin-advanced")
 		_remote_task_id = str(task.get("taskId", ""))
 		_task_id = -1
@@ -49,7 +50,8 @@ func _start_local() -> void:
 func _think(obs: Dictionary, policy: RefCounted) -> void:
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([obs.seat, obs.playedCounts, obs.hand.size()])
-	var action := AdvancedPolicy.new(policy).choose_action(obs, random.randf)
+	var strategy := Agent.make_advanced_policy(_level, policy, true)
+	var action: Dictionary = strategy.choose_action(obs, random.randf)
 	# 传递自身引用，即使牌局已关闭也能在主线程回收完成的任务。
 	_publish.call_deferred(self, action)
 

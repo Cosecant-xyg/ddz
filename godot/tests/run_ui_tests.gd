@@ -43,7 +43,9 @@ func _initialize() -> void:
 	await _test_ready_actions()
 	await _test_background_petals()
 	await _test_play_voice()
-	await _test_advanced_job()
+	await _test_advanced_job("advanced")
+	await _test_advanced_job("third")
+	await _test_advanced_job("fourth")
 	if failures.is_empty():
 		print("ALL UI TESTS PASSED")
 		quit(0)
@@ -52,10 +54,10 @@ func _initialize() -> void:
 		quit(1)
 
 
-func _test_advanced_job() -> void:
+func _test_advanced_job(level: String) -> void:
 	var server = GameServer.new()
 	var room = server.get_or_create_room("SMART", "classic3")
-	room.add_simulated_users("advanced")
+	room.add_simulated_users(level)
 	room.phase = "playing"
 	room.turnSeat = 0
 	room.set_landlord_seats([0])
@@ -71,7 +73,7 @@ func _test_advanced_job() -> void:
 	server.schedule_bot_turn(room)
 	var runtime: Dictionary = server._runtime(room)
 	var job = runtime.get("botJob")
-	_check(job != null, "战术AI 出牌前提前计算")
+	_check(job != null, level + " 出牌前提前计算")
 	if job == null:
 		return
 	var actor: Dictionary = room.players[room.seats[0]]
@@ -96,6 +98,10 @@ func _test_theme_fonts() -> void:
 	_check(theme.get_color("font_unselected_color", "SettingsTabs") == Color.BLACK
 		and theme.get_color("font_selected_color", "SettingsTabs") == Color.BLACK,
 		"设置页签文字只使用黑色，底板使用主题控件色")
+	var accent := theme.get_stylebox("normal", "TablePrimaryButton") as StyleBoxFlat
+	for style in ["pressed", "hover_pressed"]:
+		var selected := theme.get_stylebox(style, "TableToggleButton") as StyleBoxFlat
+		_check(selected.bg_color == accent.bg_color, "选中按钮使用含透明度的控件强调色 " + style)
 	var font := theme.default_font as FontVariation
 	_check(font != null and font.base_font is SystemFont, "清晰模式使用系统字体")
 	_check(font != null and font.fallbacks.has(UiTheme.CJK_FONT), "清晰模式保留中文回退字体")
@@ -150,6 +156,14 @@ func _test_main_scene() -> void:
 	if lobby != null and table_screen != null:
 		_check(lobby.visible, "主场景默认显示联机登录大厅")
 		_check(not table_screen.visible, "主场景默认不直接进入牌桌")
+		var experimental: Button = lobby.get_node("%ExperimentalAI")
+		_check(not lobby.get_node("%ExperimentalOptions").visible and lobby._selected_experimental_ai().is_empty(), "默认关闭实验 AI")
+		experimental.button_pressed = true
+		_check(lobby.get_node("%ExperimentalOptions").visible and lobby._selected_experimental_ai() == ["third", "fourth"], "展开两个版本")
+		lobby.get_node("%V3").button_pressed = false
+		_check(lobby._selected_experimental_ai() == ["fourth"], "可单独启用 V4")
+		experimental.button_pressed = false
+		_check(lobby._selected_experimental_ai().is_empty(), "收起后禁用实验 AI")
 		var house_button := lobby.get_node("%HouseButton") as Button
 		var house_panel := lobby.get_node("%HousePanel") as PanelContainer
 		_check(house_button != null and house_panel != null, "大厅提供牌室管理入口")
@@ -190,7 +204,7 @@ func _test_main_scene() -> void:
 	lobby_settings.get_volume_slider().value = (original_volume + 1) % 101
 	_check(voice.get_volume_percent() == (original_volume + 1) % 101, "大厅音量调整立即作用于牌桌")
 	lobby_settings.get_volume_slider().value = original_volume
-	var auto_hint: CheckBox = lobby_settings.get_auto_hint_check()
+	var auto_hint: Button = lobby_settings.get_auto_hint_check()
 	auto_hint.button_pressed = true
 	var settings := lobby_settings.get_node("%AppearanceSettings") as Control
 	var global_button: Button = settings.get_node("%GlobalButton")
@@ -1019,6 +1033,20 @@ func _test_room_management_ui() -> void:
 	if advanced != null:
 		advanced.pressed.emit()
 		_check(requests.back() == { "action": "addBots", "aiLevel": "advanced" }, "战术AI 按钮提交正确等级")
+	_check(_find_button(_ui_part(table, "_actions"), "添加 V3 AI") == null, "默认隐藏实验 AI")
+	table.experimental_ai = ["third", "fourth"]
+	table.update_state(State.build_state(empty_room, "m1"))
+	await process_frame
+	var third := _find_button(_ui_part(table, "_actions"), "添加 V3 AI")
+	_check(third != null, "房主可添加 V3 AI")
+	if third != null:
+		third.pressed.emit()
+		_check(requests.back() == { "action": "addBots", "aiLevel": "third" }, "第三版AI 按钮提交正确等级")
+	var fourth := _find_button(_ui_part(table, "_actions"), "添加 V4 AI")
+	_check(fourth != null, "房主可添加 V4 AI")
+	if fourth != null:
+		fourth.pressed.emit()
+		_check(requests.back() == { "action": "addBots", "aiLevel": "fourth" }, "第四版AI 按钮提交正确等级")
 	var before_requests := requests.size()
 	var empty_switch := _find_button(empty_panel, "去此座")
 	if empty_switch != null:
@@ -1155,14 +1183,14 @@ func _test_feature_panel() -> void:
 		var settings_body = _ui_part(table, "_modal_body")
 		var settings_tabs: TabContainer = null
 		var test_panel: PanelContainer = null
-		var auto_check: CheckBox = null
+		var auto_check: Button = null
 		var latency_label: Label = null
 		var volume_slider: HSlider = null
 		var volume_label: Label = null
 		if settings_body != null:
 			settings_tabs = settings_body.find_child("SettingsTabs", true, false) as TabContainer
 			test_panel = settings_body.find_child("TestPanel", true, false) as PanelContainer
-			auto_check = settings_body.find_child("AutoHintCheck", true, false) as CheckBox
+			auto_check = settings_body.find_child("AutoHintCheck", true, false) as Button
 			latency_label = settings_body.find_child("LatencyValueLabel", true, false) as Label
 			volume_slider = settings_body.find_child("VolumeSlider", true, false) as HSlider
 			volume_label = settings_body.find_child("VolumeValueLabel", true, false) as Label
@@ -2480,7 +2508,7 @@ func _test_play_voice() -> void:
 	_check(voice.get_announcement_count() == 1, "出现新出牌时触发一次语音")
 	_check(voice.get_last_plan() == ["number_4", "rank_3", "bomb_cry"],
 		"四星炸按“四个三，炸弹！”顺序播放")
-	_check(voice.effects._channels[0].stream == voice.effects.CLIPS.card, "出牌播落牌声")
+	_check(voice.effects._channels[0].stream == voice.effects._load_default_clip("card"), "出牌播落牌声")
 	voice.effects.reset()
 	voice.sync_state(bomb_state.duplicate(true))
 	_check(voice.get_announcement_count() == 1, "相同出牌状态刷新不会重复播报")
@@ -2710,12 +2738,12 @@ func _test_gift_fx(table, room, turn_id: String, target: int) -> void:
 	layer._process(0.40)
 	_check(impacts.is_empty(), "礼物飞行时尚未命中")
 	layer._process(0.10)
-	_check(impacts == ["egg"] and sound._channels[1].stream == sound.CLIPS.egg, "命中时触发一次鸡蛋碎裂声")
+	_check(impacts == ["egg"] and sound._channels[1].stream == sound._load_default_clip("egg"), "命中时触发一次鸡蛋碎裂声")
 	var flower := { "id": "flower-1", "fromSeat": target, "toSeat": source, "itemId": "flower" }
 	table.handle_event("gift", flower)
 	_check(layer._active.size() == 2 and layer._active.back().item == "flower", "鲜花和鸡蛋可同时播放")
 	layer._process(0.49)
-	_check(impacts == ["egg", "flower"] and sound._channels[2].stream == sound.CLIPS.flower, "鲜花命中时播放和弦")
+	_check(impacts == ["egg", "flower"] and sound._channels[2].stream == sound._load_default_clip("flower"), "鲜花命中时播放和弦")
 	sound._apply(original_percent)
 	for item in ["tomato", "silver", "gold", "diamond"]:
 		var event := { "id": "test-" + item, "fromSeat": source, "toSeat": target, "itemId": item }

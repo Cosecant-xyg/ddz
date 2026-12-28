@@ -26,6 +26,22 @@ static func _wins_on_finish(obs: Dictionary, player: Dictionary) -> bool:
 	return obs.farmerFinishedCount + 1 >= obs.farmerWinNeed
 
 
+func _six_search_limit(_obs: Dictionary) -> int:
+	return 7
+
+
+func _six_table_limit(_obs: Dictionary) -> int:
+	return 48
+
+
+func _can_contest(_obs: Dictionary, _move: Dictionary) -> bool:
+	return false
+
+
+func _adjust_candidates(_obs: Dictionary, _ranked: Array, _plan, _closest_enemy: int) -> void:
+	pass
+
+
 func choose_action(obs: Dictionary, rng: Callable = Callable()) -> Dictionary:
 	var moves: Array = obs.legalMoves
 	if moves.is_empty():
@@ -53,7 +69,9 @@ func choose_action(obs: Dictionary, rng: Callable = Callable()) -> Dictionary:
 		if not lead.is_empty():
 			return { "action": "play", "move": lead }
 	# 常规阶段沿用经典 AI 的拆牌和保炸策略，避免在对手手牌充足时过早交出控制牌。
-	if obs.hand.size() > 8 and next.count > 6 and not friendly_lead and not threatened:
+	var search_limit := _six_search_limit(obs) if obs.playerCount == 6 else 8
+	var in_search_range: bool = _search and obs.hand.size() <= search_limit
+	if not in_search_range and obs.hand.size() > 8 and next.count > 6 and not friendly_lead and not threatened:
 		return _base.choose_action(obs, rng)
 	var model := NextReplyModel.new(obs, next_seat)
 	# 过牌后轮回上次出牌人时，对方直接领出，不需要再压自己的牌。
@@ -100,7 +118,7 @@ func choose_action(obs: Dictionary, rng: Callable = Callable()) -> Dictionary:
 		if friendly_lead and reply.y >= after_pass.y:
 			continue
 		# 桌面是敌方但没有紧急威胁时，不为接小牌轻易交炸。
-		if follow and bomb and not friendly_lead and not threatened and closest_enemy > 2 and distance > 2:
+		if follow and bomb and not friendly_lead and not threatened and closest_enemy > 2 and distance > 2 and not _can_contest(obs, move):
 			continue
 		if ally:
 			if not threatened or reply.y >= 0.8:
@@ -115,11 +133,12 @@ func choose_action(obs: Dictionary, rng: Callable = Callable()) -> Dictionary:
 		if closest_enemy == 1 and combo.type == "single" and (ally and reply.y < 0.5 or next.count != 1):
 			score += 2.0 * (17 - int(combo.mainRank))
 		ranked.append({ "move": move, "score": score })
+	_adjust_candidates(obs, ranked, plan, closest_enemy)
 	if ranked.is_empty():
 		return { "action": "pass" }
 	ranked.sort_custom(func(a, b): return a.score < b.score)
 	if _search and not friendly_lead and next.count != 1:
-		var search := Endgame.choose(obs, ranked, follow and not threatened, _base)
+		var search := Endgame.choose(obs, ranked, follow and not threatened, _base, search_limit, _six_table_limit(obs))
 		if not search.is_empty():
 			return search
 	return { "action": "play", "move": ranked[0].move }

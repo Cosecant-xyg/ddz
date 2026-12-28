@@ -80,8 +80,6 @@ func save() -> Error:
 	file.close()
 	# 牌室数据包含密码派生记录和会话令牌，原子替换后仍保持仅服务用户可读。
 	FileAccess.set_unix_permissions(temporary, 384) # 0600
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
 	var result := DirAccess.rename_absolute(temporary, path)
 	if result == OK:
 		state_file_stamp = _file_stamp()
@@ -173,8 +171,6 @@ func server_info() -> Dictionary:
 			house_id = str(fallback_id)
 			house = state.houses[fallback_id]
 			break
-	if not house.is_empty() and not FileAccess.file_exists(path + ".tmp"):
-		save()
 	return {"ok": true, "houseId": house_id, "name": str(house.get("name", DEFAULT_SERVER_HOUSE_NAME))}
 
 
@@ -183,7 +179,7 @@ func issue_auth_challenge(account_id: String, display_name: String = "") -> Dict
 	var selected_id := account_id
 	if not state.get("accounts", {}).has(selected_id):
 		selected_id = _find_account_id_by_name(display_name)
-	if selected_id == "":
+	if selected_id == "" or bool(state.accounts[selected_id].get("revoked", false)):
 		return _error("账号不存在。")
 	var nonce := HouseCrypto.random_id("nonce", 24)
 	auth_challenges[nonce] = {"accountId": selected_id, "expiresAt": Time.get_unix_time_from_system() + 60}
@@ -199,6 +195,8 @@ func login_proof(account_id: String, nonce: String, proof: String, device_id: St
 	if int(challenge.get("expiresAt", 0)) < Time.get_unix_time_from_system():
 		return _error("登录挑战已过期。")
 	var account: Dictionary = state.get("accounts", {}).get(account_id, {})
+	if account.is_empty() or bool(account.get("revoked", false)):
+		return _error("账号不存在或已撤销。")
 	var digest := HouseCrypto.decode_hex(str(account.get("password", {}).get("digest", "")))
 	var expected := HouseCrypto.hmac_sha256(digest, nonce.to_utf8_buffer()).hex_encode()
 	if expected != proof.to_lower():
@@ -450,4 +448,4 @@ func _error(message: String) -> Dictionary:
 func _file_stamp() -> String:
 	if not FileAccess.file_exists(path):
 		return ""
-	return "%s:%s" % [str(FileAccess.get_modified_time(path)), str(FileAccess.get_file_as_bytes(path).size())]
+	return FileAccess.get_sha256(path)

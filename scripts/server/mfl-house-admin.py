@@ -16,7 +16,6 @@ import os
 import pwd
 import secrets
 import shutil
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -69,10 +68,10 @@ def load(path: Path) -> dict[str, Any]:
     state.update(value)
     for key in ("accounts", "houses", "sessions", "matches", "computeTasks"):
         if not isinstance(state.get(key), dict):
-            state[key] = {}
+            raise SystemExit(f"数据字段 {key} 应为对象。")
     for key in ("events", "ledgerEntries", "auditLogs"):
         if not isinstance(state.get(key), list):
-            state[key] = []
+            raise SystemExit(f"数据字段 {key} 应为列表。")
     return state
 
 
@@ -86,9 +85,8 @@ def save(path: Path, state: dict[str, Any]) -> None:
             output.write("\n")
             output.flush()
             os.fsync(output.fileno())
-        os.chmod(temporary_name, 0o600)
+        ensure_data_permissions(Path(temporary_name))
         os.replace(temporary_name, path)
-        ensure_data_permissions(path)
     finally:
         if os.path.exists(temporary_name):
             os.unlink(temporary_name)
@@ -149,20 +147,14 @@ def account_view(account_id: str, account: dict[str, Any]) -> dict[str, Any]:
 
 def resolve_house(state: dict[str, Any], requested: str = "") -> tuple[str, dict[str, Any]]:
     houses = state.get("houses", {})
-    if requested:
-        house = houses.get(requested)
-        if not isinstance(house, dict):
-            raise SystemExit("牌室不存在。")
-        return requested, house
-    server_id = str(state.get("serverHouseId", ""))
-    if server_id and isinstance(houses.get(server_id), dict):
-        return server_id, houses[server_id]
-    if len(houses) == 1:
-        house_id, house = next(iter(houses.items()))
-        return str(house_id), house
-    if not houses:
+    server_id = state.get("serverHouseId")
+    if server_id not in houses:
+        server_id = next(iter(houses), "")
+    if not server_id or not isinstance(houses[server_id], dict):
         raise SystemExit("尚未初始化服务器牌室。")
-    raise SystemExit("检测到多个历史牌室，请使用 --house 指定要维护的牌室。")
+    if requested and requested != server_id:
+        raise SystemExit("仅可管理当前服务器牌室。")
+    return server_id, houses[server_id]
 
 
 def house_view(house_id: str, house: dict[str, Any]) -> dict[str, Any]:
@@ -221,15 +213,24 @@ def require_yes(yes: bool) -> None:
         raise SystemExit("此操作会修改数据，请追加 --yes。")
 
 
-def revoke_invite(state: dict[str, Any], house_id: str, invite_id: str) -> None:
+def select_invite(house: dict[str, Any], key: str) -> dict[str, Any]:
+    matches = [item for item in house.get("invites", [])
+               if key and (item.get("inviteId") == key or item.get("code") == key.upper())]
+    if len(matches) != 1:
+        raise SystemExit("邀请码不存在或不唯一，请核对 ID。")
+    return matches[0]
+
+
+def change_invite(state: dict[str, Any], house_id: str, key: str, delete: bool) -> None:
     house = state["houses"][house_id]
-    for invite in house.get("invites", []):
-        if str(invite.get("inviteId", "")) == invite_id:
-            invite["revoked"] = True
-            house["updatedAt"] = now()
-            event(state, "adminInviteRevoked", ADMIN_ACTOR, {"houseId": house_id, "inviteId": invite_id})
-            return
-    raise SystemExit("邀请码不存在。")
+    invite = select_invite(house, key)
+    if delete:
+        house["invites"].remove(invite)
+    else:
+        invite["revoked"] = True
+    house["updatedAt"] = now()
+    event(state, "adminInviteDeleted" if delete else "adminInviteRevoked", ADMIN_ACTOR,
+          {"houseId": house_id, "inviteId": invite["inviteId"]})
 
 
 def delete_or_revoke_account(state: dict[str, Any], account_id: str, delete: bool) -> None:
@@ -237,13 +238,17 @@ def delete_or_revoke_account(state: dict[str, Any], account_id: str, delete: boo
     account = accounts.get(account_id)
     if not isinstance(account, dict):
         raise SystemExit("账号不存在。")
-    owned = [house_id for house_id, house in state.get("houses", {}).items() if house.get("ownerAccountId") == account_id]
-    if delete and owned:
-        raise SystemExit(f"账号仍拥有牌室，不能删除：{', '.join(owned)}")
     if delete:
         del accounts[account_id]
-        for house in state.get("houses", {}).values():
-            house["members"] = [member for member in house.get("members", []) if member.get("accountId") != account_id]
+        for house in state["houses"].values():
+            members = house.get("members", [])
+            remaining = [member for member in members if member.get("accountId") != account_id]
+            if len(remaining) != len(members):
+                house["members"] = remaining
+                house["updatedAt"] = now()
+            if house.get("ownerAccountId") == account_id:
+                house["ownerAccountId"] = ADMIN_ACTOR
+                house["updatedAt"] = now()
         event(state, "accountDeleted", ADMIN_ACTOR, {"accountId": account_id})
     else:
         account["revoked"] = True
@@ -263,25 +268,23 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser("list-houses", help="列出牌室（兼容旧数据）")
     sub.add_parser("show-house", help="显示当前服务器牌室详情")
     invite = sub.add_parser("create-invites", help="批量生成服务器邀请码")
-    invite.add_argument("--house", default="", help="兼容旧数据时指定牌室 ID")
+    invite.add_argument("--house", default="", help=argparse.SUPPRESS)
     invite.add_argument("--count", type=int, default=1)
     invite.add_argument("--uses", type=int, default=1)
     invite.add_argument("--expires", type=int, default=0, help="Unix 时间戳，0 表示不过期")
     list_invites = sub.add_parser("list-invites", help="列出邀请码")
-    list_invites.add_argument("--house", default="")
-    revoke_invite_parser = sub.add_parser("revoke-invite", help="撤销邀请码")
-    revoke_invite_parser.add_argument("invite_id")
-    revoke_invite_parser.add_argument("--house", default="")
-    revoke_invite_parser.add_argument("--yes", action="store_true")
+    list_invites.add_argument("--house", default="", help=argparse.SUPPRESS)
+    for command, help_text in (("revoke-invite", "撤销邀请码"), ("delete-invite", "删除邀请码")):
+        action = sub.add_parser(command, help=help_text)
+        action.add_argument("invite_id", help="邀请码或邀请码 ID")
+        action.add_argument("--house", default="", help=argparse.SUPPRESS)
+        action.add_argument("--yes", action="store_true")
     delete = sub.add_parser("delete-account", help="删除账号并移除登录会话")
     delete.add_argument("account_id")
     delete.add_argument("--yes", action="store_true")
     revoke = sub.add_parser("revoke-account", help="撤销账号但保留记录")
     revoke.add_argument("account_id")
     revoke.add_argument("--yes", action="store_true")
-    delete_house = sub.add_parser("delete-house", help="删除没有成员和对局数据的历史牌室")
-    delete_house.add_argument("house_id")
-    delete_house.add_argument("--yes", action="store_true")
     backup = sub.add_parser("backup", help="创建数据文件备份")
     backup.add_argument("--output", default="")
     return result
@@ -297,43 +300,30 @@ def run_command(args: argparse.Namespace, path: Path, state: dict[str, Any]) -> 
         print_json([account_view(account_id, account) for account_id, account in state.get("accounts", {}).items()])
         return 0
     if command == "list-houses":
-        print_json([house_view(str(house_id), house) for house_id, house in state.get("houses", {}).items()])
+        print_json([house_view(*resolve_house(state))])
         return 0
     if command == "show-house":
         house_id, house = resolve_house(state)
         print_json({**house_view(house_id, house), "settings": house.get("settings", {})})
         return 0
-    if command in ("create-invites", "list-invites", "revoke-invite"):
+    if command in ("create-invites", "list-invites", "revoke-invite", "delete-invite"):
         house_id, house = resolve_house(state, getattr(args, "house", ""))
         if command == "create-invites":
-            print_json(create_invites(state, house_id, args.count, args.uses, args.expires))
+            created = create_invites(state, house_id, args.count, args.uses, args.expires)
             save(path, state)
+            print_json(created)
             return 0
         if command == "list-invites":
             print_json([invite_view(invite) for invite in house.get("invites", [])])
             return 0
         require_yes(args.yes)
-        revoke_invite(state, house_id, args.invite_id)
+        change_invite(state, house_id, args.invite_id, command == "delete-invite")
         save(path, state)
-        print("已撤销邀请码。")
+        print("已删除邀请码。" if command == "delete-invite" else "已撤销邀请码。")
         return 0
     if command in ("delete-account", "revoke-account"):
         require_yes(args.yes)
         delete_or_revoke_account(state, args.account_id, command == "delete-account")
-        save(path, state)
-        print("已完成。")
-        return 0
-    if command == "delete-house":
-        require_yes(args.yes)
-        house = state.get("houses", {}).get(args.house_id)
-        if not isinstance(house, dict):
-            raise SystemExit("牌室不存在。")
-        if len(house.get("members", [])) > 1 or house.get("confirmedMatches") or house.get("pendingMatches"):
-            raise SystemExit("牌室仍有其他成员或对局记录，拒绝删除。")
-        del state["houses"][args.house_id]
-        if str(state.get("serverHouseId", "")) == args.house_id:
-            state["serverHouseId"] = ""
-        event(state, "houseDeleted", ADMIN_ACTOR, {"houseId": args.house_id})
         save(path, state)
         print("已完成。")
         return 0
@@ -368,82 +358,80 @@ def show_tui_dashboard(state: dict[str, Any], path: Path) -> None:
     print(f"待确认对局：{len(house.get('pendingMatches', []))}  已确认对局：{len(house.get('confirmedMatches', []))}")
 
 
+def manage_items(state: dict[str, Any], accounts: bool) -> list[str]:
+    house_id, house = resolve_house(state)
+    rows = []
+    if accounts:
+        roles = {member["accountId"]: member.get("role", "member") for member in house.get("members", [])}
+        for key, account in state["accounts"].items():
+            status = "已撤销" if account.get("revoked") else roles.get(key, "未加入")
+            rows.append((key, account.get("displayName", ""), status))
+    else:
+        for invite in house.get("invites", []):
+            status = f"剩余 {int(invite['remainingUses'])} 次"
+            if invite.get("revoked"):
+                status = "已撤销"
+            elif 0 < invite.get("expiresAt", 0) <= now():
+                status = "已过期"
+            rows.append((invite["inviteId"], invite["code"], status))
+    if not rows:
+        print("暂无记录。")
+        return []
+    for index, (key, label, status) in enumerate(rows, 1):
+        print(f"{index}. {label} | {status} | {key}")
+    value = prompt("选择序号操作，回车返回")
+    if not value:
+        return []
+    index = int(value)
+    if not 1 <= index <= len(rows):
+        raise ValueError("序号超出范围。")
+    key, label, _ = rows[index - 1]
+    action = prompt("1 删除  2 撤销  回车返回")
+    if action not in ("1", "2"):
+        return []
+    operation = "删除" if action == "1" else "撤销"
+    target = "账号" if accounts else "邀请码"
+    if not confirm(f"{operation}{target} {label} ({key})"):
+        return []
+    verb = "delete" if action == "1" else "revoke"
+    if accounts:
+        return [verb + "-account", key, "--yes"]
+    return [verb + "-invite", key, "--house", house_id, "--yes"]
+
+
 def run_tui(path: Path) -> int:
-    lock = with_lock(path)
-    try:
+    while True:
         state = load(path)
-        while True:
-            show_tui_dashboard(state, path)
-            print("\n1 账号列表")
-            print("2 成员列表")
-            print("3 发行邀请码")
-            print("4 查看邀请码")
-            print("5 撤销邀请码")
-            print("6 撤销账号")
-            print("7 删除账号")
-            print("8 创建备份")
-            print("9 重新读取数据")
-            print("0 退出")
-            choice = prompt("请选择")
-            try:
-                house_id, house = resolve_house(state)
-                if choice == "0":
-                    return 0
-                if choice == "1":
-                    for account_id, account in state.get("accounts", {}).items():
-                        view = account_view(account_id, account)
-                        print(f"- {view['displayName']} | {account_id} | {'已撤销' if view['revoked'] else '正常'} | 设备 {view['devices']}")
-                    input("回车继续")
-                elif choice == "2":
-                    for member in house.get("members", []):
-                        account_id = str(member.get("accountId", ""))
-                        account = state.get("accounts", {}).get(account_id, {})
-                        print(f"- {member.get('displayName', account.get('displayName', '成员'))} | {account_id} | {member.get('role', 'member')}")
-                    input("回车继续")
-                elif choice == "3":
-                    count = int(prompt("数量", "1"))
-                    uses = int(prompt("每个邀请码可用次数", "1"))
-                    expires = int(prompt("过期 Unix 时间戳，0 为不过期", "0"))
-                    created = create_invites(state, house_id, count, uses, expires)
-                    save(path, state)
-                    print("已发行邀请码：")
-                    for invite in created:
-                        print(f"  {invite['code']}  （剩余 {invite['remainingUses']} 次）")
-                    input("回车继续")
-                elif choice == "4":
-                    for invite in house.get("invites", []):
-                        view = invite_view(invite)
-                        status = "已撤销" if view["revoked"] else f"剩余 {view['remainingUses']} 次"
-                        print(f"- {view['code']} | {view['inviteId']} | {status}")
-                    input("回车继续")
-                elif choice == "5":
-                    invite_id = prompt("邀请码 ID")
-                    if confirm("撤销这个邀请码"):
-                        revoke_invite(state, house_id, invite_id)
-                        save(path, state)
-                        print("已撤销。")
-                elif choice in ("6", "7"):
-                    account_id = prompt("账号 ID")
-                    if confirm("删除账号" if choice == "7" else "撤销账号"):
-                        delete_or_revoke_account(state, account_id, choice == "7")
-                        save(path, state)
-                        print("已完成。")
-                elif choice == "8":
-                    destination = Path(prompt("备份路径", str(path.with_name(f'{path.name}.backup-{now()}')))).expanduser()
-                    shutil.copy2(path, destination)
-                    os.chmod(destination, 0o600)
-                    print(f"备份已创建：{destination}")
-                    input("回车继续")
-                elif choice == "9":
-                    state = load(path)
-                    print("已重新读取数据。")
-                else:
-                    print("无效选项。")
-            except (ValueError, SystemExit) as error:
-                print(f"操作失败：{error}")
-                input("回车继续")
-    finally:
-        lock.close()
+        show_tui_dashboard(state, path)
+        try:
+            print("\n1 账号与成员  2 邀请码  3 发行邀请码  4 备份  0 退出")
+            choice = prompt("选择")
+            if choice in ("0", "q", "Q"):
+                return 0
+            if choice in ("1", "2"):
+                command = manage_items(state, choice == "1")
+            elif choice == "3":
+                count = int(prompt("数量", "1"))
+                uses = int(prompt("每个邀请码可用次数", "1"))
+                expires = int(prompt("过期 Unix 时间戳，0 为不过期", "0"))
+                command = ["create-invites", "--count", str(count), "--uses", str(uses),
+                           "--expires", str(expires), "--house", resolve_house(state)[0]]
+            elif choice == "4":
+                command = ["backup"]
+            else:
+                continue
+            if command:
+                # 不在用户输入期间持锁。只把已确认的稳定 ID 带入最新快照。
+                execute(parser().parse_args(command), path)
+        except (EOFError, KeyboardInterrupt):
+            return 0
+        except (ValueError, OSError, SystemExit) as error:
+            print(f"操作失败：{error}")
+
+
+def execute(args: argparse.Namespace, path: Path) -> int:
+    with with_lock(path):
+        return run_command(args, path, load(path))
 
 
 def main() -> int:
@@ -451,11 +439,7 @@ def main() -> int:
     path = Path(args.data).expanduser().resolve()
     if args.command is None:
         return run_tui(path)
-    lock = with_lock(path)
-    try:
-        return run_command(args, path, load(path))
-    finally:
-        lock.close()
+    return execute(args, path)
 
 
 if __name__ == "__main__":

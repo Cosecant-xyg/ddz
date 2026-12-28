@@ -36,8 +36,9 @@ static func render(
 		["农民自动", "农民需 2 人", "农民需 3 人"],
 		farmer_index
 	)
-	var visible_check := CheckBox.new()
-	visible_check.theme_type_variation = &"TableCheckBox"
+	var visible_check := Button.new()
+	visible_check.toggle_mode = true
+	visible_check.theme_type_variation = &"TableToggleButton"
 	visible_check.text = "地主牌可见"
 	visible_check.button_pressed = config.get("landlordCardsVisible", true) != false
 	controls["landlordCardsVisible"] = visible_check
@@ -55,7 +56,7 @@ static func payload(controls: Dictionary) -> Dictionary:
 	var farmer_opt: OptionButton = controls.get("farmerHandCount")
 	var landlord_opt: OptionButton = controls.get("landlordWinNeed")
 	var farmer_win_opt: OptionButton = controls.get("farmerWinNeed")
-	var visible_check: CheckBox = controls.get("landlordCardsVisible")
+	var visible_check: Button = controls.get("landlordCardsVisible")
 	var farmer_win: Variant = "auto"
 	if farmer_win_opt != null and farmer_win_opt.selected == 1:
 		farmer_win = 2

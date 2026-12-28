@@ -20,6 +20,7 @@ const TableExportModel = preload("res://scripts/ui/table_export_model.gd")
 const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
 
 var state: Dictionary = {}
+var experimental_ai: Array = []
 ## 兼容镜像：与 _play_controller.selected_ids 同步，供既有 UI 测试和旧调用读取。
 var _selected_ids: Array = []
 var _play_controller := TablePlayController.new()
@@ -246,7 +247,8 @@ func _refresh_actions() -> void:
 		_send_hint,
 		_send_play,
 		func() -> void: _hand_panel.clear_selection(),
-		_toggle_button
+		_toggle_button,
+		experimental_ai
 	)
 
 

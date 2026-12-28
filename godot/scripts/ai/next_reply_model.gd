@@ -16,7 +16,7 @@ var _known: Array = []
 var _draw_count: int
 
 
-func _init(obs: Dictionary, seat: int) -> void:
+func _init(obs: Dictionary, seat: int, max_hand: int = MAX_SAMPLE_HAND) -> void:
 	_size = int(obs.players[seat].count)
 	var held := Evaluate.counts_from_cards(obs.hand)
 	var public_cards: Dictionary = obs.get("knownHands", {})
@@ -30,7 +30,7 @@ func _init(obs: Dictionary, seat: int) -> void:
 		var count := total - int(held[rank]) - int(obs.playedCounts.get(rank, 0))
 		for i in count:
 			_unknown.append(rank)
-	if _size < 2 or _size > MAX_SAMPLE_HAND or _draw_count < 0 or _draw_count > _unknown.size():
+	if _size < 2 or _size > max_hand or _draw_count < 0 or _draw_count > _unknown.size():
 		return
 	var random := RandomNumberGenerator.new()
 	random.seed = hash([_unknown, seat, _size, obs.playedCards.size()])

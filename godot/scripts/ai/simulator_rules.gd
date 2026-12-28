@@ -102,7 +102,16 @@ static func observe(state: Dictionary, seat: int) -> Dictionary:
 static func legal_moves(state: Dictionary, seat: int) -> Array:
 	if state["winnerCamp"] != null or state["hands"][seat].is_empty():
 		return []
-	var moves := Movegen.generate_moves(state["hands"][seat])
+	# 出牌会替换手牌数组。只复用牌型枚举，跟牌仍按当前桌面逐次过滤。
+	var hand: Array = state["hands"][seat]
+	var cache = state.get("moveCache")
+	var moves: Array
+	if cache != null and cache.has(hand):
+		moves = cache[hand]
+	else:
+		moves = Movegen.generate_moves(hand)
+		if cache != null:
+			cache[hand] = moves
 	var current = state["currentCombo"]
 	if current == null or (current is Dictionary and current.is_empty()):
 		return moves

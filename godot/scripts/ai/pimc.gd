@@ -246,6 +246,8 @@ static func evaluate_candidates(options: Dictionary):
 			options.get("pinned", {}))
 		if world == null:
 			return null
+		# 同一组未知牌下，各候选共享未变化手牌的出法。每组采样单独释放。
+		world["moveCache"] = {}
 		var values := PackedFloat64Array()
 		for i in actions:
 			var copy := clone_world(world)

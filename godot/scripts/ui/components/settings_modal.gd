@@ -16,7 +16,7 @@ const TableTestConfigView = preload("res://scripts/ui/table_test_config_view.gd"
 @onready var _effects_slider: HSlider = %EffectsSlider
 @onready var _effects_value_label: Label = %EffectsValueLabel
 @onready var _latency_label: Label = %LatencyValueLabel
-@onready var _auto_hint_check: CheckBox = %AutoHintCheck
+@onready var _auto_hint_check: Button = %AutoHintCheck
 @onready var _test_panel: PanelContainer = %TestPanel
 @onready var _test_box: VBoxContainer = %TestBox
 
@@ -165,7 +165,7 @@ func get_effects_value_label() -> Label:
 	return _effects_value_label
 
 
-func get_auto_hint_check() -> CheckBox:
+func get_auto_hint_check() -> Button:
 	return _auto_hint_check
 
 

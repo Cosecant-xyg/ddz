@@ -7,6 +7,8 @@ const Util = preload("res://scripts/core/util.gd")
 const Modes = preload("res://scripts/core/modes.gd")
 const Movegen = preload("res://scripts/ai/movegen.gd")
 const Evaluate = preload("res://scripts/ai/evaluate.gd")
+const FourthPolicy = preload("res://scripts/ai/fourth_policy.gd")
+const ThirdPolicy = preload("res://scripts/ai/third_policy.gd")
 const AdvancedPolicy = preload("res://scripts/ai/advanced_policy.gd")
 const HeuristicPolicy = preload("res://scripts/ai/heuristic_policy.gd")
 
@@ -180,8 +182,18 @@ static func advanced_observation(room: Room, seat: int) -> Dictionary:
 	return observation
 
 
+static func make_advanced_policy(level: String, base: RefCounted, search: bool) -> RefCounted:
+	match level:
+		"fourth":
+			return FourthPolicy.new(base, search)
+		"third":
+			return ThirdPolicy.new(base, search)
+		_:
+			return AdvancedPolicy.new(base, search)
+
+
 static func choose_bot_action(room: Room, seat: int, level: String = "classic"):
-	var advanced := level == "advanced"
+	var advanced := level in ["advanced", "third", "fourth"]
 	var observation := advanced_observation(room, seat) if advanced else build_observation(room, seat)
 	if observation["legalMoves"].is_empty():
 		var has_combo: bool = room.currentCombo != null and not room.currentCombo.is_empty()
@@ -189,7 +201,7 @@ static func choose_bot_action(room: Room, seat: int, level: String = "classic"):
 	var policy = get_policy(observation["modeId"])
 	if advanced:
 		# 直接调用或后台推演未及时完成时，主线程只运行快速战术评估。
-		policy = AdvancedPolicy.new(policy, false)
+		policy = make_advanced_policy(level, policy, false)
 	var action: Dictionary = policy.choose_action(observation, func() -> float: return randf())
 	if action.get("action") == "play" and action.get("move") != null:
 		return action

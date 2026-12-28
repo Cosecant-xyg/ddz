@@ -159,10 +159,11 @@ theme_override_constants/margin_bottom = 14
 layout_mode = 2
 theme_override_constants/separation = 14
 
-[node name="AutoHintCheck" type="CheckBox" parent="SettingsTabs/OperationSettings/OperationBox"]
+[node name="AutoHintCheck" type="Button" parent="SettingsTabs/OperationSettings/OperationBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"TableCheckBox"
+toggle_mode = true
+theme_type_variation = &"TableToggleButton"
 tooltip_text = "轮到你出牌时自动选中推荐牌（不会自动出牌）"
 text = "出牌时自动选中推荐牌（不会自动出牌）"
 
@@ -189,10 +190,11 @@ theme_override_font_sizes/font_size = 13
 text = "按住鼠标左键滑过手牌，可连续选择多张牌；从已选中的牌开始滑动时会连续取消选择。"
 autowrap_mode = 3
 
-[node name="InvertNameEmphasis" type="CheckBox" parent="SettingsTabs/OperationSettings/OperationBox"]
+[node name="InvertNameEmphasis" type="Button" parent="SettingsTabs/OperationSettings/OperationBox"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"TableCheckBox"
+toggle_mode = true
+theme_type_variation = &"TableToggleButton"
 text = "反转友敌名字强调色"
 tooltip_text = "默认强调队友名字，勾选后改为强调对手名字"
 

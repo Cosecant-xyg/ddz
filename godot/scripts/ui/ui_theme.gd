@@ -143,13 +143,6 @@ static func _install_input_styles(theme: Theme) -> void:
 		theme.set_font_size("font_size", type_name, 15)
 	theme.set_stylebox("read_only", "LineEdit", panel_style(BG_2.darkened(0.12), LINE_SOFT, 8))
 	theme.set_constant("minimum_character_width", "LineEdit", 8)
-	theme.set_stylebox("normal", "CheckBox", panel_style(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 6, 0))
-	theme.set_stylebox("hover", "CheckBox", panel_style(Color(1, 1, 1, 0.035), LINE_SOFT, 6))
-	theme.set_stylebox("pressed", "CheckBox", panel_style(Color(1, 1, 1, 0.05), LINE_SOFT, 6))
-	theme.set_color("font_color", "CheckBox", MUTED)
-	theme.set_color("font_hover_color", "CheckBox", TEXT)
-	theme.set_color("font_pressed_color", "CheckBox", TEXT)
-	theme.set_font_size("font_size", "CheckBox", 14)
 
 
 
@@ -265,12 +258,11 @@ static func _install_table_palette(theme: Theme, pack: Dictionary) -> void:
 
 	for variant in ["TableTextButton", "TableOutlineButton", "TableSoftButton", "TablePrimaryButton",
 			"TableDangerButton", "TableSeatButton", "TableSeatPrimaryButton",
-			"TableLineEdit", "TableOptionButton", "TableCheckBox"]:
+			"TableLineEdit", "TableOptionButton", "TableToggleButton"]:
 		var base := "Button"
 		match variant:
 			"TableLineEdit": base = "LineEdit"
 			"TableOptionButton": base = "OptionButton"
-			"TableCheckBox": base = "CheckBox"
 		var primary: bool = variant.ends_with("PrimaryButton") or variant == "TableDangerButton"
 		var idle := (strong if primary else normal).duplicate() as StyleBoxFlat
 		var idle_ink := accent_ink if primary else ink
@@ -287,6 +279,10 @@ static func _install_table_palette(theme: Theme, pack: Dictionary) -> void:
 		var pressed := idle.duplicate() as StyleBoxFlat
 		pressed.set_border_width_all(2)
 		pressed.border_color = idle_ink
+		if variant == "TableToggleButton":
+			pressed.bg_color = strong.bg_color
+			pressed.border_color = strong.border_color
+			pressed.set_border_width_all(strong.border_width_left)
 		var disabled := idle.duplicate() as StyleBoxFlat
 		disabled.border_color = Color(idle_ink, 0.15)
 		var focus := panel_style(Color.TRANSPARENT, idle_ink, 10, 2)
@@ -297,7 +293,8 @@ static func _install_table_palette(theme: Theme, pack: Dictionary) -> void:
 		for entry in ["font_color", "font_hover_color", "font_pressed_color",
 				"font_hover_pressed_color", "font_focus_color", "font_uneditable_color",
 				"caret_color", "font_selected_color"]:
-			theme.set_color(entry, variant, idle_ink)
+			var selected: bool = variant == "TableToggleButton" and entry in ["font_pressed_color", "font_hover_pressed_color"]
+			theme.set_color(entry, variant, accent_ink if selected else idle_ink)
 		theme.set_color("font_disabled_color", variant, Color(idle_ink, 0.60))
 		theme.set_color("font_placeholder_color", variant, Color(idle_ink, 0.72))
 		theme.set_color("selection_color", variant, Color(idle_ink.inverted(), 0.45))

@@ -105,7 +105,7 @@ func schedule_bot_turn(room: Room, base_now: int = -1) -> bool:
 	runtime_state["botAt"] = deadline
 	if room.phase == "playing":
 		var player = BotTurnController.current_player(room)
-		if player != null and player.get("aiLevel") == "advanced":
+		if player != null and player.get("aiLevel") in ["advanced", "third", "fourth"]:
 			var job := AdvancedBotJob.new()
 			runtime_state["botJob"] = job
 			job.start(room, player, compute_broker)

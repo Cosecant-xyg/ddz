@@ -13,7 +13,8 @@ static func build(
 	send_hint: Callable,
 	send_play: Callable,
 	clear_selection: Callable,
-	toggle_autoplay: Callable
+	toggle_autoplay: Callable,
+	experimental_ai: Array = []
 ) -> Button:
 	for child in actions.get_children():
 		child.queue_free()
@@ -172,6 +173,12 @@ static func build(
 		advanced.pressed.connect(func() -> void:
 			send_action.call({ "action": "addBots", "aiLevel": "advanced" }))
 		actions.add_child(advanced)
+		for level in experimental_ai:
+			var label := "添加 V3 AI" if level == "third" else "添加 V4 AI"
+			var button := UiTheme.make_table_button(label)
+			button.pressed.connect(func() -> void:
+				send_action.call({ "action": "addBots", "aiLevel": level }))
+			actions.add_child(button)
 	if phase == "waiting" or phase == "ended":
 		var host_view := bool(state.get("canManageRoom", false))
 		if not host_view and bool(state.get("canToggleReady", false)):

@@ -4,16 +4,17 @@ const Pimc = preload("res://scripts/ai/pimc.gd")
 const HeuristicPolicy = preload("res://scripts/ai/heuristic_policy.gd")
 
 
-static func choose(obs: Dictionary, ranked: Array, allow_pass: bool, base) -> Dictionary:
+static func choose(obs: Dictionary, ranked: Array, allow_pass: bool, base, search_limit: int,
+		table_limit: int) -> Dictionary:
 	var six: bool = obs.playerCount == 6
-	if obs.playerCount not in [3, 6] or obs.hand.size() > (7 if six else 8):
+	if obs.playerCount not in [3, 6] or obs.hand.size() > search_limit:
 		return {}
 	if six:
 		# 局面仍大时限制推演成本，过早出到短手的玩家走快速战术评分。
 		var total := 0
 		for player in obs.players:
 			total += int(player.count)
-		if total > 48:
+		if total > table_limit:
 			return {}
 	if ranked.size() < 2 and not allow_pass:
 		return {}

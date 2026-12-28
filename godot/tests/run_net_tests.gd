@@ -158,6 +158,13 @@ func _initialize() -> void:
 	a.send_action({ "action": "adminKick", "seat": 2 })
 	_check(_pump([a, b], 3000, func() -> bool: return b.state.players[2].get("empty", false)), "AI 仍可被房主踢出")
 
+	for level in ["third", "fourth"]:
+		a.send_action({"action": "addBots", "aiLevel": level})
+		_check(_pump([a, b], 3000, func() -> bool: return b.state.players[2].get("isBot", false)), "实验 AI 网络补位 " + level)
+		_check(room.players.get(room.seats[2], {}).get("aiLevel") == level, "服务器保留等级 " + level)
+		a.send_action({"action": "adminKick", "seat": 2})
+		_check(_pump([a, b], 3000, func() -> bool: return b.state.players[2].get("empty", false)), "移除实验 AI " + level)
+
 	# 6. 第三名玩家加入后掉线：服务器标记断线并广播
 	var c = _make_client()
 	var c_joined: Array = []

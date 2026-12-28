@@ -165,6 +165,7 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 			return
 		_last_host = "127.0.0.1"
 
+	table_screen.experimental_ai = body.get("experimentalAI", [])
 	var join_body := {
 		"roomCode": str(body.get("roomCode", "")),
 		"name": _player_name,

@@ -125,7 +125,7 @@ static func set_test_config(room: Room, player_id: String, body: Dictionary) -> 
 
 
 static func add_bots(room: Room, level: String = "classic") -> Dictionary:
-	if level not in ["classic", "advanced"]:
+	if level not in ["classic", "advanced", "third", "fourth"]:
 		return _error("未知 AI 策略", 400)
 	if not can_edit_membership(room):
 		return _error("只有等待开局或下一局发牌前才能添加 AI", 409)

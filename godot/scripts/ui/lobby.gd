@@ -17,8 +17,8 @@ const FORM_SCROLL_MARGIN := 20.0
 @onready var _name_input: LineEdit = %NameInput
 @onready var _room_input: LineEdit = %RoomInput
 @onready var _mode_select: OptionButton = %ModeSelect
-@onready var _test_check: CheckBox = %TestCheck
-@onready var _debug_check: CheckBox = %DebugCheck
+@onready var _experimental_ai: Button = %ExperimentalAI
+@onready var _debug_check: Button = %DebugCheck
 @onready var _host_input: LineEdit = %HostInput
 @onready var _port_input: SpinBox = %PortInput
 @onready var _mode_hint: Label = %ModeHint
@@ -32,6 +32,7 @@ var _house_id := ""
 
 
 func _ready() -> void:
+	_experimental_ai.toggled.connect(%ExperimentalOptions.set_visible)
 	%PageScroll.resized.connect(_resize_form)
 	_resize_form.call_deferred()
 	_port_input.get_line_edit().add_theme_font_size_override("font_size", 20)
@@ -140,6 +141,16 @@ func set_status(text: String, is_error: bool = false) -> void:
 	_status.theme_type_variation = &"TableAccentTag" if is_error else &"TableTag"
 
 
+func _selected_experimental_ai() -> Array:
+	var levels := []
+	if _experimental_ai.button_pressed:
+		if %V3.button_pressed:
+			levels.append("third")
+		if %V4.button_pressed:
+			levels.append("fourth")
+	return levels
+
+
 func _submit(host_local: bool) -> void:
 	var name_text := _name_input.text.strip_edges()
 	if name_text == "":
@@ -151,7 +162,7 @@ func _submit(host_local: bool) -> void:
 		"name": name_text,
 		"roomCode": _room_input.text.strip_edges(),
 		"mode": str(Modes.public_mode_ids()[maxi(0, _mode_select.selected)]),
-		"testMode": _test_check.button_pressed,
+		"experimentalAI": _selected_experimental_ai(),
 		"debug": _debug_check.button_pressed,
 		"scope": "house" if _house_scope_enabled else "standalone",
 		"houseId": _house_id if _house_scope_enabled else "",
