@@ -11,6 +11,7 @@ const ActionEntry = preload("res://scripts/server/action_entry.gd")
 const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
 const RoomMembership = preload("res://scripts/server/room_membership.gd")
+const RoomAdmin = preload("res://scripts/server/room_admin.gd")
 
 
 ## 返回 { response: Dictionary, room?: Room, roomEvent?: Dictionary }。
@@ -24,10 +25,14 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 		return _outcome({ "ok": false, "statusCode": 400, "error": "房间不存在" })
 	var room: Room = rooms[room_code]
 	var player = room.players.get(player_id)
-	if player == null:
+	var is_spectator := bool(body.get("spectator", false))
+	var route := ActionEntry.route(body.get("action"))
+	if player == null and route not in [ActionEntry.ROUTE_ARCHIVE_FAVORITE, ActionEntry.ROUTE_ARCHIVES, ActionEntry.ROUTE_SPECTATOR_REQUEST, ActionEntry.ROUTE_SPECTATOR_VIEW]:
 		return _outcome({ "ok": false, "statusCode": 403, "error": "玩家未在房间内" })
+	if player != null and room.spectatorIds.has(player_id) and route not in [ActionEntry.ROUTE_ARCHIVES, ActionEntry.ROUTE_ARCHIVE_FAVORITE, ActionEntry.ROUTE_SPECTATOR_VIEW]:
+		return _outcome({ "ok": false, "statusCode": 403, "error": "观众不能执行牌局操作" }, room)
 
-	match ActionEntry.route(body.get("action")):
+	match route:
 		ActionEntry.ROUTE_ROOM_EVENT:
 			return _outcome({ "ok": true }, room, {
 				"event": "escapeClose",
@@ -53,6 +58,57 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 				"ok": true,
 				"archives": room.roundArchives,
 			}, room)
+		ActionEntry.ROUTE_ARCHIVE_FAVORITE:
+			if player == null and not is_spectator:
+				return _outcome({ "ok": false, "statusCode": 403, "error": "无权修改牌谱收藏" }, room)
+			var archive_id := str(body.get("archiveId", ""))
+			var favorite := str(body.get("action", "")) != "unfavoriteArchive"
+			if str(body.get("action", "")) == "toggleArchiveFavorite":
+				for archive in room.roundArchives:
+					if typeof(archive) == TYPE_DICTIONARY and str(archive.get("archiveId", "")) == archive_id:
+						favorite = not bool(archive.get("favorite", false))
+						break
+			if not room.toggle_archive_favorite(archive_id, favorite):
+				return _outcome({ "ok": false, "statusCode": 404, "error": "牌谱不存在" }, room)
+			return _outcome({ "ok": true, "archives": room.roundArchives }, room)
+		ActionEntry.ROUTE_SPECTATOR_REQUEST:
+			var request := room.create_spectator_request(player_id)
+			if room.is_pure_ai_match():
+				room.spectatorIds[player_id] = true
+				request = {"ok": true, "approved": true, "spectatorId": player_id}
+			elif not bool(request.get("ok", false)):
+				return _outcome(request, room)
+			return _outcome(request, room)
+		ActionEntry.ROUTE_SPECTATOR_DECISION:
+			if player == null or bool(player.get("isBot", false)):
+				return _outcome({"ok": false, "statusCode": 403, "error": "只有人类玩家可以审批观战"}, room)
+			var decision := room.resolve_spectator_request(
+				str(body.get("requestId", "")),
+				player_id,
+				str(body.get("action", "")) == "approveSpectate",
+			)
+			if bool(decision.get("ok", false)):
+				broadcast.call(room)
+			return _outcome(decision, room)
+		ActionEntry.ROUTE_SPECTATOR_VIEW:
+			if not is_spectator:
+				return _outcome({"ok": false, "statusCode": 403, "error": "只有观众可以切换观看视角"}, room)
+			var view_result := room.set_spectator_view(player_id, int(body.get("seat", -1)))
+			if bool(view_result.get("ok", false)):
+				view_result["state"] = State.build_state(room, player_id, false)
+			return _outcome(view_result, room)
+		ActionEntry.ROUTE_ENABLE_AI_MATCH:
+			var enabled := RoomAdmin.enable_ai_match(room, player_id, str(body.get("aiLevel", "fourth")))
+			if bool(enabled.get("ok", false)):
+				var start_action := "restart" if room.phase == "ended" else "start"
+				var started := RoomAdmin.start_round(room, player_id, start_action)
+				if not bool(started.get("ok", false)):
+					return _outcome(started, room)
+				enabled["started"] = true
+				scheduler.sync_turn_timer(room)
+				scheduler.schedule_bot_turn(room)
+				broadcast.call(room)
+			return _outcome(enabled, room)
 
 	var result: Dictionary = Actions.handle(room, player_id, body)
 	if bool(result.get("ok", false)):

@@ -9,6 +9,11 @@ const ROUTE_AUTO_PLAY := "auto_play"
 const ROUTE_KEEP_AUTO_PLAY := "keep_auto_play"
 const ROUTE_HINT := "hint"
 const ROUTE_ARCHIVES := "archives"
+const ROUTE_ARCHIVE_FAVORITE := "archive_favorite"
+const ROUTE_SPECTATOR_REQUEST := "spectator_request"
+const ROUTE_SPECTATOR_DECISION := "spectator_decision"
+const ROUTE_ENABLE_AI_MATCH := "enable_ai_match"
+const ROUTE_SPECTATOR_VIEW := "spectator_view"
 const ROUTE_ROOM_ACTION := "room_action"
 
 
@@ -28,5 +33,15 @@ static func route(action) -> String:
 			return ROUTE_HINT
 		"archives":
 			return ROUTE_ARCHIVES
+		"favoriteArchive", "unfavoriteArchive", "toggleArchiveFavorite":
+			return ROUTE_ARCHIVE_FAVORITE
+		"requestSpectate":
+			return ROUTE_SPECTATOR_REQUEST
+		"approveSpectate", "denySpectate":
+			return ROUTE_SPECTATOR_DECISION
+		"enableAiMatch":
+			return ROUTE_ENABLE_AI_MATCH
+		"setSpectatorView":
+			return ROUTE_SPECTATOR_VIEW
 		_:
 			return ROUTE_ROOM_ACTION

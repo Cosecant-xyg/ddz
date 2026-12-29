@@ -15,6 +15,7 @@ static func run(t) -> bool:
 	_join_rejection_does_not_leak_room(t)
 	_leave_guest_and_host(t)
 	_leave_missing_is_noop(t)
+	_spectator_request_and_pure_ai(t)
 	return true
 
 
@@ -121,3 +122,43 @@ static func _leave_missing_is_noop(t) -> void:
 	})
 	t.eq(missing_player["handled"], false, "不存在成员不执行清理")
 	t.eq(rooms.has("LEAVE2"), true, "无操作退出不删除房间")
+
+
+static func _spectator_request_and_pure_ai(t) -> void:
+	var rooms := {}
+	var room := Room.new("WATCH1", "classic3")
+	room.phase = "playing"
+	room.seats = ["p1", "p2", "p3"]
+	room.players = {
+		"p1": {"id": "p1", "seat": 0, "isBot": false},
+		"p2": {"id": "p2", "seat": 1, "isBot": false},
+		"p3": {"id": "p3", "seat": 2, "isBot": false},
+	}
+	rooms["WATCH1"] = room
+	var pending := RoomSessionController.join(rooms, {
+		"roomCode": "WATCH1", "name": "观众", "playerId": "watch", "mode": "classic3", "spectate": true,
+	})
+	t.eq(pending["ok"], true, "房外观战申请进入等待审批")
+	t.eq(pending["spectatorPending"], true, "观战申请保持待审批状态")
+	var request_id := str(pending["requestId"])
+	var denied := room.resolve_spectator_request(request_id, "p1", false)
+	t.eq(denied["denied"], true, "房内玩家可以拒绝观战申请")
+	var cooldown := RoomSessionController.join(rooms, {
+		"roomCode": "WATCH1", "name": "观众", "playerId": "watch", "mode": "classic3", "spectate": true,
+	})
+	t.eq(cooldown["statusCode"], 429, "拒绝后五分钟内不能再次申请")
+	var ai_room := Room.new("WATCH2", "classic3")
+	ai_room.phase = "playing"
+	ai_room.aiOnlyMode = true
+	ai_room.seats = ["b0", "b1", "b2"]
+	ai_room.players = {
+		"b0": {"id": "b0", "seat": 0, "isBot": true},
+		"b1": {"id": "b1", "seat": 1, "isBot": true},
+		"b2": {"id": "b2", "seat": 2, "isBot": true},
+	}
+	rooms["WATCH2"] = ai_room
+	var accepted := RoomSessionController.join(rooms, {
+		"roomCode": "WATCH2", "spectate": true,
+	})
+	t.eq(accepted["ok"], true, "纯 AI 对局允许实时观战")
+	t.eq(accepted["seat"], -1, "观众不占用牌桌座位")

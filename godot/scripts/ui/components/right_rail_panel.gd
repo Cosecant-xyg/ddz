@@ -75,9 +75,14 @@ func render_scoreboard_loading() -> void:
 		_scoreboard_panel.render_loading()
 
 
-func render_scoreboard(archives: Array, room_players: Array) -> void:
+func render_scoreboard(
+		archives: Array,
+		room_players: Array,
+		favorite_handler: Callable = Callable(),
+		replay_handler: Callable = Callable()
+) -> void:
 	if _scoreboard_panel != null:
-		_scoreboard_panel.render(archives, room_players)
+		_scoreboard_panel.render(archives, room_players, favorite_handler, replay_handler)
 
 
 func set_scoreboard_export_enabled(enabled: bool) -> void:

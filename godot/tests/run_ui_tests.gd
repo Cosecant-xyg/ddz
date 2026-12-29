@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_theme_fonts()
 	_test_update_checker()
 	await _test_main_scene()
+	await _test_replay_navigation()
 	await _test_bidding_flow()
 	await _test_marker_flow()
 	await _test_open_hand_flow()
@@ -159,7 +160,7 @@ func _test_main_scene() -> void:
 		var experimental: Button = lobby.get_node("%ExperimentalAI")
 		_check(not lobby.get_node("%ExperimentalOptions").visible and lobby._selected_experimental_ai().is_empty(), "默认关闭实验 AI")
 		experimental.button_pressed = true
-		_check(lobby.get_node("%ExperimentalOptions").visible and lobby._selected_experimental_ai() == ["third", "fourth"], "展开两个版本")
+		_check(lobby.get_node("%ExperimentalOptions").visible and lobby._selected_experimental_ai() == ["third", "fourth"], "展开 V3 和 V4 fix-1")
 		lobby.get_node("%V3").button_pressed = false
 		_check(lobby._selected_experimental_ai() == ["fourth"], "可单独启用 V4")
 		experimental.button_pressed = false
@@ -1042,8 +1043,8 @@ func _test_room_management_ui() -> void:
 	if third != null:
 		third.pressed.emit()
 		_check(requests.back() == { "action": "addBots", "aiLevel": "third" }, "第三版AI 按钮提交正确等级")
-	var fourth := _find_button(_ui_part(table, "_actions"), "添加 V4 AI")
-	_check(fourth != null, "房主可添加 V4 AI")
+	var fourth := _find_button(_ui_part(table, "_actions"), "添加 V4 fix-1 AI")
+	_check(fourth != null, "房主可添加 V4 fix-1 AI")
 	if fourth != null:
 		fourth.pressed.emit()
 		_check(requests.back() == { "action": "addBots", "aiLevel": "fourth" }, "第四版AI 按钮提交正确等级")
@@ -2886,3 +2887,43 @@ func _ui_part(table, name: String):
 		"_right_rail_wrapper":
 			return table.get_right_rail().get_right_rail_wrapper()
 	return table.get(name)
+
+
+func _test_replay_navigation() -> void:
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	var lobby = main.lobby
+	var table = main.table_screen
+	lobby.get_node("%ReplayButton").pressed.emit()
+	var popup = lobby.get_node("ReplayBrowserPopup")
+	_check(popup.visible, "牌谱浏览器可打开")
+	var archive := {
+		"players": [{"seat": 0, "name": "甲"}, {"seat": 1, "name": "乙"}, {"seat": 2, "name": "丙"}],
+		"remainingHands": [{"seat": 1, "cards": [Cards.create_deck()[0].to_dict()]}],
+		"events": [{"event": null}, {"event": {"type": "play", "seat": 0, "cardText": "10♦ 10♦"}},
+			{"event": {"type": "play", "seat": 1, "cardText": "大王"}}],
+	}
+	lobby._show_archive_replay(archive, popup)
+	var controls = main._replay_overlay
+	var hand: Array = table.state.yourHand
+	_check(hand.size() == 2 and hand[0].id != hand[1].id, "旧牌谱同牌面分配独立 ID")
+	controls._next_step()
+	controls._next_step()
+	_check(table.state.yourHand.is_empty() and table.state.players[0].cardCount == 0, "出完后手牌和余牌同步归零")
+	controls._previous_step()
+	_check(table.state.yourHand.size() == 2, "回退恢复出牌前手牌")
+	controls.viewer_changed.emit(1)
+	_check(table.state.yourHand.size() == 2 and table.state.yourHand.back().rank == 17, "切换视角保留当前步数")
+	table._top_bar.get_leave_button().pressed.emit()
+	_check(lobby.visible and not table.visible and main._leave_timer.is_stopped(), "退出牌谱返回大厅，不发送退房")
+	await process_frame
+	lobby.hide()
+	table.show()
+	table.state = {"roomCode": "LIVE"}
+	table._modal_controller._replay_archive(archive)
+	main._on_state({"roomCode": "LIVE", "phase": "waiting", "round": 2})
+	_check(table.state.get("isReplay", false), "联网状态不覆盖牌谱")
+	main._replay_overlay.close_requested.emit()
+	_check(table.visible and table.state.round == 2, "从计分榜退出回到最新房间状态")
+	main.queue_free()
+	await process_frame

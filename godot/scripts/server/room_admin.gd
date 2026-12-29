@@ -125,7 +125,7 @@ static func set_test_config(room: Room, player_id: String, body: Dictionary) -> 
 
 
 static func add_bots(room: Room, level: String = "classic") -> Dictionary:
-	if level not in ["classic", "advanced", "third", "fourth"]:
+	if level not in ["classic", "advanced", "third", "fourth", "fourthSharp", "fourthSharpLead", "fourthTeamFollow"]:
 		return _error("未知 AI 策略", 400)
 	if not can_edit_membership(room):
 		return _error("只有等待开局或下一局发牌前才能添加 AI", 409)
@@ -133,6 +133,12 @@ static func add_bots(room: Room, level: String = "classic") -> Dictionary:
 	if added == 0:
 		return _error("房间已经满了", 409)
 	return _ok({ "added": added })
+
+
+static func enable_ai_match(room: Room, player_id: String, level: String) -> Dictionary:
+	if room.hostId != player_id:
+		return _error("只有房主可以开启纯 AI 对局", 403)
+	return room.enable_ai_match(level)
 
 
 ## 非房主在等待/结束阶段切换准备；取消准备时要求调用方清理自动重开。

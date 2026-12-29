@@ -24,6 +24,7 @@ const INITIAL_SCORE := 100
 const MAX_CHAT_MESSAGES := 500
 const MAX_CHAT_LENGTH := 80
 const HISTORY_LIMIT := 300
+const DEFAULT_SERVER_REPLAY_LIMIT := 2000
 const LANDLORD_CARD_SELECTION_TIMEOUT_MS := 20000
 const POST_LANDLORD_DECISION_TIMEOUT_MS := 5000
 const AUTO_PLAY_PHASES: Array = [
@@ -93,6 +94,14 @@ var doubleCardSeats: Dictionary = {}
 var phaseDeadline := 0
 var roundArchives: Array = []
 var roundArchived := 0
+var replayLimit := DEFAULT_SERVER_REPLAY_LIMIT
+var replayFavorites: Dictionary = {}
+var replayRevision := 0
+var aiOnlyMode := false
+var spectatorIds: Dictionary = {}
+var spectatorViews: Dictionary = {}
+var spectatorRequests: Dictionary = {}
+var spectatorDeniedUntil: Dictionary = {}
 var hostId = null
 var kickedIds: Dictionary = {}
 var botSerial := 0
@@ -101,6 +110,7 @@ var keepAutoPlaySeats: Dictionary = {}
 var autoPlayPreview = null
 var autoRestartAt := 0
 var setupLoggedRound := 0
+var roundInitialHands: Array = []
 var lowCardCounts: Array = []
 var createdAt := 0
 var lastActivityAt := 0
@@ -244,6 +254,151 @@ func remaining_hands_snapshot() -> Array:
 
 func archive_round():
 	return RoomSettlementFlow.archive_round(self)
+
+
+func append_round_archive(archive: Dictionary) -> void:
+	if archive.is_empty():
+		return
+	roundArchives.append(archive)
+	_trim_round_archives()
+	replayRevision += 1
+
+
+func toggle_archive_favorite(archive_id: String, favorite: bool) -> bool:
+	if archive_id.is_empty():
+		return false
+	for archive in roundArchives:
+		if typeof(archive) == TYPE_DICTIONARY and str(archive.get("archiveId", "")) == archive_id:
+			archive["favorite"] = favorite
+			if favorite:
+				replayFavorites[archive_id] = true
+			else:
+				replayFavorites.erase(archive_id)
+			replayRevision += 1
+			return true
+	return false
+
+
+func _trim_round_archives() -> void:
+	var retained: Array = []
+	var ordinary: Array = []
+	for archive in roundArchives:
+		if typeof(archive) != TYPE_DICTIONARY:
+			continue
+		var archive_id := str(archive.get("archiveId", ""))
+		var favorite := bool(archive.get("favorite", false)) or replayFavorites.has(archive_id)
+		archive["favorite"] = favorite
+		if favorite:
+			retained.append(archive)
+		else:
+			ordinary.append(archive)
+	var keep_count := maxi(0, replayLimit - retained.size())
+	if ordinary.size() > keep_count:
+		ordinary = ordinary.slice(ordinary.size() - keep_count)
+	retained.append_array(ordinary)
+	retained.sort_custom(func(a, b) -> bool:
+		return int(a.get("round", 0)) < int(b.get("round", 0))
+	)
+	roundArchives = retained
+
+
+func is_pure_ai_match() -> bool:
+	var mode := mode_of()
+	if not aiOnlyMode or phase == "waiting" or player_count() < int(mode.get("playerCount", seats.size())):
+		return false
+	for player in players.values():
+		if typeof(player) != TYPE_DICTIONARY or not bool(player.get("isBot", false)):
+			return false
+	return true
+
+
+func create_spectator_request(spectator_id: String) -> Dictionary:
+	var denied_until := int(spectatorDeniedUntil.get(spectator_id, 0))
+	if denied_until > now_ms():
+		return {"ok": false, "statusCode": 429, "retryAfterMs": denied_until - now_ms()}
+	var request_id := "watch-%d-%d" % [now_ms(), int(floor(randf() * 1000000.0))]
+	var approvals: Dictionary = {}
+	for player_id in players.keys():
+		var player = players[player_id]
+		if typeof(player) == TYPE_DICTIONARY and not bool(player.get("isBot", false)):
+			approvals[str(player_id)] = null
+	spectatorRequests[request_id] = {
+			"spectatorId": spectator_id,
+			"approvals": approvals,
+			"createdAt": now_ms(),
+			"expiresAt": now_ms() + 120000,
+		}
+	return {"ok": true, "requestId": request_id, "approvals": approvals.keys()}
+
+
+func resolve_spectator_request(request_id: String, player_id: String, approved: bool) -> Dictionary:
+	var request: Dictionary = spectatorRequests.get(request_id, {})
+	if request.is_empty() or int(request.get("expiresAt", 0)) < now_ms():
+		return {"ok": false, "statusCode": 404, "error": "观战申请已失效"}
+	var approvals: Dictionary = request.get("approvals", {})
+	if not approvals.has(player_id):
+		return {"ok": false, "statusCode": 403, "error": "你不是该观战申请的审批人"}
+	approvals[player_id] = approved
+	request["approvals"] = approvals
+	spectatorRequests[request_id] = request
+	if not approved:
+		var spectator_id := str(request.get("spectatorId", ""))
+		spectatorDeniedUntil[spectator_id] = now_ms() + 5 * 60 * 1000
+		spectatorRequests.erase(request_id)
+		return {"ok": true, "denied": true, "spectatorId": spectator_id}
+	for value in approvals.values():
+		if value != true:
+			return {"ok": true, "pending": true}
+	var accepted_id := str(request.get("spectatorId", ""))
+	spectatorIds[accepted_id] = true
+	spectatorViews[accepted_id] = _default_spectator_seat()
+	spectatorRequests.erase(request_id)
+	return {"ok": true, "approved": true, "spectatorId": accepted_id}
+
+
+func set_spectator_view(spectator_id: String, seat: int) -> Dictionary:
+	if not spectatorIds.has(spectator_id):
+		return {"ok": false, "statusCode": 403, "error": "只有观众可以切换观看视角"}
+	if seat < 0 or seat >= seats.size() or seats[seat] == null or seats[seat] == "":
+		return {"ok": false, "statusCode": 400, "error": "观看席位不存在"}
+	spectatorViews[spectator_id] = seat
+	return {"ok": true, "spectatorId": spectator_id, "spectatorViewSeat": seat}
+
+
+func spectator_view_seat(spectator_id: String) -> int:
+	var selected := int(spectatorViews.get(spectator_id, -1))
+	if selected >= 0 and selected < seats.size() and seats[selected] != null and seats[selected] != "":
+		return selected
+	return _default_spectator_seat()
+
+
+func _default_spectator_seat() -> int:
+	if hostId != null:
+		var host_seat := seat_of(hostId)
+		if host_seat >= 0:
+			return host_seat
+	for seat in seats.size():
+		if seats[seat] != null and seats[seat] != "":
+			return seat
+	return -1
+
+
+func enable_ai_match(level: String) -> Dictionary:
+	if level not in ["classic", "advanced", "third", "fourth", "fourthSharp", "fourthSharpLead", "fourthTeamFollow"]:
+		return {"ok": false, "statusCode": 400, "error": "未知 AI 策略"}
+	if phase != "waiting" and phase != "ended":
+		return {"ok": false, "statusCode": 409, "error": "只能在开局前开启纯 AI 对局"}
+	if player_count() != int(mode_of().get("playerCount", seats.size())):
+		return {"ok": false, "statusCode": 409, "error": "请先补齐全部 AI 座位"}
+	for player_id in players.keys():
+		var player: Dictionary = players[player_id]
+		player["isBot"] = true
+		player["aiLevel"] = level
+		player["ready"] = true
+		spectatorIds[str(player_id)] = true
+		spectatorViews[str(player_id)] = _default_spectator_seat()
+	aiOnlyMode = true
+	return {"ok": true, "aiLevel": level}
 
 
 func pending_group_picks(seat: int) -> int:

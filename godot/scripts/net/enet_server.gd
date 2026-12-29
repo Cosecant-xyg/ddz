@@ -176,6 +176,7 @@ func _handle_join(peer: ENetPacketPeer, message: Dictionary) -> void:
 		"scope": message.get("scope", "standalone"),
 		"houseId": message.get("houseId", ""),
 		"sessionToken": message.get("sessionToken", ""),
+		"spectate": message.get("spectate", false),
 	}, true)
 	if not bool(result.get("ok", false)):
 		_send(peer, {
@@ -195,21 +196,31 @@ func _handle_join(peer: ENetPacketPeer, message: Dictionary) -> void:
 		"peer": peer,
 		"playerId": player_id,
 		"roomCode": str(result["roomCode"]),
+		"spectator": bool(result.get("spectator", false)),
+		"spectatorPending": bool(result.get("spectatorPending", false)),
+		"spectatorBlocked": false,
+		"requestId": str(result.get("requestId", "")),
 		"seq": 1,
 		"lastState": result["state"],
 	}
 	var room: Room = game.rooms.get(str(result["roomCode"]))
 	if room != null:
-		room.connections[player_id] = _session_key(peer)
+		if not bool(result.get("spectator", false)):
+			room.connections[player_id] = _session_key(peer)
 	_send(peer, {
 		"t": "joined",
 		"roomCode": result["roomCode"],
 		"playerId": player_id,
 		"sessionToken": result.get("sessionToken", ""),
 		"seat": result["seat"],
+		"spectator": bool(result.get("spectator", false)),
+		"spectatorPending": bool(result.get("spectatorPending", false)),
+		"requestId": str(result.get("requestId", "")),
 		"seq": 1,
 		"state": result["state"],
 	})
+	if bool(result.get("spectatorPending", false)):
+		_broadcast_spectate_request(room, str(result.get("requestId", "")), str(message.get("name", "观众")))
 	peer_joined.emit(peer.get_instance_id(), player_id)
 
 
@@ -221,6 +232,8 @@ func _handle_action(peer: ENetPacketPeer, message: Dictionary) -> void:
 	var body: Dictionary = message.duplicate()
 	body["roomCode"] = session["roomCode"]
 	body["playerId"] = session["playerId"]
+	body["spectator"] = bool(session.get("spectator", false))
+	body["spectatorPending"] = bool(session.get("spectatorPending", false))
 	var result: Dictionary = game.handle_action(body)
 	var action := str(body.get("action", ""))
 	if not bool(result.get("ok", false)):
@@ -236,8 +249,16 @@ func _handle_action(peer: ENetPacketPeer, message: Dictionary) -> void:
 		_broadcast_event(session["roomCode"], "gift", result["gift"])
 	if result.has("kickedId"):
 		_notify_kicked(str(result["kickedId"]))
-	# 动作回执不重发旧全量快照；真正状态已由 room_changed 的增量广播发送。
+	if result.has("approved") or result.has("denied"):
+		_resolve_spectator_result(str(session["roomCode"]), result)
 	var current_session: Dictionary = sessions.get(_session_key(peer), {})
+	if action == "enableAiMatch" and bool(result.get("started", false)):
+		_mark_room_players_as_spectators(str(session["roomCode"]))
+	if action == "setSpectatorView" and bool(result.get("ok", false)):
+		var view_room: Room = game.rooms.get(str(session["roomCode"]))
+		if view_room != null:
+			_send_full_state(current_session if not current_session.is_empty() else session, State.build_state(view_room, str(session["playerId"])))
+	# 动作回执不重发旧全量快照；真正状态已由 room_changed 的增量广播发送。
 	var extras := _extras(result)
 	if not extras.is_empty():
 		_send(peer, {
@@ -320,7 +341,60 @@ func _on_room_changed(room: Room) -> void:
 	for session in sessions.values():
 		if str(session["roomCode"]) != room.code:
 			continue
+		if bool(session.get("spectatorPending", false)) or bool(session.get("spectatorBlocked", false)):
+			continue
 		_send_delta_state(session, room)
+
+
+func _broadcast_spectate_request(room: Room, request_id: String, spectator_name: String) -> void:
+	for session in sessions.values():
+		if str(session.get("roomCode", "")) != room.code:
+			continue
+		if bool(session.get("spectator", false)) or bool(session.get("spectatorPending", false)):
+			continue
+		var player = room.players.get(str(session.get("playerId", "")))
+		if player != null and not bool(player.get("isBot", false)):
+			_send(session["peer"], {
+				"t": "event", "event": "spectateRequest",
+				"data": {"requestId": request_id, "spectatorName": spectator_name},
+			})
+
+
+func _resolve_spectator_result(room_code: String, result: Dictionary) -> void:
+	var spectator_id := str(result.get("spectatorId", ""))
+	if spectator_id.is_empty():
+		return
+	for key in sessions.keys():
+		var session: Dictionary = sessions[key]
+		if str(session.get("roomCode", "")) != room_code or str(session.get("playerId", "")) != spectator_id:
+			continue
+		if bool(result.get("approved", false)):
+			session["spectatorPending"] = false
+			session["spectator"] = true
+			sessions[key] = session
+			var room: Room = game.rooms.get(room_code)
+			if room != null:
+				_send_full_state(session, State.build_state(room, spectator_id))
+			_send(session["peer"], {"t": "event", "event": "spectateApproved", "data": {}})
+		else:
+			session["spectatorPending"] = false
+			session["spectatorBlocked"] = true
+			sessions[key] = session
+			_send(session["peer"], {
+				"t": "event", "event": "spectateDenied",
+				"data": {"retryAfterMs": 5 * 60 * 1000},
+			})
+		return
+
+
+func _mark_room_players_as_spectators(room_code: String) -> void:
+	for key in sessions.keys():
+		var session: Dictionary = sessions[key]
+		if str(session.get("roomCode", "")) != room_code:
+			continue
+		session["spectator"] = true
+		session["spectatorPending"] = false
+		sessions[key] = session
 
 
 func _on_room_event(room: Room, event: String, data: Dictionary) -> void:

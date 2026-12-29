@@ -22,6 +22,7 @@ func _ready() -> void:
 
 
 func render_state(state: Dictionary, seat_name: Callable, format_score: Callable) -> void:
+	_leave_button.text = "退出牌谱" if state.get("isReplay", false) else "退出房间"
 	TableStatusView.render_topbar(_room_label, _mode_button, _phase_label, state)
 	TableStatusView.render_overview(_status_lines, state, seat_name, format_score)
 

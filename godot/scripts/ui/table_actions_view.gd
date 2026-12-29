@@ -23,6 +23,13 @@ static func build(
 	var my_turn: bool = state.get("turnSeat") != null \
 		and int(state.get("turnSeat", -1)) == viewer_seat
 	var play_button: Button = null
+	if bool(state.get("isReplay", false)):
+		actions.add_child(UiTheme.make_label("牌谱回放 · 使用控制条推进", 14, UiTheme.TABLE_MUTED))
+		return null
+
+	if bool(state.get("isSpectator", false)):
+		actions.add_child(UiTheme.make_label("观战中 · 右键头像切换视角", 14, UiTheme.TABLE_MUTED))
+		return null
 
 	if bool(state.get("canAutoPlay", false)):
 		actions.add_child(toggle_autoplay.call(
@@ -174,11 +181,19 @@ static func build(
 			send_action.call({ "action": "addBots", "aiLevel": "advanced" }))
 		actions.add_child(advanced)
 		for level in experimental_ai:
-			var label := "添加 V3 AI" if level == "third" else "添加 V4 AI"
+			var label := "添加 V3 AI" if level == "third" else "添加 V4 fix-1 AI"
 			var button := UiTheme.make_table_button(label)
 			button.pressed.connect(func() -> void:
 				send_action.call({ "action": "addBots", "aiLevel": level }))
 			actions.add_child(button)
+		if phase == "waiting" and bool(state.get("canStart", false)):
+			var ai_level := "fourth" if experimental_ai.has("fourth") else ("third" if experimental_ai.has("third") else "advanced")
+			var ai_label := "V4 fix-1" if ai_level == "fourth" else ("V3" if ai_level == "third" else "战术")
+			var ai_match := UiTheme.make_table_button("开启纯 AI 对局（%s）" % ai_label, "primary")
+			ai_match.tooltip_text = "把房间内玩家转为对应 AI，当前玩家自动进入观战席"
+			ai_match.pressed.connect(func() -> void:
+				send_action.call({ "action": "enableAiMatch", "aiLevel": ai_level }))
+			actions.add_child(ai_match)
 	if phase == "waiting" or phase == "ended":
 		var host_view := bool(state.get("canManageRoom", false))
 		if not host_view and bool(state.get("canToggleReady", false)):

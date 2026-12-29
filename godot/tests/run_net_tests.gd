@@ -228,6 +228,7 @@ func _initialize() -> void:
 	_run_bidding_test()
 	_run_callback_disconnect_test()
 	_run_archives_test()
+	_run_spectator_test()
 	_finish()
 
 
@@ -519,3 +520,29 @@ func _finish() -> void:
 	else:
 		printerr("NET TESTS FAILED: %d" % failures.size())
 		quit(1)
+
+
+func _run_spectator_test() -> void:
+	server = EnetServer.new()
+	root.add_child(server)
+	var port := _start_random_port()
+	var host = _make_client()
+	var errors := []
+	host.action_error.connect(func(action, message, _details): errors.append([action, message]))
+	host.connect_to("127.0.0.1", port, {"name": "房主", "mode": "classic3"})
+	_check(_pump([host], 3000, func(): return host.room_code != ""), "房主创建观战测试房间")
+	host.send_action({"action": "addBots", "aiLevel": "advanced"})
+	_check(_pump([host], 3000, func(): return host.state.get("canStart", false)), "观战前补齐座位")
+	host.send_action({"action": "enableAiMatch", "aiLevel": "advanced"})
+	_check(_pump([host], 3000, func(): return host.state.get("isSpectator", false)), "纯 AI 开局后房主转为观众")
+	host.send_action({"action": "setSpectatorView", "seat": 1})
+	_check(_pump([host], 3000, func(): return host.state.get("spectatorViewSeat") == 1), "纯 AI 观战切换视角")
+	var guest = _make_client()
+	guest.connect_to("127.0.0.1", port, {"name": "观众", "spectate": true, "roomCode": host.room_code})
+	_check(_pump([host, guest], 3000, func(): return guest.state.get("isSpectator", false)), "房外观众直接加入纯 AI 对局")
+	guest.send_action({"action": "setSpectatorView", "seat": 2})
+	_check(_pump([host, guest], 3000, func(): return guest.state.get("spectatorViewSeat") == 2), "房外观众切换视角")
+	guest.disconnect_from()
+	_check(errors.is_empty(), "观战动作无错误 %s" % [errors])
+	host.disconnect_from()
+	server.stop()

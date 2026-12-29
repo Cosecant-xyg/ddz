@@ -54,7 +54,7 @@ mkdir -p -- "$output_dir"
 output_dir=$(cd -- "$output_dir" && pwd)
 windows_name=MFL-DDZ-windows-x86_64
 appimage_name=MFL-DDZ-linux-x86_64.AppImage
-android_name=MFL-DDZ-android-arm64.apk
+android_name=MFL-DDZ-android.apk
 if [[ ($target == windows || $target == all) && ( -e $output_dir/$windows_name || -L $output_dir/$windows_name ) ]]; then
     fail "输出已存在：$output_dir/$windows_name。请使用新的输出目录。"
 fi
@@ -115,7 +115,9 @@ DESKTOP
     appimage_args=(--no-appstream)
     if [[ -n ${APPIMAGE_RUNTIME:-} ]]; then
         [[ -s $APPIMAGE_RUNTIME ]] || fail "找不到 AppImage 运行时：$APPIMAGE_RUNTIME"
-        appimage_args+=(--runtime-file "$APPIMAGE_RUNTIME")
+        # 部分 appimagetool 版本无法解析含中文的 runtime 绝对路径。
+        cp -- "$APPIMAGE_RUNTIME" "$appimage_workdir/runtime"
+        appimage_args+=(--runtime-file "$appimage_workdir/runtime")
     fi
     ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$appimagetool_bin" "${appimage_args[@]}" \
         "$app_dir" "$stage_dir/$appimage_name"
@@ -125,7 +127,7 @@ fi
 
 if [[ $target == android || $target == all ]]; then
     android_path="$stage_dir/$android_name"
-    "$godot_bin" --headless --path "$project_dir" --export-debug "Android arm64" "$android_path"
+    "$godot_bin" --headless --path "$project_dir" --export-debug "Android Universal" "$android_path"
     [[ -s $android_path ]] || fail "Android 导出没有生成 APK。请确认 Android export templates、SDK 和 debug keystore 已配置。"
 fi
 

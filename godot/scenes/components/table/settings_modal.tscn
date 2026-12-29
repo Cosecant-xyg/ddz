@@ -174,6 +174,24 @@ theme_override_font_sizes/font_size = 12
 text = "开启后，每次轮到你出牌时自动请求并选中推荐牌；只会选牌，不会替你出牌。"
 autowrap_mode = 3
 
+[node name="ReplayHeading" type="Label" parent="SettingsTabs/OperationSettings/OperationBox"]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 16
+text = "本地牌谱保留"
+
+[node name="ReplayLimitOption" type="OptionButton" parent="SettingsTabs/OperationSettings/OperationBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableOptionButton"
+
+[node name="ReplayHint" type="Label" parent="SettingsTabs/OperationSettings/OperationBox"]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 12
+text = "设置客户端按房间保留的最近牌谱数量，收藏局不会被裁剪。"
+autowrap_mode = 3
+
 [node name="Separator" type="HSeparator" parent="SettingsTabs/OperationSettings/OperationBox"]
 layout_mode = 2
 

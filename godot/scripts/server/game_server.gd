@@ -109,13 +109,16 @@ func join(body: Dictionary, enforce_session: bool = false) -> Dictionary:
 	var player_id := str(session["playerId"])
 	# 先跑广播副作用（托管预览等），再加入者取得最新完整快照。
 	broadcast(room)
-	var state := State.build_state(room, player_id)
+	var state := State.build_state(room, session.get("viewerId", player_id))
 	return {
 		"ok": true,
 		"roomCode": session["roomCode"],
 		"playerId": player_id,
 		"sessionToken": str(session.get("sessionToken", "")),
 		"seat": room.seat_of(player_id),
+		"spectator": bool(session.get("spectator", false)),
+		"spectatorPending": bool(session.get("spectatorPending", false)),
+		"requestId": str(session.get("requestId", "")),
 		"state": state,
 	}
 

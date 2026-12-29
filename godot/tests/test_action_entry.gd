@@ -21,6 +21,11 @@ static func _special_routes(t) -> void:
 	t.eq(ActionEntry.route("toggleKeepAutoPlay"), ActionEntry.ROUTE_KEEP_AUTO_PLAY, "保留托管开关路由到保留托管入口")
 	t.eq(ActionEntry.route("recommend"), ActionEntry.ROUTE_HINT, "兼容动作 recommend 路由到提示入口")
 	t.eq(ActionEntry.route("archives"), ActionEntry.ROUTE_ARCHIVES, "归档查询路由到只读归档入口")
+	t.eq(ActionEntry.route("favoriteArchive"), ActionEntry.ROUTE_ARCHIVE_FAVORITE, "收藏牌谱路由到收藏入口")
+	t.eq(ActionEntry.route("unfavoriteArchive"), ActionEntry.ROUTE_ARCHIVE_FAVORITE, "取消收藏牌谱路由到收藏入口")
+	t.eq(ActionEntry.route("requestSpectate"), ActionEntry.ROUTE_SPECTATOR_REQUEST, "观战申请路由正确")
+	t.eq(ActionEntry.route("approveSpectate"), ActionEntry.ROUTE_SPECTATOR_DECISION, "观战审批路由正确")
+	t.eq(ActionEntry.route("enableAiMatch"), ActionEntry.ROUTE_ENABLE_AI_MATCH, "纯 AI 开局路由正确")
 
 
 static func _room_actions(t) -> void:

@@ -5,6 +5,8 @@ extends Control
 signal action_requested(body: Dictionary)
 signal leave_requested
 signal appearance_changed(refresh_assets: bool)
+signal replay_requested(archive: Dictionary)
+signal replay_view_requested(seat: int)
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
@@ -18,6 +20,7 @@ const RulesModel = preload("res://scripts/ui/rules_modal_model.gd")
 const ScoreboardModel = preload("res://scripts/ui/scoreboard_model.gd")
 const TableExportModel = preload("res://scripts/ui/table_export_model.gd")
 const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
+const TableMatchState = preload("res://scripts/ui/table_match_state.gd")
 
 var state: Dictionary = {}
 var experimental_ai: Array = []
@@ -33,6 +36,8 @@ var _modal_controller := TableModalController.new()
 var _gift_controller := TableGiftController.new()
 var _latency_ms := -1
 var _auto_hint_enabled := false
+var _archive_request_key := ""
+var _last_spectator_view_seat := -1
 
 @onready var _background: TextureRect = $Background
 @onready var _default_background: Texture2D = _background.texture
@@ -89,7 +94,8 @@ func _ready() -> void:
 	_modal_panel = _modal_component.get_panel()
 	_modal_title = _modal_component.get_title_label()
 	_modal_body = _modal_component.get_body()
-	_modal_controller.setup(_modal_component, _export_dialog, _play_voice, _right_rail)
+	_modal_controller.replay_requested.connect(replay_requested.emit)
+	_modal_controller.setup(_modal_component, _export_dialog, _play_voice, _right_rail, _send)
 	_gift_controller.setup(_gift_popup)
 	_sync_play_mirror()
 	_export_dialog.file_selected.connect(_save_export)
@@ -103,7 +109,9 @@ func _ready() -> void:
 func update_state(new_state: Dictionary) -> void:
 	var scores_only := TableGiftController.scores_only(state, new_state)
 	# GameClient 原地合并顶层补丁，保留上一帧的顶层引用供下次比较。
-	state = new_state.duplicate()
+	state = TableMatchState.normalize_live(new_state)
+	_request_local_archives_if_needed()
+	_animate_spectator_view_change()
 	_close_gift_if_invalid()
 	if bool(state.get("historyReset", false)):
 		_right_rail.reset_history()
@@ -127,6 +135,35 @@ func update_state(new_state: Dictionary) -> void:
 	_maybe_auto_hint()
 
 
+func _request_local_archives_if_needed() -> void:
+	if str(state.get("phase", "")) != "ended":
+		return
+	var count := int(state.get("archiveCount", 0))
+	var revision := int(state.get("archiveRevision", -1))
+	var key := "%s:%d:%d" % [str(state.get("roomCode", "")), count, revision]
+	if count <= 0 or key == _archive_request_key:
+		return
+	_archive_request_key = key
+	_send({"action": "archives"})
+
+
+func _animate_spectator_view_change() -> void:
+	if not bool(state.get("isSpectator", false)):
+		_last_spectator_view_seat = -1
+		return
+	var target_seat := int(state.get("spectatorViewSeat", -1))
+	if target_seat < 0 or target_seat == _last_spectator_view_seat:
+		return
+	_last_spectator_view_seat = target_seat
+	var tween := create_tween()
+	tween.set_parallel(true)
+	for node in [_table_board, _hand_panel]:
+		if node == null:
+			continue
+		node.modulate.a = 0.72
+		tween.tween_property(node, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
 func set_latency(ms: int) -> void:
 	_latency_ms = ms
 	_modal_controller.set_settings_latency(ms)
@@ -139,6 +176,31 @@ func set_status_line(text: String, is_error: bool = false) -> void:
 func handle_event(event: String, data: Dictionary) -> void:
 	if event == "gift" and is_visible_in_tree():
 		_table_board.play_gift(data)
+	elif event == "spectateRequest" and is_visible_in_tree():
+		_show_spectate_request(data)
+	elif event == "spectateApproved":
+		set_status_line("观战申请已通过")
+	elif event == "spectateDenied":
+		set_status_line("观战申请被拒绝，5 分钟内不能再次申请", true)
+
+
+func _show_spectate_request(data: Dictionary) -> void:
+	var request_id := str(data.get("requestId", ""))
+	if request_id.is_empty():
+		return
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "观战申请"
+	dialog.dialog_text = "%s 申请观战本局，是否同意？" % str(data.get("spectatorName", "观众"))
+	dialog.confirmed.connect(func() -> void:
+		_send({"action": "approveSpectate", "requestId": request_id})
+		dialog.queue_free()
+	)
+	dialog.canceled.connect(func() -> void:
+		_send({"action": "denySpectate", "requestId": request_id})
+		dialog.queue_free()
+	)
+	add_child(dialog)
+	dialog.popup_centered()
 
 
 func handle_result(action: String, data: Dictionary) -> void:
@@ -152,9 +214,15 @@ func handle_result(action: String, data: Dictionary) -> void:
 		_modal_controller.invalidate_settings_test_config()
 	elif action == "archives":
 		_modal_controller.handle_archives(data, state)
+	elif action == "favoriteArchive" or action == "unfavoriteArchive":
+		_modal_controller.handle_archives(data, state)
+	elif action == "setSpectatorView":
+		set_status_line("已切换观看视角")
 
 
 func handle_error(action: String, message: String, details: Dictionary) -> void:
+	if action in ["enableAiMatch", "setSpectatorView"] and message.contains("未知操作"):
+		message = "当前服务器不支持该观战操作，请更新服务器后重试"
 	set_status_line(message, true)
 
 	if action == "play" and details.has("combos"):
@@ -164,7 +232,8 @@ func handle_error(action: String, message: String, details: Dictionary) -> void:
 
 
 func _send(body: Dictionary) -> void:
-	action_requested.emit(body)
+	if not state.get("isReplay", false):
+		action_requested.emit(body)
 
 
 func _send_hint() -> void:
@@ -217,7 +286,7 @@ func _refresh_hand() -> void:
 		and int(state.get("turnSeat", -1)) == int(state.get("viewerSeat", -1))
 	_hand_panel.set_cards(
 		hand,
-		my_turn and str(state.get("phase", "")) == "playing"
+		my_turn and str(state.get("phase", "")) == "playing" and not bool(state.get("isSpectator", false))
 	)
 	_refresh_hand_hint()
 
@@ -307,6 +376,17 @@ func _toggle_button(title: String, is_on: bool, action: String) -> Button:
 
 ## 右键玩家头像：交给送礼控制器校验并打开紧凑信息与送礼浮层。
 func _on_seat_right_clicked(target_seat: int, anchor: Vector2) -> void:
+	if bool(state.get("isReplay", false)):
+		replay_view_requested.emit(target_seat)
+		set_status_line("正在切换到 %s 的视角" % _seat_name(target_seat))
+		return
+	if bool(state.get("isSpectator", false)):
+		if target_seat == int(state.get("spectatorViewSeat", -1)):
+			set_status_line("当前正在观看 %s" % _seat_name(target_seat))
+			return
+		_send({"action": "setSpectatorView", "seat": target_seat})
+		set_status_line("正在切换到 %s 的视角" % _seat_name(target_seat))
+		return
 	_gift_controller.open_for_seat(state, target_seat, anchor, set_status_line)
 
 
@@ -538,8 +618,13 @@ func _open_settings_for(layer: Control, room_state: Dictionary, latency_ms: int)
 		_auto_hint_enabled,
 		_on_auto_hint_changed,
 		_on_test_config_submitted,
-		appearance_changed.emit
+		appearance_changed.emit,
+		_on_replay_limit_changed
 	)
+
+
+func _on_replay_limit_changed(limit: int) -> void:
+	set_status_line("本地牌谱将保留最近 %d 局" % limit)
 
 
 func close_modal() -> void:
@@ -635,6 +720,8 @@ func _all_descendants(root: Node) -> Array[Node]:
 
 
 func _maybe_auto_hint() -> void:
+	if state.get("isSpectator", false):
+		return
 	_play_controller.maybe_auto_hint(state, _auto_hint_enabled, _send)
 
 

@@ -32,7 +32,7 @@ static func save_percent(percent: int, path: String = CONFIG_PATH) -> void:
 
 static func _effects_percent(config: ConfigFile) -> int:
 	var voice := int(config.get_value("audio", "voiceVolumePercent", DEFAULT_VOLUME_PERCENT))
-	return clampi(int(config.get_value("audio", "effectsVolumePercent", mini(voice, DEFAULT_EFFECTS_PERCENT))), 0, 100)
+	return clampi(int(config.get_value("audio", "effectsVolumePercent", voice)), 0, 100)
 
 
 static func load_effects_percent(path: String = CONFIG_PATH) -> int:

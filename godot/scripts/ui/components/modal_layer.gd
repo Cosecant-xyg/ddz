@@ -95,11 +95,16 @@ func show_rules(room_state: Dictionary) -> void:
 	rules.render(room_state)
 
 
-func show_scoreboard(archives: Array, room_players: Array) -> void:
+func show_scoreboard(
+		archives: Array,
+		room_players: Array,
+		favorite_handler: Callable = Callable(),
+		replay_handler: Callable = Callable()
+) -> void:
 	open("计分榜", "scoreboard")
 	var board := preload("res://scenes/components/table/scoreboard_modal.tscn").instantiate()
 	_body.add_child(board)
-	board.render(archives, room_players)
+	board.render(archives, room_players, favorite_handler, replay_handler)
 
 
 func show_scoreboard_loading() -> void:

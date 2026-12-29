@@ -21,6 +21,9 @@ static func auto_play_phase_allowed(room: Room, player) -> bool:
 ## consume_history=false 用于动作回执/预览，避免提前消费真正广播所需的历史增量。
 static func build_state(room: Room, viewer_id, consume_history: bool = true) -> Dictionary:
 	var viewer_seat := room.seat_of(viewer_id)
+	var is_spectator := room.spectatorIds.has(viewer_id) or (viewer_id != null and viewer_seat < 0)
+	if is_spectator:
+		viewer_seat = room.spectator_view_seat(str(viewer_id))
 	var mode: Dictionary = room.mode_of()
 	var settlement = room.settlement
 	var players: Array = StatePlayers.build(room, viewer_id)
@@ -54,15 +57,15 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"round": room.round,
 		"viewerId": viewer_id,
 		"viewerSeat": viewer_seat,
-		"canStart": StateAbilities.can_start(room, viewer_id),
-		"canRestart": StateAbilities.can_restart(room, viewer_id),
-		"canManageRoom": StateAbilities.can_manage_room(room, viewer_id),
-		"canToggleReady": StateAbilities.can_toggle_ready(room, viewer_player),
-		"yourReady": StateAbilities.player_is_ready(room, viewer_id) if viewer_player != null else false,
+		"canStart": not is_spectator and StateAbilities.can_start(room, viewer_id),
+		"canRestart": not is_spectator and StateAbilities.can_restart(room, viewer_id),
+		"canManageRoom": not is_spectator and StateAbilities.can_manage_room(room, viewer_id),
+		"canToggleReady": not is_spectator and StateAbilities.can_toggle_ready(room, viewer_player),
+		"yourReady": StateAbilities.player_is_ready(room, viewer_id) if viewer_player != null and not is_spectator else false,
 		"allReady": StateAbilities.all_non_host_ready(room),
 		"readyCount": _ready_count(room),
 		"readyRequired": maxi(0, int(mode.get("playerCount", 0)) - 1),
-		"canSwitchSeat": StateAbilities.can_switch_seat(room, viewer_player),
+		"canSwitchSeat": not is_spectator and StateAbilities.can_switch_seat(room, viewer_player),
 		"turnSeat": room.turnSeat,
 		"turnDeadline": room.turnDeadline,
 		"turnRemainingMs": maxi(0, room.turnDeadline - room.now_ms()) if room.turnDeadline > 0 else 0,
@@ -91,15 +94,15 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"farmerFinishedCount": room.farmerFinishedCount,
 		"settlement": settlement,
 		"passCount": room.passCount,
-		"canDeclareOpenHand": StateAbilities.can_declare_open_hand(room, viewer_player),
-		"canUseDoubleCard": StateAbilities.can_use_double_card(room, viewer_player),
+		"canDeclareOpenHand": not is_spectator and StateAbilities.can_declare_open_hand(room, viewer_player),
+		"canUseDoubleCard": not is_spectator and StateAbilities.can_use_double_card(room, viewer_player),
 		"doubleCardSeats": _sorted_double_card_seats(room),
 		"yourDoubleCard": viewer_seat >= 0 and room.doubleCardSeats.has(viewer_seat),
 		"yourOpenHand": viewer_seat >= 0 and room.openHandSeats.has(viewer_seat),
 		"openHandSeats": _sorted_open_hand_seats(room),
 		"openHands": StateHands.open_hands(room, viewer_seat),
-		"canAutoPlay": StateAbilities.auto_play_phase_allowed(room, viewer_player),
-		"canKeepAutoPlay": StateAbilities.can_keep_auto_play(room, viewer_player),
+		"canAutoPlay": not is_spectator and StateAbilities.auto_play_phase_allowed(room, viewer_player),
+		"canKeepAutoPlay": not is_spectator and StateAbilities.can_keep_auto_play(room, viewer_player),
 		"yourAutoPlay": viewer_seat >= 0 and room.autoPlaySeats.has(viewer_seat),
 		"yourKeepAutoPlay": viewer_seat >= 0 and room.keepAutoPlaySeats.has(viewer_seat),
 		"autoPlayPreview": preview,
@@ -123,6 +126,12 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"historyReset": history["reset"],
 		"historySeq": room.historySeq,
 		"archiveCount": room.roundArchives.size(),
+		"replayLimit": room.replayLimit,
+		"archiveRevision": room.replayRevision,
+		"isPureAiMatch": room.is_pure_ai_match(),
+		"isSpectator": is_spectator,
+		"spectatorViewSeat": viewer_seat if is_spectator else -1,
+		"aiOnlyMode": room.aiOnlyMode,
 	}
 
 

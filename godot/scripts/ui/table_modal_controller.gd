@@ -2,10 +2,13 @@ extends RefCounted
 ## 牌桌弹窗控制器：拥有计分榜缓存与导出流程，协调 ModalLayer / ExportDialog。
 ## 不创建界面节点；table.gd 保留同名兼容门面。
 
+signal replay_requested(archive: Dictionary)
+
 const RulesModel = preload("res://scripts/ui/rules_modal_model.gd")
 const ScoreboardModel = preload("res://scripts/ui/scoreboard_model.gd")
 const TableExportModel = preload("res://scripts/ui/table_export_model.gd")
 const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
+const ReplayArchiveStore = preload("res://scripts/ui/replay_archive_store.gd")
 
 var _modal_component = null
 var _export_dialog = null
@@ -14,25 +17,29 @@ var _right_rail = null
 var _archives: Array = []
 var _archives_loaded := false
 var _archives_count := -1
+var _archives_revision := -1
+var _send_action := Callable()
 
 
-func setup(modal_component, export_dialog, play_voice, right_rail = null) -> void:
+func setup(modal_component, export_dialog, play_voice, right_rail = null, send_action: Callable = Callable()) -> void:
 	_modal_component = modal_component
 	_export_dialog = export_dialog
 	_play_voice = play_voice
 	_right_rail = right_rail
+	_send_action = send_action
 
 
 func handle_archives(data: Dictionary, room_state: Dictionary) -> void:
 	var received = data.get("archives")
-	_archives = received if typeof(received) == TYPE_ARRAY else []
+	_archives = ReplayArchiveStore.merge(str(room_state.get("roomCode", "")), received if typeof(received) == TYPE_ARRAY else [])
 	_archives_loaded = true
 	_archives_count = int(room_state.get("archiveCount", _archives.size()))
+	_archives_revision = int(room_state.get("archiveRevision", -1))
 	if _right_rail != null:
-		_right_rail.render_scoreboard(_archives, room_state.get("players", []))
+		_right_rail.render_scoreboard(_archives, room_state.get("players", []), _favorite_archive, _replay_archive)
 	elif _modal_component != null and _modal_component.is_open() \
 			and _modal_component.get_mode() == "scoreboard":
-		_modal_component.show_scoreboard(_archives, room_state.get("players", []))
+		_modal_component.show_scoreboard(_archives, room_state.get("players", []), _favorite_archive, _replay_archive)
 
 
 func open_rules(room_state: Dictionary) -> void:
@@ -42,29 +49,41 @@ func open_rules(room_state: Dictionary) -> void:
 
 func open_scoreboard(room_state: Dictionary, send_action: Callable) -> void:
 	if _right_rail != null:
-		if not _archives_loaded or _archives_count != int(room_state.get("archiveCount", -1)):
+		if not _archives_loaded or _archives_count != int(room_state.get("archiveCount", -1)) or _archives_revision != int(room_state.get("archiveRevision", -1)):
 			_archives_loaded = false
 			_right_rail.render_scoreboard_loading()
 			send_action.call({ "action": "archives" })
 			return
-		_right_rail.render_scoreboard(_archives, room_state.get("players", []))
+		_right_rail.render_scoreboard(_archives, room_state.get("players", []), _favorite_archive, _replay_archive)
 		return
 	if _modal_component == null:
 		return
-	if not _archives_loaded or _archives_count != int(room_state.get("archiveCount", -1)):
+	if not _archives_loaded or _archives_count != int(room_state.get("archiveCount", -1)) or _archives_revision != int(room_state.get("archiveRevision", -1)):
 		_archives_loaded = false
 		_modal_component.show_scoreboard_loading()
 		send_action.call({ "action": "archives" })
 		return
-	_modal_component.show_scoreboard(_archives, room_state.get("players", []))
+	_modal_component.show_scoreboard(_archives, room_state.get("players", []), _favorite_archive, _replay_archive)
 
 
 func render_scoreboard(room_state: Dictionary) -> void:
 	if _right_rail != null:
-		_right_rail.render_scoreboard(_archives, room_state.get("players", []))
+		_right_rail.render_scoreboard(_archives, room_state.get("players", []), _favorite_archive, _replay_archive)
 		return
 	if _modal_component != null:
-		_modal_component.show_scoreboard(_archives, room_state.get("players", []))
+		_modal_component.show_scoreboard(_archives, room_state.get("players", []), _favorite_archive, _replay_archive)
+
+
+func _favorite_archive(archive_id: String, favorite: bool) -> void:
+	if _send_action.is_valid():
+		_send_action.call({
+			"action": "favoriteArchive" if favorite else "unfavoriteArchive",
+			"archiveId": archive_id,
+		})
+
+
+func _replay_archive(archive: Dictionary) -> void:
+	replay_requested.emit(archive)
 
 
 func open_settings(
@@ -74,7 +93,8 @@ func open_settings(
 	auto_hint_enabled: bool = false,
 	on_auto_hint_changed: Callable = Callable(),
 	on_test_config_submitted: Callable = Callable(),
-	on_appearance_changed: Callable = Callable()
+	on_appearance_changed: Callable = Callable(),
+	on_replay_limit_changed: Callable = Callable()
 ) -> void:
 	if layer == null:
 		return
@@ -93,6 +113,8 @@ func open_settings(
 		settings.auto_hint_changed.connect(on_auto_hint_changed)
 	if on_test_config_submitted.is_valid():
 		settings.test_config_submitted.connect(on_test_config_submitted)
+	if on_replay_limit_changed.is_valid():
+		settings.replay_limit_changed.connect(on_replay_limit_changed)
 
 
 func _on_volume_changed(percent: int) -> void:

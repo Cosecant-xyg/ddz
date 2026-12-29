@@ -28,6 +28,10 @@ static func begin_landlord_card_selection(room) -> void:
 
 
 static func start_playing(room, first_seat: int) -> void:
+	# 地主选组完成后再记录，包含底牌。
+	room.roundInitialHands = []
+	for hand in room.hands:
+		room.roundInitialHands.append(Cards.cards_to_dicts(hand))
 	room.phase = "playing"
 	room.phaseDeadline = 0
 	room.turnSeat = first_seat
@@ -173,6 +177,7 @@ static func make_round(room) -> void:
 	var setup := RoundSetup.create_round(mode, seat_count)
 	room.phase = str(setup["phaseHint"])
 	room.hands = setup["hands"]
+	room.roundInitialHands = []
 	room.bottomCards = setup["bottomCards"]
 	room.landlordGroups = setup["landlordGroups"]
 	room.markerCounts = setup["markerCounts"]

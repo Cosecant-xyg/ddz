@@ -38,6 +38,45 @@ static func join(
 		if requested_scope != room.scope or (requested_scope == "house" and requested_house != room.houseId):
 			return {"ok": false, "statusCode": 409, "error": "房间作用域与牌室不一致。"}
 
+	if bool(body.get("spectate", false)):
+		if created:
+			rooms.erase(room_code)
+		if room == null or created or room.phase == "waiting":
+			return {"ok": false, "statusCode": 409, "error": "当前没有可观战的对局"}
+		var spectator_id := player_id
+		if spectator_id.is_empty():
+			spectator_id = "spectator-%d-%d" % [Room.now_ms(), int(floor(randf() * 1000000.0))]
+		if room.players.has(spectator_id):
+			return {"ok": false, "statusCode": 409, "error": "房内玩家不需要申请观战"}
+		if room.is_pure_ai_match():
+			room.spectatorIds[spectator_id] = true
+			room.spectatorViews[spectator_id] = room._default_spectator_seat()
+			return {
+				"ok": true, "room": room, "roomCode": room_code,
+				"playerId": spectator_id, "viewerId": spectator_id, "seat": -1,
+				"spectator": true, "spectatorPending": false, "requestId": "",
+				"created": created, "reconnected": false, "sessionToken": "",
+				"clearAutoRestart": false,
+			}
+		var request := room.create_spectator_request(spectator_id)
+		if not bool(request.get("ok", false)):
+			return request
+		return {
+			"ok": true,
+			"room": room,
+			"roomCode": room_code,
+			"playerId": spectator_id,
+			"viewerId": spectator_id,
+			"seat": -1,
+			"spectator": true,
+			"spectatorPending": true,
+			"requestId": str(request.get("requestId", "")),
+			"created": created,
+			"reconnected": false,
+			"sessionToken": "",
+			"clearAutoRestart": false,
+		}
+
 	var membership := RoomMembership.join(
 		room,
 		player_id,
@@ -59,6 +98,9 @@ static func join(
 		"created": created,
 		"reconnected": bool(membership.get("reconnected", false)),
 		"sessionToken": str(membership.get("sessionToken", "")),
+		"spectator": false,
+		"spectatorPending": false,
+		"requestId": "",
 		# 旧结果字段保留，GameServer 门面据此取消结束后安排的自动重开。
 		"clearAutoRestart": bool(membership.get("clearAutoRestart", false)),
 	}
@@ -73,6 +115,19 @@ static func leave(rooms: Dictionary, body: Dictionary) -> Dictionary:
 		return { "ok": true, "handled": false, "removeRoom": false }
 	var player = room.players.get(player_id)
 	if player == null:
+		var is_spectator := room.spectatorIds.has(player_id)
+		for request in room.spectatorRequests.values():
+			if str(request.get("spectatorId", "")) == player_id:
+				is_spectator = true
+				break
+		if is_spectator:
+			room.spectatorIds.erase(player_id)
+			room.spectatorViews.erase(player_id)
+			for request_id in room.spectatorRequests.keys():
+				var request: Dictionary = room.spectatorRequests.get(request_id, {})
+				if str(request.get("spectatorId", "")) == player_id:
+					room.spectatorRequests.erase(request_id)
+			return {"ok": true, "handled": true, "room": room, "roomCode": room.code, "playerId": player_id, "seat": -1, "hostLeft": false, "emptied": false, "removeRoom": false}
 		return { "ok": true, "handled": false, "removeRoom": false }
 
 	# 退出前先关闭座位托管；这样不会留下属于已离座玩家的预览。

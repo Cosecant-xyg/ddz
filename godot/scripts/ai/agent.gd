@@ -8,6 +8,9 @@ const Modes = preload("res://scripts/core/modes.gd")
 const Movegen = preload("res://scripts/ai/movegen.gd")
 const Evaluate = preload("res://scripts/ai/evaluate.gd")
 const FourthPolicy = preload("res://scripts/ai/fourth_policy.gd")
+const FourthSharpPolicy = preload("res://scripts/ai/fourth_sharp_policy.gd")
+const FourthSharpLeadPolicy = preload("res://scripts/ai/fourth_sharp_lead_policy.gd")
+const FourthTeamFollowPolicy = preload("res://scripts/ai/fourth_team_follow_policy.gd")
 const ThirdPolicy = preload("res://scripts/ai/third_policy.gd")
 const AdvancedPolicy = preload("res://scripts/ai/advanced_policy.gd")
 const HeuristicPolicy = preload("res://scripts/ai/heuristic_policy.gd")
@@ -184,8 +187,14 @@ static func advanced_observation(room: Room, seat: int) -> Dictionary:
 
 static func make_advanced_policy(level: String, base: RefCounted, search: bool) -> RefCounted:
 	match level:
+		"fourthTeamFollow":
+			return FourthTeamFollowPolicy.new(base, search)
+		"fourthSharpLead":
+			return FourthSharpLeadPolicy.new(base, search)
+		"fourthSharp":
+			return FourthSharpPolicy.new(base, search)
 		"fourth":
-			return FourthPolicy.new(base, search)
+			return FourthTeamFollowPolicy.new(base, search)
 		"third":
 			return ThirdPolicy.new(base, search)
 		_:
@@ -193,7 +202,7 @@ static func make_advanced_policy(level: String, base: RefCounted, search: bool) 
 
 
 static func choose_bot_action(room: Room, seat: int, level: String = "classic"):
-	var advanced := level in ["advanced", "third", "fourth"]
+	var advanced := level in ["advanced", "third", "fourth", "fourthSharp", "fourthSharpLead", "fourthTeamFollow"]
 	var observation := advanced_observation(room, seat) if advanced else build_observation(room, seat)
 	if observation["legalMoves"].is_empty():
 		var has_combo: bool = room.currentCombo != null and not room.currentCombo.is_empty()

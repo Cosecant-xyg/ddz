@@ -64,12 +64,14 @@ static func archive_round(room):
 		return null
 	var archive := RoundArchive.build({
 		"round": room.round,
+		"roomCode": room.code,
 		"archivedAt": room.now_ms(),
 		"mode": room.mode_of(),
 		"winnerSeat": room.winnerSeat,
 		"settlement": room.settlement,
 		"seats": room.seats,
 		"hands": room.hands,
+		"initialHands": room.roundInitialHands,
 		"players": room.players,
 		"landlordSeats": room.landlordSeats,
 		"landlordEntitlements": room.landlordEntitlements,
@@ -80,6 +82,6 @@ static func archive_round(room):
 		"historyLimit": room.HISTORY_LIMIT,
 		"initialScore": room.INITIAL_SCORE,
 	})
-	room.roundArchives.append(archive)
+	room.append_round_archive(archive)
 	room.roundArchived = room.round
 	return archive

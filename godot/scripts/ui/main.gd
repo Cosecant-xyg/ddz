@@ -7,6 +7,8 @@ const GameClient = preload("res://scripts/net/game_client.gd")
 const LocalServerHost = preload("res://scripts/net/local_server_host.gd")
 const ClientIdentityStore = preload("res://scripts/ui/client_identity_store.gd")
 const LaunchArgs = preload("res://scripts/core/launch_args.gd")
+const ReplayModal = preload("res://scripts/ui/components/replay_modal.gd")
+const TableMatchState = preload("res://scripts/ui/table_match_state.gd")
 
 const DEFAULT_PORT := 27960
 const DEFAULT_HOST := "127.0.0.1"
@@ -20,6 +22,7 @@ var local_server: Node = null
 @onready var table_screen: Control = $TableScreen
 var _ping_timer: Timer
 var _leave_timer: Timer
+var _join_timer: Timer
 var _player_name := ""
 var _player_id := ""
 var _session_token := ""
@@ -29,6 +32,11 @@ var _launch_args: Dictionary = {}
 var _identity_account := ""
 var _house_scope_enabled := false
 var _house_id := ""
+var _replay_overlay: Control = null
+var _replay_archive: Dictionary = {}
+var _live_state: Dictionary = {}
+var _replay_step := 0
+var _replay_viewer_seat := -1
 
 
 func _ready() -> void:
@@ -65,6 +73,8 @@ func _ready() -> void:
 	client.reconnected.connect(_on_reconnected)
 	client.reconnect_failed.connect(_on_reconnect_failed)
 
+	lobby.replay_requested.connect(open_replay_archive)
+	table_screen.replay_requested.connect(open_replay_archive)
 	lobby.submitted.connect(_on_lobby_submit)
 	lobby.settings_requested.connect(_open_lobby_settings)
 	lobby.house_scope_changed.connect(_on_house_scope_changed)
@@ -79,12 +89,22 @@ func _ready() -> void:
 	table_screen.action_requested.connect(func(body: Dictionary) -> void: client.send_action(body))
 	table_screen.appearance_changed.connect(_apply_appearance)
 	table_screen.leave_requested.connect(_on_leave_pressed)
+	table_screen.replay_view_requested.connect(_on_replay_viewer_changed)
 
 	_ping_timer = Timer.new()
 	_ping_timer.wait_time = 2.0
 	_ping_timer.autostart = true
 	_ping_timer.timeout.connect(_ping_if_connected)
 	add_child(_ping_timer)
+
+	_join_timer = Timer.new()
+	_join_timer.one_shot = true
+	_join_timer.wait_time = GameClient.RECONNECT_TIMEOUT_MS / 1000.0
+	_join_timer.timeout.connect(func() -> void:
+		client.disconnect_from()
+		lobby.set_status("连接 %s:%d 超时，请检查服务器地址和端口，或选择本机开服并加入" % [_last_host, _last_port], true)
+	)
+	add_child(_join_timer)
 
 	_leave_timer = Timer.new()
 	_leave_timer.one_shot = true
@@ -98,6 +118,75 @@ func _ready() -> void:
 
 func _open_lobby_settings() -> void:
 	table_screen.open_lobby_settings(_lobby_settings)
+
+
+func open_replay_archive(archive: Dictionary) -> void:
+	if archive.is_empty() or not _replay_archive.is_empty():
+		return
+	_live_state = table_screen.state if table_screen.visible else {}
+	table_screen.close_modal()
+	table_screen._collapse_rails()
+	_replay_archive = TableMatchState.prepare_archive(archive)
+	_replay_step = 0
+	_replay_viewer_seat = _first_archive_seat(archive)
+	lobby.visible = false
+	table_screen.visible = true
+	var overlay := ReplayModal.new()
+	overlay.name = "ReplayControls"
+	overlay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	overlay.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	overlay.custom_minimum_size = Vector2(0, 58)
+	overlay.theme = UiTheme.make_theme()
+	overlay.close_requested.connect(close_replay_archive)
+	overlay.step_changed.connect(_on_replay_step_changed)
+	overlay.viewer_changed.connect(_on_replay_viewer_changed)
+	var root_box := table_screen.get_node("PageMargin/Root") as VBoxContainer
+	root_box.add_child(overlay)
+	root_box.move_child(overlay, root_box.get_node("HandPanel").get_index())
+	_replay_overlay = overlay
+	overlay.render_controls(_replay_archive)
+
+
+func close_replay_archive() -> void:
+	if _replay_archive.is_empty():
+		return
+	table_screen.close_modal()
+	table_screen._collapse_rails()
+	if is_instance_valid(_replay_overlay):
+		_replay_overlay.hide()
+		_replay_overlay.queue_free()
+	_replay_overlay = null
+	_replay_archive = {}
+	_replay_step = 0
+	_replay_viewer_seat = -1
+	table_screen.visible = not _live_state.is_empty()
+	lobby.visible = not table_screen.visible
+	if table_screen.visible:
+		table_screen.update_state(_live_state)
+	else:
+		table_screen.state = {}
+	_live_state = {}
+
+
+func _first_archive_seat(archive: Dictionary) -> int:
+	for player in archive.get("players", []):
+		if typeof(player) == TYPE_DICTIONARY:
+			return int(player.get("seat", -1))
+	return -1
+
+
+func _on_replay_step_changed(step: int) -> void:
+	_replay_step = step
+	if not _replay_archive.is_empty():
+		table_screen.update_state(TableMatchState.from_archive(_replay_archive, _replay_step, _replay_viewer_seat))
+
+
+func _on_replay_viewer_changed(seat: int) -> void:
+	_replay_viewer_seat = seat
+	if is_instance_valid(_replay_overlay):
+		_replay_overlay.select_seat(seat)
+	if not _replay_archive.is_empty():
+		table_screen.update_state(TableMatchState.from_archive(_replay_archive, _replay_step, _replay_viewer_seat))
 
 
 func _on_house_scope_changed(enabled: bool, house_id: String) -> void:
@@ -153,6 +242,7 @@ func _restart_music() -> void:
 # ---------------------------------------------------------------------------
 
 func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
+	_join_timer.stop()
 	_player_name = str(body.get("name", "玩家"))
 	_last_host = str(body.get("host", DEFAULT_HOST))
 	_last_port = int(body.get("port", DEFAULT_PORT))
@@ -174,6 +264,7 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 		"mode": str(body.get("mode", "classic3")),
 		"testMode": bool(body.get("testMode", false)),
 		"debug": bool(body.get("debug", false)),
+		"spectate": bool(body.get("spectate", false)),
 		"scope": str(body.get("scope", "standalone")),
 		"houseId": str(body.get("houseId", "")),
 	}
@@ -181,6 +272,7 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 	if connect_error != OK:
 		lobby.set_status("无法连接 %s:%d：%s" % [_last_host, _last_port, error_string(connect_error)], true)
 		return
+	_join_timer.start()
 	lobby.set_status("正在连接 %s:%d ……" % [_last_host, _last_port])
 
 
@@ -239,6 +331,7 @@ func _on_connected() -> void:
 
 
 func _on_connect_failed(reason: String) -> void:
+	_join_timer.stop()
 	lobby.set_status(reason, true)
 
 
@@ -262,19 +355,29 @@ func _on_reconnect_failed(reason: String) -> void:
 
 
 func _on_joined(payload: Dictionary) -> void:
+	_join_timer.stop()
+	close_replay_archive()
 	_session_token = str(payload.get("sessionToken", ""))
 	_save_identity()
 	_lobby_settings.close()
 	lobby.visible = false
 	table_screen.visible = true
 	table_screen.update_state(payload.get("state", {}))
-	table_screen.set_status_line("已进入房间 %s，座位 %d" % [
-		str(payload.get("roomCode", "")), int(payload.get("seat", 0)) + 1,
-	])
+	if bool(payload.get("spectator", false)):
+		if bool(payload.get("spectatorPending", false)):
+			table_screen.set_status_line("已申请观战房间 %s，等待房内玩家同意" % str(payload.get("roomCode", "")))
+		else:
+			table_screen.set_status_line("已进入房间 %s，正在观战对局" % str(payload.get("roomCode", "")))
+	else:
+		table_screen.set_status_line("已进入房间 %s，座位 %d" % [
+			str(payload.get("roomCode", "")), int(payload.get("seat", 0)) + 1,
+		])
 
 
 func _on_state(state: Dictionary) -> void:
-	if table_screen.visible:
+	if not _replay_archive.is_empty():
+		_live_state = state
+	elif table_screen.visible:
 		table_screen.update_state(state)
 
 
@@ -288,6 +391,7 @@ func _on_action_error(action: String, message: String, details: Dictionary) -> v
 
 func _on_server_error(message: String, _status_code: int, action: String) -> void:
 	if not table_screen.visible:
+		_join_timer.stop()
 		lobby.set_status(message, true)
 	elif action == "":
 		table_screen.set_status_line(message, true)
@@ -310,6 +414,9 @@ func _on_latency(ms: int) -> void:
 
 
 func _on_leave_pressed() -> void:
+	if not _replay_archive.is_empty():
+		close_replay_archive()
+		return
 	_leave_timer.start()
 	client.leave()
 
@@ -320,6 +427,8 @@ func _force_back_to_lobby() -> void:
 
 
 func _back_to_lobby(message: String, is_error: bool) -> void:
+	_live_state = {}
+	close_replay_archive()
 	table_screen.close_modal()
 	table_screen.visible = false
 	table_screen.get_play_voice().reset_session()

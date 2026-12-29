@@ -51,6 +51,7 @@ static func build(input: Dictionary) -> Dictionary:
 
 	var seats: Array = input.get("seats", [])
 	var hands: Array = input.get("hands", [])
+	var initial_hands: Array = input.get("initialHands", [])
 	var players: Dictionary = input.get("players", {})
 	var landlord_seats: Array = input.get("landlordSeats", [])
 	var landlord_entitlements: Array = input.get("landlordEntitlements", [])
@@ -88,9 +89,13 @@ static func build(input: Dictionary) -> Dictionary:
 		})
 
 	var mode: Dictionary = input.get("mode", {})
+	var archived_at := int(input.get("archivedAt", 0))
+	var room_code := str(input.get("roomCode", ""))
 	return {
+		"archiveId": "%s:%d:%d" % [room_code, round_number, archived_at],
+		"favorite": false,
 		"round": round_number,
-		"archivedAt": input.get("archivedAt", 0),
+		"archivedAt": archived_at,
 		"mode": {
 			"id": mode["id"],
 			"name": mode["name"],
@@ -107,5 +112,6 @@ static func build(input: Dictionary) -> Dictionary:
 		"players": archived_players,
 		"events": events,
 		"remainingHands": build_remaining_hands(seats, hands, players, landlord_seats),
+		"initialHands": initial_hands.duplicate(true),
 		"historyText": events.map(func(entry): return str(entry["text"])),
 	}

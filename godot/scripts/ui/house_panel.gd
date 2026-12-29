@@ -9,6 +9,7 @@ const HouseModel = preload("res://scripts/house/house_model.gd")
 const HouseStore = preload("res://scripts/house/house_store.gd")
 const IdentityStore = preload("res://scripts/house/house_identity_store.gd")
 const HouseCrypto = preload("res://scripts/house/house_crypto.gd")
+const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 
 @onready var _account_name_input: LineEdit = %HouseAccountNameInput
 @onready var _password_input: LineEdit = %HousePasswordInput
@@ -19,6 +20,7 @@ const HouseCrypto = preload("res://scripts/house/house_crypto.gd")
 @onready var _status: Label = %HouseStatus
 @onready var _members_heading: Label = %MembersHeading
 @onready var _members: VBoxContainer = %HouseMembers
+@onready var _members_button: Button = %MembersButton
 @onready var _invite_label: Label = %HouseInviteLabel
 @onready var _create_button: Button = %HouseCreateButton
 @onready var _register_button: Button = %HouseRegisterButton
@@ -57,6 +59,7 @@ func _ready() -> void:
 	_accept_invite_button.pressed.connect(_accept_invite)
 	_import_button.pressed.connect(_open_import_dialog)
 	_export_button.pressed.connect(_open_export_dialog)
+	_members_button.pressed.connect(_show_members_window)
 	visible = false
 	_invite_button.visible = false
 	_set_account_controls_visible(false)
@@ -403,7 +406,8 @@ func _on_file_selected(path: String) -> void:
 
 func _refresh() -> void:
 	_members_heading.visible = not _house.is_empty()
-	_members.visible = not _house.is_empty()
+	_members_button.visible = not _house.is_empty()
+	_members.visible = false
 	_members.get_children().map(func(child): child.queue_free())
 	_invite_label.text = "暂无邀请代码"
 	if _house.is_empty():
@@ -415,6 +419,50 @@ func _refresh() -> void:
 		label.text = "%s · %s" % [str(member.get("displayName", "成员")), str(member.get("role", "member"))]
 		_members.add_child(label)
 	_refresh_buttons()
+
+
+func _show_members_window() -> void:
+	if _house.is_empty():
+		return
+	var popup := PopupPanel.new()
+	popup.name = "HouseMembersPopup"
+	var viewport_size := get_viewport_rect().size
+	var popup_size := Vector2(minf(viewport_size.x * 0.72, 760.0), minf(viewport_size.y * 0.76, 560.0))
+	popup.size = popup_size
+	popup.custom_minimum_size = popup_size
+	popup.theme = UiTheme.make_theme()
+	popup.add_theme_stylebox_override("panel", popup.theme.get_stylebox("panel", "TableModalPanel"))
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_bottom", 16)
+	popup.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	margin.add_child(box)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	box.add_child(header)
+	var heading := UiTheme.make_label("♙  %s · %d 名成员" % [str(_house.get("name", "牌室")), _house.get("members", []).size()], 16, UiTheme.TABLE_TEXT)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(heading)
+	var close_button := UiTheme.make_table_button("×", "text")
+	close_button.tooltip_text = "关闭成员列表"
+	close_button.pressed.connect(popup.hide)
+	header.add_child(close_button)
+	box.add_child(HSeparator.new())
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(scroll)
+	var member_box := VBoxContainer.new()
+	member_box.add_theme_constant_override("separation", 6)
+	scroll.add_child(member_box)
+	for member in _house.get("members", []):
+		var label := UiTheme.make_label("♟  %s · %s" % [str(member.get("displayName", "成员")), str(member.get("role", "member"))], 14, UiTheme.TABLE_TEXT)
+		member_box.add_child(label)
+	add_child(popup)
+	popup.popup_centered()
 
 
 func _refresh_buttons() -> void:

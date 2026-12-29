@@ -3,6 +3,7 @@ extends RefCounted
 
 const RoundArchive = preload("res://scripts/game/round_archive.gd")
 const RoundSettlement = preload("res://scripts/game/round_settlement.gd")
+const Room = preload("res://scripts/room/room.gd")
 
 
 static func title() -> String:
@@ -77,4 +78,21 @@ static func run(t) -> bool:
 	t.eq(typeof(archive["remainingHands"][0]["cards"][0]), TYPE_DICTIONARY, "归档卡牌是纯字典")
 	t.eq(archive["remainingHands"][0]["cards"][0]["display"], hand0[0].display, "归档卡牌保留牌面")
 	t.eq(archive["settlement"], settlement, "归档结算内容一致")
+	t.eq(archive["archiveId"], ":3:12345", "归档生成稳定牌谱 ID")
+	t.eq(archive["favorite"], false, "新归档默认未收藏")
+	_archive_retention(t)
 	return true
+
+
+static func _archive_retention(t) -> void:
+	var room := Room.new("R1", "classic3")
+	room.replayLimit = 2
+	room.append_round_archive({"archiveId": "a1", "round": 1, "archivedAt": 1, "favorite": false})
+	room.append_round_archive({"archiveId": "a2", "round": 2, "archivedAt": 2, "favorite": true})
+	room.append_round_archive({"archiveId": "a3", "round": 3, "archivedAt": 3, "favorite": false})
+	t.eq(room.roundArchives.size(), 2, "服务器按上限裁剪普通牌谱")
+	t.eq(room.roundArchives[0]["archiveId"], "a2", "收藏牌谱保留")
+	t.ok(room.toggle_archive_favorite("a3", true), "牌谱可以收藏")
+	room.append_round_archive({"archiveId": "a4", "round": 4, "archivedAt": 4, "favorite": false})
+	t.eq(room.roundArchives.size(), 2, "收藏牌谱不受普通上限裁剪")
+	t.ok(room.roundArchives.any(func(item): return item["archiveId"] == "a3"), "新收藏牌谱保留")

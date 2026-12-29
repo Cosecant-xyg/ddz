@@ -6,9 +6,11 @@ signal effects_changed(percent: int)
 signal auto_hint_changed(enabled: bool)
 signal test_config_submitted(config: Dictionary)
 signal appearance_changed(refresh_assets: bool)
+signal replay_limit_changed(limit: int)
 
 const Store = preload("res://scripts/ui/art_asset_store.gd")
 const TableTestConfigView = preload("res://scripts/ui/table_test_config_view.gd")
+const ReplayArchiveStore = preload("res://scripts/ui/replay_archive_store.gd")
 
 @onready var _tabs: TabContainer = %SettingsTabs
 @onready var _volume_slider: HSlider = %VolumeSlider
@@ -19,6 +21,7 @@ const TableTestConfigView = preload("res://scripts/ui/table_test_config_view.gd"
 @onready var _auto_hint_check: Button = %AutoHintCheck
 @onready var _test_panel: PanelContainer = %TestPanel
 @onready var _test_box: VBoxContainer = %TestBox
+@onready var _replay_limit_option: OptionButton = %ReplayLimitOption
 
 
 var _rendering := false
@@ -35,6 +38,11 @@ func _ready() -> void:
 	_effects_slider.value_changed.connect(_on_effects_slider_changed)
 	_auto_hint_check.set_pressed_no_signal(false)
 	_auto_hint_check.toggled.connect(_on_auto_hint_toggled)
+	for limit in [10, 25, 50, 100, 200, 500]:
+		_replay_limit_option.add_item("%d 局" % limit)
+		_replay_limit_option.set_item_metadata(_replay_limit_option.item_count - 1, limit)
+	_replay_limit_option.item_selected.connect(_on_replay_limit_selected)
+	_refresh_replay_limit_option()
 	%InvertNameEmphasis.set_pressed_no_signal(Store.invert_name_emphasis())
 	%InvertNameEmphasis.toggled.connect(_on_invert_name_emphasis_toggled)
 	%AppearanceSettings.changed.connect(appearance_changed.emit)
@@ -79,6 +87,7 @@ func render(
 	_effects_slider.set_value_no_signal(float(clampi(effects_percent, 0, 100)))
 	_effects_value_label.text = "%d%%" % int(_effects_slider.value)
 	_auto_hint_check.set_pressed_no_signal(auto_hint_enabled)
+	_refresh_replay_limit_option()
 	%InvertNameEmphasis.set_pressed_no_signal(Store.invert_name_emphasis())
 	_rendering = false
 	set_latency(latency_ms)
@@ -139,6 +148,21 @@ func _on_invert_name_emphasis_toggled(enabled: bool) -> void:
 func _on_auto_hint_toggled(enabled: bool) -> void:
 	if not _rendering:
 		auto_hint_changed.emit(enabled)
+
+
+func _refresh_replay_limit_option() -> void:
+	if _replay_limit_option == null:
+		return
+	var limit := ReplayArchiveStore.get_limit()
+	for index in _replay_limit_option.item_count:
+		if int(_replay_limit_option.get_item_metadata(index)) == limit:
+			_replay_limit_option.select(index)
+			return
+
+
+func _on_replay_limit_selected(index: int) -> void:
+	var limit := ReplayArchiveStore.set_limit(int(_replay_limit_option.get_item_metadata(index)))
+	replay_limit_changed.emit(limit)
 
 
 func is_auto_hint_enabled() -> bool:

@@ -5,21 +5,28 @@ const DEFAULT_PATH := "user://mfl_house.json"
 
 
 static func save_house(house: Dictionary, path: String = DEFAULT_PATH) -> Error:
-	var temporary := path + ".tmp"
+	var target := ProjectSettings.globalize_path(path)
+	var temporary := target + ".tmp"
+	var parent := target.get_base_dir()
+	if not DirAccess.dir_exists_absolute(parent):
+		var mkdir_error := DirAccess.make_dir_recursive_absolute(parent)
+		if mkdir_error != OK:
+			return mkdir_error
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
 	file.store_string(JSON.stringify(house, "\t"))
 	file.close()
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
-	return DirAccess.rename_absolute(temporary, path)
+	if FileAccess.file_exists(target):
+		DirAccess.remove_absolute(target)
+	return DirAccess.rename_absolute(temporary, target)
 
 
 static func load_house(path: String = DEFAULT_PATH) -> Dictionary:
-	if not FileAccess.file_exists(path):
+	var target := ProjectSettings.globalize_path(path)
+	if not FileAccess.file_exists(target):
 		return {}
-	var file := FileAccess.open(path, FileAccess.READ)
+	var file := FileAccess.open(target, FileAccess.READ)
 	if file == null:
 		return {}
 	var parsed: Variant = JSON.parse_string(file.get_as_text())

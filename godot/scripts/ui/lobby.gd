@@ -1,6 +1,7 @@
 extends Control
 ## 加入房间界面：节点结构位于 lobby.tscn，脚本只负责数据绑定与网络参数提交。
 
+signal replay_requested(archive: Dictionary)
 signal submitted(body: Dictionary, host_local: bool)
 signal settings_requested
 signal house_scope_changed(enabled: bool, house_id: String)
@@ -8,6 +9,7 @@ signal house_server_request(action: String, body: Dictionary)
 
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const ReplayArchiveStore = preload("res://scripts/ui/replay_archive_store.gd")
 const Modes = preload("res://scripts/core/modes.gd")
 const MAX_FORM_WIDTH := 760.0
 const FORM_SCROLL_MARGIN := 20.0
@@ -19,6 +21,7 @@ const FORM_SCROLL_MARGIN := 20.0
 @onready var _mode_select: OptionButton = %ModeSelect
 @onready var _experimental_ai: Button = %ExperimentalAI
 @onready var _debug_check: Button = %DebugCheck
+@onready var _watch_ai: Button = %WatchAI
 @onready var _host_input: LineEdit = %HostInput
 @onready var _port_input: SpinBox = %PortInput
 @onready var _mode_hint: Label = %ModeHint
@@ -45,6 +48,7 @@ func _ready() -> void:
 	_join_button.pressed.connect(func() -> void: _submit(false))
 	_host_button.pressed.connect(func() -> void: _submit(true))
 	%SettingsButton.pressed.connect(settings_requested.emit)
+	%ReplayButton.pressed.connect(_show_replay_browser)
 	_house_button.pressed.connect(_toggle_house_panel)
 	_house_panel.scope_changed.connect(_on_house_scope_changed)
 	_house_panel.server_endpoint_changed.connect(func(host: String, port: int) -> void:
@@ -138,6 +142,7 @@ func set_status(text: String, is_error: bool = false) -> void:
 	if not is_node_ready():
 		return
 	_status.text = text
+	%PageScroll.ensure_control_visible.call_deferred(_status)
 	_status.theme_type_variation = &"TableAccentTag" if is_error else &"TableTag"
 
 
@@ -164,6 +169,7 @@ func _submit(host_local: bool) -> void:
 		"mode": str(Modes.public_mode_ids()[maxi(0, _mode_select.selected)]),
 		"experimentalAI": _selected_experimental_ai(),
 		"debug": _debug_check.button_pressed,
+		"spectate": _watch_ai.button_pressed,
 		"scope": "house" if _house_scope_enabled else "standalone",
 		"houseId": _house_id if _house_scope_enabled else "",
 	}
@@ -187,6 +193,118 @@ func _refresh_mode_hint() -> void:
 		int(mode["farmerHandCount"]),
 		group_text,
 	]
+
+
+func _show_replay_browser() -> void:
+	var popup := PopupPanel.new()
+	popup.name = "ReplayBrowserPopup"
+	var viewport_size := get_viewport_rect().size
+	var popup_size := Vector2(minf(viewport_size.x * 0.92, 1180.0), minf(viewport_size.y * 0.88, 780.0))
+	popup.size = popup_size
+	popup.min_size = Vector2i(popup_size)
+	popup.popup_hide.connect(popup.queue_free)
+	popup.theme = UiTheme.make_theme()
+	popup.add_theme_stylebox_override("panel", popup.theme.get_stylebox("panel", "TableModalPanel"))
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_bottom", 16)
+	popup.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	margin.add_child(box)
+	var header := HBoxContainer.new()
+	box.add_child(header)
+	var title := UiTheme.make_label("牌谱", 22, UiTheme.TABLE_TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	var close := UiTheme.make_table_button("×", "text")
+	close.tooltip_text = "关闭牌谱"
+	close.pressed.connect(popup.hide)
+	header.add_child(close)
+	var tabs_margin := MarginContainer.new()
+	tabs_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for side in ["left", "top", "right", "bottom"]:
+		tabs_margin.add_theme_constant_override("margin_" + side, 14)
+	box.add_child(tabs_margin)
+	var tabs := TabContainer.new()
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tabs.theme_type_variation = &"TableTabs"
+	tabs_margin.add_child(tabs)
+	var recent := _make_replay_archive_page(ReplayArchiveStore.load_all().filter(func(item): return not bool(item.get("favorite", false))), popup)
+	recent.name = "Recent"
+	recent.set_meta("tab_title", "近期牌谱")
+	tabs.add_child(recent)
+	var favorites := _make_replay_archive_page(ReplayArchiveStore.load_all().filter(func(item): return bool(item.get("favorite", false))), popup)
+	favorites.name = "Favorites"
+	favorites.set_meta("tab_title", "收藏牌谱")
+	tabs.add_child(favorites)
+	add_child(popup)
+	popup.popup_centered()
+	tabs.set_tab_title(0, "近期牌谱")
+	tabs.set_tab_title(1, "收藏牌谱")
+
+
+func _make_replay_archive_page(archives: Array, popup: PopupPanel) -> Control:
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 8)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
+	if archives.is_empty():
+		list.add_child(UiTheme.make_label("暂无牌谱", 14, UiTheme.TABLE_MUTED))
+		return page
+	for archive in archives:
+		var row := PanelContainer.new()
+		row.theme_type_variation = &"TableInfoPanel"
+		var row_box := HBoxContainer.new()
+		row_box.add_theme_constant_override("separation", 8)
+		row.add_child(row_box)
+		var info := UiTheme.make_label("第 %d 局 · %s" % [int(archive.get("round", 0)), str(archive.get("mode", {}).get("name", "牌局"))], 14, UiTheme.TABLE_TEXT)
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row_box.add_child(info)
+		var replay := UiTheme.make_table_button("▶", "primary")
+		replay.tooltip_text = "打开牌谱回放"
+		replay.pressed.connect(func() -> void: _show_archive_replay(archive, popup))
+		row_box.add_child(replay)
+		var favorite := UiTheme.make_table_button("☆" if not bool(archive.get("favorite", false)) else "★", "outline")
+		favorite.tooltip_text = "收藏牌谱" if not bool(archive.get("favorite", false)) else "取消收藏"
+		favorite.pressed.connect(func() -> void:
+			ReplayArchiveStore.update_archive(str(archive.get("archiveId", "")), func(item): item["favorite"] = not bool(item.get("favorite", false)))
+			popup.hide()
+			_show_replay_browser()
+		)
+		row_box.add_child(favorite)
+		var remove := UiTheme.make_table_button("×", "text")
+		remove.tooltip_text = "删除牌谱"
+		remove.pressed.connect(func() -> void: _confirm_delete_archive(archive, popup))
+		row_box.add_child(remove)
+		list.add_child(row)
+	return page
+
+
+func _show_archive_replay(archive: Dictionary, popup: PopupPanel) -> void:
+	popup.hide()
+	replay_requested.emit(archive)
+
+
+func _confirm_delete_archive(archive: Dictionary, popup: PopupPanel) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "删除牌谱"
+	dialog.dialog_text = "确定删除第 %d 局牌谱吗？删除后无法从本地牌谱列表恢复。" % int(archive.get("round", 0))
+	dialog.confirmed.connect(func() -> void:
+		ReplayArchiveStore.delete_archive(str(archive.get("archiveId", "")))
+		dialog.queue_free()
+		popup.hide()
+		_show_replay_browser()
+	)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered()
 
 
 func _mode_option_text(mode: Dictionary) -> String:

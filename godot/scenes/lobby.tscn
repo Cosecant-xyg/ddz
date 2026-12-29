@@ -61,6 +61,17 @@ theme_type_variation = &"TableOutlineButton"
 text = "牌室"
 theme_override_font_sizes/font_size = 18
 
+[node name="ReplayButton" type="Button" parent="PageMargin/Page"]
+
+unique_name_in_owner = true
+custom_minimum_size = Vector2(128, 42)
+layout_mode = 2
+size_flags_horizontal = 8
+theme_type_variation = &"TableOutlineButton"
+text = "牌谱"
+tooltip_text = "查看近期和收藏牌谱"
+theme_override_font_sizes/font_size = 18
+
 [node name="PageScroll" type="ScrollContainer" parent="PageMargin/Page"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -200,6 +211,15 @@ text = "调试者模式"
 tooltip_text = "可查看其他 AI 手牌"
 theme_override_font_sizes/font_size = 18
 
+[node name="WatchAI" type="Button" parent="PageMargin/Page/PageScroll/Content/Form/FormContent/ToggleRow"]
+toggle_mode = true
+theme_type_variation = &"TableToggleButton"
+unique_name_in_owner = true
+layout_mode = 2
+text = "观战对局"
+tooltip_text = "加入房间后申请观战，玩家对局需要房内所有人类玩家同意"
+theme_override_font_sizes/font_size = 18
+
 [node name="ExperimentalOptions" type="HBoxContainer" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
 unique_name_in_owner = true
 visible = false
@@ -224,7 +244,7 @@ toggle_mode = true
 button_pressed = true
 theme_type_variation = &"TableToggleButton"
 theme_override_font_sizes/font_size = 18
-text = "V4"
+text = "V4 fix-1"
 
 [node name="NetworkLabel" type="Label" parent="PageMargin/Page/PageScroll/Content/Form/FormContent"]
 layout_mode = 2

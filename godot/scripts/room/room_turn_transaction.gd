@@ -96,6 +96,7 @@ static func commit_play(room, player: Dictionary, cards: Array, combo: Dictionar
 		"role": "地主" if room.is_landlord_seat(seat) else "农民",
 		"comboLabel": combo["label"],
 		"cardText": Cards.format_cards(cards),
+		"cards": Cards.cards_to_dicts(cards),
 	})
 	if combo["type"] == "bomb":
 		room.bombCount += 1
@@ -129,7 +130,12 @@ static func commit_pass(room, player: Dictionary, reason: String = "") -> void:
 	room.push_history("%s %s" % [
 		str(player["name"]),
 		reason if not reason.is_empty() else "选择不要",
-	])
+	], {
+		"type": "pass",
+		"seat": seat,
+		"name": player["name"],
+		"role": "地主" if room.is_landlord_seat(seat) else "农民",
+	})
 	if pass_plan["trickEnded"]:
 		room.currentCombo = null
 		room.currentCards = []

@@ -12,7 +12,12 @@ func render_loading() -> void:
 	add_child(UiTheme.make_label("正在读取历史对局……", 13, UiTheme.TABLE_MUTED))
 
 
-func render(archives: Array, room_players: Array) -> void:
+func render(
+		archives: Array,
+		room_players: Array,
+		favorite_handler: Callable = Callable(),
+		replay_handler: Callable = Callable()
+) -> void:
 	_clear()
 	var sorted: Array = archives.duplicate()
 	sorted.sort_custom(func(a, b) -> bool:
@@ -34,7 +39,7 @@ func render(archives: Array, room_players: Array) -> void:
 	add_child(summary)
 	add_child(HSeparator.new())
 	var grid := GridContainer.new()
-	grid.columns = players.size() + 2
+	grid.columns = players.size() + 4
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 5)
 	grid.add_child(_grid_cell("局", UiTheme.TABLE_MUTED))
@@ -43,6 +48,7 @@ func render(archives: Array, room_players: Array) -> void:
 		var head := _grid_cell(str(player["name"]), UiTheme.TABLE_TEXT)
 		head.tooltip_text = "AI" if bool(player["isBot"]) else ("在房间" if bool(player["current"]) else "已离开")
 		grid.add_child(head)
+	grid.add_child(_grid_cell("牌谱", UiTheme.TABLE_MUTED))
 	for archive in sorted:
 		if typeof(archive) != TYPE_DICTIONARY:
 			continue
@@ -60,6 +66,22 @@ func render(archives: Array, room_players: Array) -> void:
 				grid.add_child(_grid_cell("%s%s" % ["+" if value >= 0 else "", ScoreFormat.format_score(value)], color))
 			else:
 				grid.add_child(_grid_cell("—", UiTheme.TABLE_MUTED.darkened(0.25)))
+		var favorite_button := Button.new()
+		favorite_button.text = "取消收藏" if bool(archive.get("favorite", false)) else "收藏"
+		favorite_button.theme_type_variation = &"TableOutlineButton"
+		favorite_button.pressed.connect(func() -> void:
+			if favorite_handler.is_valid():
+				favorite_handler.call(str(archive.get("archiveId", "")), not bool(archive.get("favorite", false))))
+		grid.add_child(favorite_button)
+		var replay_button := Button.new()
+		replay_button.text = "回放"
+		replay_button.theme_type_variation = &"TablePrimaryButton"
+		replay_button.disabled = archive.get("events", []).is_empty()
+		replay_button.tooltip_text = "按事件顺序查看这局牌谱" if not replay_button.disabled else "这局没有可回放的事件"
+		replay_button.pressed.connect(func() -> void:
+			if replay_handler.is_valid():
+				replay_handler.call(archive.duplicate(true)))
+		grid.add_child(replay_button)
 	add_child(grid)
 
 

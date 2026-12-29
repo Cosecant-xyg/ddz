@@ -72,7 +72,13 @@ func save() -> Error:
 	if not loaded:
 		load_state()
 	state["updatedAt"] = Time.get_unix_time_from_system()
-	var temporary := path + ".tmp"
+	var target := ProjectSettings.globalize_path(path)
+	var temporary := target + ".tmp"
+	var parent := target.get_base_dir()
+	if not DirAccess.dir_exists_absolute(parent):
+		var mkdir_error := DirAccess.make_dir_recursive_absolute(parent)
+		if mkdir_error != OK:
+			return mkdir_error
 	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
@@ -80,7 +86,7 @@ func save() -> Error:
 	file.close()
 	# 牌室数据包含密码派生记录和会话令牌，原子替换后仍保持仅服务用户可读。
 	FileAccess.set_unix_permissions(temporary, 384) # 0600
-	var result := DirAccess.rename_absolute(temporary, path)
+	var result := DirAccess.rename_absolute(temporary, target)
 	if result == OK:
 		state_file_stamp = _file_stamp()
 	return result
