@@ -94,10 +94,10 @@ Windows 和 Linux 构建共用 `godot/export_presets.cfg`。请安装 [Godot 4.8
 
 ```powershell
 cd godot
-& 'D:\software\Godot\Godot_v4.5.1-stable_win64_console.exe' --headless --path . --import
-& 'D:\software\Godot\Godot_v4.5.1-stable_win64_console.exe' --headless --path . --script res://tests/run_tests.gd
-& 'D:\software\Godot\Godot_v4.5.1-stable_win64_console.exe' --headless --path . --script res://tests/run_ui_tests.gd
-& 'D:\software\Godot\Godot_v4.5.1-stable_win64_console.exe' --headless --path . --script res://tests/run_net_tests.gd
+godot --headless --path . --import
+godot --headless --path . --script res://tests/run_tests.gd
+godot --headless --path . --script res://tests/run_ui_tests.gd
+godot --headless --path . --script res://tests/run_net_tests.gd
 ```
 
 没有本地 Godot 时，可以直接查看最近的 GitHub Actions 结果：<https://github.com/Cosecant-xyg/ddz/actions>。
@@ -108,14 +108,15 @@ cd godot
 |---|---|
 | `AGENTS.md` | 项目总览、文件地图、协议、维护规则（先读这个） |
 | `NOTICE.md` | 语音来源与 Godot 引擎许可 |
-| `docs/规则基线-已确认.md` | 历史规则基线，现行规则入口及模式以工程大纲为准 |
-| `docs/概率模拟-标准局面.md` | 星炸/王炸概率与平衡参考 |
-| `docs/AI训练-标准局面-v3.md` | 早期 AI 实验记录与当时的指标 |
+| `docs/README.md` | 文档索引，区分当前说明和历史实验 |
+| `docs/当前功能说明.md` | 当前玩法、房间、AI、牌谱、观战和牌室功能 |
+| `docs/牌谱与观战.md` | 牌谱缓存、回放和观战申请流程 |
+| `docs/牌室与专用服务器.md` | 固定牌室、账号流程和服务器管理 |
 | `docs/GIT-协作指南.md` | Git 日常协作与提交前检查 |
 
 ## 牌室与专用服务器
 
-牌室基础层已经加入 Godot 主工程，并接入大厅中的“牌室”面板。它支持没有固定成员上限的动态牌室、一次性邀请、账号与设备身份、独立/匿名/牌室房间作用域，以及多人对局的待确认记录。当前可以在游戏内创建或读取本地牌室、分别设置牌室名称和账号昵称、查看成员、生成或接受邀请、导入/导出牌室文件并选择牌室房间模式。现有独立模式继续保持原有入口，离线同步和正式牌室数据合并将在后续阶段接入。
+牌室基础层已经加入 Godot 主工程，并接入大厅中的“牌室”面板。专用服务器对应一个固定牌室，客户端先连接服务器并显示服务端返回的牌室名称，再登录或注册账号。注册需要二次确认密码和服务端发行的邀请码，客户端不能创建云端牌室或发行邀请码。牌室支持动态成员、一次性邀请、账号与设备身份、独立/匿名/牌室房间作用域，以及多人对局的待确认记录。
 
 专用服务器支持 `--server=27960 --compute=server`。`--compute=assisted` 开启可选志愿计算节点，服务器仍保留本地 AI 兜底。`--data=/var/lib/mfl-ddz/house-server.json` 可指定服务器持久化文件。服务器管理协议提供账号挑战登录、牌室邀请、对局事件审计、计算任务租约、健康检查和备份基础接口。经济系统暂未定义具体规则，服务器已经保留不可变账本扩展字段与审计事件。
 
