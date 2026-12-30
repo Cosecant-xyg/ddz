@@ -47,9 +47,11 @@ static func plan_preview(room: Room, now_ms: int, delay_ms: int) -> Variant:
 static func can_auto_restart(room: Room) -> bool:
 	if room.phase != "ended":
 		return false
-	var host_seat := room.seat_of(room.hostId) if room.hostId != null else -1
-	if host_seat < 0 or not room.keepAutoPlaySeats.has(host_seat):
-		return false
+	# 纯 AI 观战模式没有可操作的房主托管开关，结束后应继续保持全 AI 对局。
+	if not room.is_pure_ai_match():
+		var host_seat := room.seat_of(room.hostId) if room.hostId != null else -1
+		if host_seat < 0 or not room.keepAutoPlaySeats.has(host_seat):
+			return false
 	var required := int(room.mode_of()["playerCount"])
 	return room.player_count() == required \
 		and room.connected_count() == required \

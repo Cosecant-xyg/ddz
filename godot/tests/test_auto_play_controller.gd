@@ -108,10 +108,19 @@ static func _restart_eligibility(t) -> void:
 	room.keepAutoPlaySeats = {0: true}
 	t.eq(AutoPlayController.can_auto_restart(room), true, "结束且满员在线可自动重开")
 	t.eq(AutoPlayController.auto_restart_deadline(room, 1000, 5000), 6000, "自动重开截止时间")
+	# 纯 AI 观战模式没有房主保持托管集合，也应在 5 秒后自动开始下一局。
+	room.aiOnlyMode = true
+	for player in room.players.values():
+		player["isBot"] = true
+	room.keepAutoPlaySeats.clear()
+	t.eq(AutoPlayController.can_auto_restart(room), true, "纯 AI 观战结束后可自动重开")
 	room.players["p1"]["connected"] = false
 	t.eq(AutoPlayController.can_auto_restart(room), false, "有玩家离线不得自动重开")
 	t.eq(AutoPlayController.auto_restart_deadline(room, 1000, 5000), 0, "无资格时截止时间为零")
 	room.players["p1"]["connected"] = true
+	room.aiOnlyMode = false
+	for player in room.players.values():
+		player["isBot"] = false
 	room.keepAutoPlaySeats.clear()
 	t.eq(AutoPlayController.can_auto_restart(room), false, "主机未保持托管不得自动重开")
 	room.phase = "playing"

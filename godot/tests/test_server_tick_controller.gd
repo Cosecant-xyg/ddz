@@ -99,3 +99,18 @@ static func _auto_restart(t) -> void:
 	t.ok(room.phase != "ended", "自动重开进入新局")
 	t.eq(room.round, 1, "自动重开局数递增")
 	t.eq(room.autoRestartAt, 0, "自动重开状态已清理")
+
+	var pure_ai_rooms := {}
+	var pure_ai_scheduler := ServerTickScheduler.new()
+	pure_ai_scheduler.measurement_now_ms = 1000
+	var pure_ai_room := _room("TICKPURE", true)
+	pure_ai_room.aiOnlyMode = true
+	pure_ai_room.phase = "ended"
+	pure_ai_rooms[pure_ai_room.code] = pure_ai_room
+	t.eq(pure_ai_scheduler.schedule_auto_restart(pure_ai_room), true, "纯 AI 观战结束后自动排程")
+	var pure_ai_broadcasts: Array = []
+	var pure_ai_stats := ServerTickController.run(
+		pure_ai_rooms, pure_ai_scheduler, 6001, func(target, _now = -1): pure_ai_broadcasts.append(target),
+	)
+	t.eq(pure_ai_stats["autoRestarts"], 1, "纯 AI 观战到点执行自动重开")
+	t.eq(pure_ai_room.round, 1, "纯 AI 观战自动重开局数递增")
