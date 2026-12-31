@@ -10,6 +10,7 @@ signal house_server_request(action: String, body: Dictionary)
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const ReplayArchiveStore = preload("res://scripts/ui/replay_archive_store.gd")
+const OutOfMatchResourceStore = preload("res://scripts/ui/out_of_match_resource_store.gd")
 const Modes = preload("res://scripts/core/modes.gd")
 const MAX_FORM_WIDTH := 760.0
 const FORM_SCROLL_MARGIN := 20.0
@@ -30,10 +31,12 @@ const FORM_SCROLL_MARGIN := 20.0
 @onready var _host_button: Button = %HostButton
 @onready var _house_button: Button = %HouseButton
 @onready var _house_panel = %HousePanel
+@onready var _resource_bar = %LobbyResourceBar
 var _house_scope_enabled := false
 var _house_id := ""
 var _watch_mode := false
 var _join_button_text := ""
+var _resource_account := ""
 
 
 func _ready() -> void:
@@ -62,6 +65,9 @@ func _ready() -> void:
 	_house_panel.server_request.connect(func(action: String, body: Dictionary) -> void: house_server_request.emit(action, body))
 	_refresh_mode_hint()
 	set_watch_mode(false)
+	var resources := OutOfMatchResourceStore.load_resources(
+		OutOfMatchResourceStore.resource_path(_resource_account))
+	_resource_bar.render(resources)
 
 
 func _toggle_house_panel() -> void:
@@ -149,6 +155,22 @@ func set_status(text: String, is_error: bool = false) -> void:
 	_status.text = text
 	%PageScroll.ensure_control_visible.call_deferred(_status)
 	_status.theme_type_variation = &"TableAccentTag" if is_error else &"TableTag"
+
+
+func set_resource_account(account: String) -> void:
+	_resource_account = account.strip_edges()
+	refresh_resources()
+
+
+func refresh_resources() -> void:
+	if _resource_bar == null:
+		return
+	var path := OutOfMatchResourceStore.resource_path(_resource_account)
+	_resource_bar.render(OutOfMatchResourceStore.load_resources(path))
+
+
+func get_resource_bar():
+	return _resource_bar
 
 
 func _selected_experimental_ai() -> Array:

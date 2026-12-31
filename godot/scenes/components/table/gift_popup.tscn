@@ -79,6 +79,7 @@ theme_override_font_sizes/font_size = 10
 text = "魅力值"
 
 [node name="CharmValue" type="Label" parent="Panel/Margin/Layout/ProfilePanel/ProfileRows"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TableLabel"
@@ -149,6 +150,56 @@ theme_type_variation = &"TableOutlineButton"
 theme_override_font_sizes/font_size = 11
 text = "更换头像"
 
+[node name="ExchangePanel" type="PanelContainer" parent="Panel/Margin/Layout"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"TableInfoPanel"
+
+[node name="ExchangeContent" type="VBoxContainer" parent="Panel/Margin/Layout/ExchangePanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ExchangeTitle" type="Label" parent="Panel/Margin/Layout/ExchangePanel/ExchangeContent"]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 10
+text = "积分 ↔ 欢乐豆（1:1）"
+
+[node name="ExchangeRow" type="HBoxContainer" parent="Panel/Margin/Layout/ExchangePanel/ExchangeContent"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ExchangeAmountSpin" type="SpinBox" parent="Panel/Margin/Layout/ExchangePanel/ExchangeContent/ExchangeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(82, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 999999999.0
+value = 100.0
+step = 1.0
+rounded = true
+
+[node name="ScoreToBeansButton" type="Button" parent="Panel/Margin/Layout/ExchangePanel/ExchangeContent/ExchangeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_type_variation = &"TableOutlineButton"
+theme_override_font_sizes/font_size = 10
+text = "积分→豆"
+
+[node name="BeansToScoreButton" type="Button" parent="Panel/Margin/Layout/ExchangePanel/ExchangeContent/ExchangeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 26)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_type_variation = &"TableOutlineButton"
+theme_override_font_sizes/font_size = 10
+text = "豆→积分"
 [node name="GiftBar" type="PanelContainer" parent="Panel/Margin/Layout"]
 unique_name_in_owner = true
 layout_mode = 2

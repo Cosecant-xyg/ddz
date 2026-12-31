@@ -11,6 +11,7 @@ const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const TableNumberFormat = preload("res://scripts/ui/table_number_format.gd")
 const UpdateChecker = preload("res://scripts/ui/update_checker.gd")
 const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
+const OutOfMatchResourceStore = preload("res://scripts/ui/out_of_match_resource_store.gd")
 
 var failures: Array = []
 var _previous_hand_display_mode := ""
@@ -31,6 +32,7 @@ func _initialize() -> void:
 	# SceneTree 的 root 要等第一帧才真正进入场景树，节点只在树上才会触发 _ready。
 	await process_frame
 	_test_theme_fonts()
+	_test_out_of_match_resources()
 	_test_update_checker()
 	await _test_main_scene()
 	await _test_replay_navigation()
@@ -101,6 +103,42 @@ func _test_advanced_job(level: String) -> void:
 	_check(job.result(room, actor).is_empty(), "旧回合的计划不会跨回合复用")
 
 
+func _test_out_of_match_resources() -> void:
+	print("=== 局外资源 ===")
+	var temp_path := ProjectSettings.globalize_path("user://mfl_out_of_match_resources_test.cfg")
+	if FileAccess.file_exists(temp_path):
+		DirAccess.remove_absolute(temp_path)
+	_check(OutOfMatchResourceStore.load_resources(temp_path) == {"beans": 10000, "charm": 1000},
+		"局外资源默认提供欢乐豆和魅力初始值")
+	_check(OutOfMatchResourceStore.save_resources({"beans": 12345, "charm": 7}, temp_path) == OK,
+		"局外资源可以保存到本地存档")
+	_check(OutOfMatchResourceStore.load_resources(temp_path) == {"beans": 12345, "charm": 7},
+		"局外资源保存后可重新读取")
+	var legacy := ConfigFile.new()
+	legacy.set_value("resources", "beans", 321)
+	legacy.set_value("resources", "charm", 0)
+	_check(legacy.save(temp_path) == OK, "可写入旧版零魅力存档")
+	_check(OutOfMatchResourceStore.load_resources(temp_path) == {"beans": 321, "charm": 1000},
+		"旧版零魅力存档升级时补发初始魅力")
+	legacy.set_value("meta", "schemaVersion", OutOfMatchResourceStore.SCHEMA_VERSION)
+	legacy.set_value("resources", "charm", 0)
+	legacy.save(temp_path)
+	_check(OutOfMatchResourceStore.load_resources(temp_path) == {"beans": 321, "charm": 0},
+		"新版明确保存的零魅力不会被迁移覆盖")
+	_check(OutOfMatchResourceStore.save_resources({"beans": 12345, "charm": 7}, temp_path) == OK,
+		"后续资源调整测试恢复固定基线")
+	_check(OutOfMatchResourceStore.adjust_beans(-2345, temp_path)["beans"] == 10000,
+		"欢乐豆支持安全扣减")
+	_check(OutOfMatchResourceStore.adjust_charm(3, temp_path)["charm"] == 10,
+		"魅力支持累计")
+	_check(OutOfMatchResourceStore.adjust_beans(-999999, temp_path)["beans"] == 0,
+		"欢乐豆不会扣成负数")
+	_check(OutOfMatchResourceStore.resource_path("alice") != OutOfMatchResourceStore.resource_path("bob") \
+		and OutOfMatchResourceStore.resource_path("alice").ends_with("alice.cfg"),
+		"不同 --account 使用独立的局外资源存档")
+	if FileAccess.file_exists(temp_path):
+		DirAccess.remove_absolute(temp_path)
+
 func _test_theme_fonts() -> void:
 	var previous := ArtAssetStore.font_mode()
 	ArtAssetStore.set_font_mode(ArtAssetStore.FontMode.READABLE)
@@ -167,6 +205,16 @@ func _test_main_scene() -> void:
 	if lobby != null and table_screen != null:
 		_check(lobby.visible, "主场景默认显示联机登录大厅")
 		_check(not table_screen.visible, "主场景默认不直接进入牌桌")
+		var resource_bar = lobby.get_node("%LobbyResourceBar")
+		var expected_resources: Dictionary = OutOfMatchResourceStore.load_resources(
+			OutOfMatchResourceStore.resource_path(str(main.get("_identity_account")))
+		)
+		_check(resource_bar != null and resource_bar.get_resources() == expected_resources,
+			"大厅在设置左侧显示账号对应的欢乐豆与魅力资源")
+		var top_bar := lobby.get_node("PageMargin/Page/TopBar") as HBoxContainer
+		_check(top_bar != null and resource_bar.get_parent() == top_bar \
+			and resource_bar.get_index() < lobby.get_node("%SettingsButton").get_index(),
+			"局外资源条位于设置按钮左侧")
 		var experimental: Button = lobby.get_node("%ExperimentalAI")
 		_check(not lobby.get_node("%ExperimentalOptions").visible and lobby._selected_experimental_ai().is_empty(), "默认关闭实验 AI")
 		experimental.button_pressed = true
@@ -979,12 +1027,12 @@ func _child_count(node) -> int:
 func _test_room_management_ui() -> void:
 	print("=== 房间管理 UI ===")
 	var server = GameServer.new()
-	var first = server.join({ "roomCode": "", "name": "房主", "playerId": "m1", "mode": "classic3" })
+	var first = server.join({ "roomCode": "", "name": "房主", "playerId": "m1", "mode": "classic3", "charm": 1000, "beans": 10000 })
 	if not bool(first.get("ok", false)):
 		_check(false, "房间管理 UI 建房（%s）" % str(first.get("error", "")))
 		return
 	var code := str(first["roomCode"])
-	server.join({ "roomCode": code, "name": "客人", "playerId": "m2" })
+	server.join({ "roomCode": code, "name": "客人", "playerId": "m2", "charm": 1000, "beans": 10000 })
 	server.handle_action({ "roomCode": code, "playerId": "m1", "action": "addBots" })
 	var room = server.rooms[code]
 	var table = TableScene.instantiate()
@@ -1132,13 +1180,13 @@ func _test_room_management_ui() -> void:
 func _test_feature_panel() -> void:
 	print("=== 功能补齐 ===")
 	var server = GameServer.new()
-	var first = server.join({ "roomCode": "", "name": "甲", "playerId": "f1", "mode": "classic3" })
+	var first = server.join({ "roomCode": "", "name": "甲", "playerId": "f1", "mode": "classic3", "charm": 1000, "beans": 10000 })
 	if not bool(first.get("ok", false)):
 		_check(false, "功能测试建房（%s）" % str(first.get("error", "")))
 		return
 	var code := str(first["roomCode"])
-	server.join({ "roomCode": code, "name": "乙", "playerId": "f2" })
-	server.join({ "roomCode": code, "name": "丙", "playerId": "f3" })
+	server.join({ "roomCode": code, "name": "乙", "playerId": "f2", "charm": 1000, "beans": 10000 })
+	server.join({ "roomCode": code, "name": "丙", "playerId": "f3", "charm": 1000, "beans": 10000 })
 	var start = server.handle_action({ "roomCode": code, "playerId": "f1", "action": "start" })
 	if not bool(start.get("ok", false)):
 		_check(false, "功能测试开局（%s）" % str(start.get("error", "")))
@@ -1420,7 +1468,9 @@ func _test_feature_panel() -> void:
 		var item_button: Button = _find_button(items_row, "臭鸡蛋")
 		_check(item_button != null, "送礼浮层渲染礼物按钮")
 		if item_button != null:
-			_check(item_button.custom_minimum_size.x <= 70.0, "礼物按钮保持紧凑尺寸")
+			_check(item_button.custom_minimum_size.x <= 72.0, "礼物按钮保持紧凑尺寸")
+			_check(item_button.text.contains("魅力") and item_button.tooltip_text.contains("魅力"),
+				"礼物按钮明确标注消耗魅力")
 			item_button.pressed.emit()
 			var gift_body: Dictionary = {}
 			for body in gift_requests:
@@ -1486,6 +1536,46 @@ func _test_feature_panel() -> void:
 					if child is Button and not child.disabled:
 						all_disabled = false
 			_check(all_disabled, "自己的信息浮层中礼物按钮全部禁用")
+			var exchange_panel: PanelContainer = gift_popup.get_exchange_panel()
+			var exchange_spin: SpinBox = gift_popup.get_exchange_amount_spin()
+			var score_to_beans: Button = gift_popup.get_score_to_beans_button()
+			var beans_to_score: Button = gift_popup.get_beans_to_score_button()
+			_check(exchange_panel != null and exchange_panel.visible,
+				"自己的信息浮层显示积分与欢乐豆兑换区")
+			_check(score_to_beans != null and beans_to_score != null and exchange_spin != null,
+				"兑换区提供输入框和双向兑换按钮")
+			if exchange_spin != null and score_to_beans != null and beans_to_score != null:
+				var viewer_id := str(room.seats[int(room.turnSeat)])
+				var viewer_player: Dictionary = room.players[viewer_id]
+				viewer_player["score"] = 100
+				viewer_player["beans"] = 10000
+				viewer_player["charm"] = 1000
+				var exchange_state := State.build_state(room, viewer_id)
+				table.update_state(exchange_state)
+				gift_popup.show_for(
+					int(room.turnSeat), str(viewer_player.name), exchange_state.get("socialGiftItems", []),
+					gift_popup.get_panel().get_global_rect().end, viewer_player, false, true, "", {}, true
+				)
+				exchange_spin.value = 25
+				gift_requests.clear()
+				score_to_beans.pressed.emit()
+				beans_to_score.pressed.emit()
+				_check(_count_action(gift_requests, "exchangeResources") == 2,
+					"点击双向兑换按钮发送 exchangeResources 动作")
+				var exchange_actions: Array = gift_requests.filter(
+					func(body: Dictionary) -> bool: return str(body.get("action", "")) == "exchangeResources")
+				_check(exchange_actions.size() == 2
+						and str(exchange_actions[0].get("direction", "")) == "scoreToBeans"
+						and int(exchange_actions[0].get("amount", 0)) == 25
+						and str(exchange_actions[1].get("direction", "")) == "beansToScore"
+						and int(exchange_actions[1].get("amount", 0)) == 25,
+					"兑换动作方向与整数数量正确")
+				exchange_spin.value = 101
+				gift_popup.update_profile(viewer_player, {"score": 100, "beans": 10000, "charm": 1000})
+				_check(score_to_beans.disabled, "积分不足时积分兑换欢乐豆按钮禁用")
+				exchange_spin.value = 10001
+				gift_popup.update_profile(viewer_player, {"score": 100, "beans": 10000, "charm": 1000})
+				_check(beans_to_score.disabled, "欢乐豆不足时欢乐豆兑换积分按钮禁用")
 			if close_button != null:
 				close_button.pressed.emit()
 		_check(not bool(_ui_part(table, "_modal_layer").visible), "信息与送礼浮层不使用中央大弹窗")
@@ -2723,6 +2813,7 @@ func _test_right_rail_kick_input() -> void:
 	var board = table.get_table_board()
 	var board_size: Vector2 = board.size
 	var felt_size: Vector2 = board.get_felt_panel().size
+	var seat_before: Vector2 = board.get_seat_panel(1).position
 	table.get_right_rail().set_expanded(true)
 	await process_frame
 	await process_frame
@@ -2731,7 +2822,12 @@ func _test_right_rail_kick_input() -> void:
 	_check(is_equal_approx(board.get_felt_panel().size.x, felt_size.x) \
 			and is_equal_approx(board.get_felt_panel().size.y, felt_size.y),
 		"展开右侧栏不挤压桌布尺寸")
-	_check(board.get_rail_insets() == Vector2(42.0, 340.0), "右侧栏展开只内收席位与公共区")
+	_check(board.get_rail_insets() == Vector2(42.0, 42.0)
+			and board.get_seat_panel(1).position == seat_before,
+		"侧栏展开保持席位布局不变，不再内收挤压头像")
+	_check(table.get_right_rail().z_index > board.z_index
+			and table.get_right_rail().z_index >= 20,
+		"展开侧栏绘制在牌桌和席位上方")
 	_check(table.get_rail_scrim().mouse_filter == Control.MOUSE_FILTER_IGNORE, "侧栏遮罩不拦截鼠标输入")
 
 	var requests: Array = []
@@ -2741,10 +2837,16 @@ func _test_right_rail_kick_input() -> void:
 	if kick == null:
 		table.queue_free()
 		return
+	# 侧栏改为纯覆盖层后，展开时会覆盖右侧头像；收起侧栏后用真实鼠标验证踢人输入。
+	table.get_right_rail().set_expanded(false)
+	await process_frame
 	var center := kick.get_global_rect().get_center()
-	_check(not table.get_right_rail().get_right_rail_wrapper().get_global_rect().has_point(center),
-		"内收后踢人按钮不落在右侧栏下方")
 	_check(table.get_viewport().get_visible_rect().has_point(center), "踢人按钮位于可见视口内")
+	var motion := InputEventMouseMotion.new()
+	motion.position = center
+	motion.global_position = center
+	table.get_viewport().push_input(motion, true)
+	await process_frame
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
@@ -2753,8 +2855,8 @@ func _test_right_rail_kick_input() -> void:
 	press.global_position = center
 	table.get_viewport().push_input(press, true)
 	await process_frame
-	_check(_count_action(requests, "adminKick") == 0 and table.get_right_rail().is_expanded(),
-		"按下踢人按钮时侧栏不会提前重排导致点击丢失")
+	_check(_count_action(requests, "adminKick") == 0 and not table.get_right_rail().is_expanded(),
+		"按下踢人按钮时不发送动作且保持侧栏收起")
 	var release := InputEventMouseButton.new()
 	release.button_index = MOUSE_BUTTON_LEFT
 	release.pressed = false
@@ -2773,7 +2875,7 @@ func _test_right_rail_kick_input() -> void:
 	_check(int(kick_body.get("seat", -1)) == 1, "踢人动作指向被点击的右侧座位")
 	_check(not table.get_right_rail().is_expanded(), "踢人后右侧栏自动收起")
 	_check(not table.get_rail_scrim().visible, "侧栏收起后遮罩隐藏")
-	_check(board.get_rail_insets() == Vector2(42.0, 42.0), "侧栏收起后恢复牌桌布局内缩")
+	_check(board.get_rail_insets() == Vector2(42.0, 42.0), "侧栏收起后仍保持固定布局边距")
 	table.queue_free()
 
 
@@ -3108,15 +3210,27 @@ func _test_gift_fx(table, room, turn_id: String, target: int) -> void:
 	var first_id = room.hands[source][0].id
 	table.get_hand_panel().set_selection([first_id])
 	var deadline: int = room.turnDeadline
+	var sender_charm_before := int(room.players[str(room.seats[source])].get("charm", 0))
+	var sender_score_before: float = float(room.players[str(room.seats[source])].score)
+	var target_score_before: float = float(room.players[str(room.seats[target])].score)
 	var sent := Actions.handle(room, turn_id, { "action": "gift", "itemId": "egg", "targetSeat": target })
+	var sent_gift: Dictionary = sent.get("gift", {})
 	table.update_state(State.build_state(room, turn_id))
-	_check(sent.ok and room.turnDeadline == deadline and room.turnSeat == source, "出牌中送礼不改变计时和行动权")
-	_check(board.get_seat_panel(target) == before and before.tooltip_text.contains("积分 101"), "送礼原地更新积分和悬停文字")
+	_check(bool(sent.get("ok", false)) and room.turnDeadline == deadline and room.turnSeat == source,
+		"出牌中送礼不改变计时和行动权")
+	_check(int(room.players[str(room.seats[source])].charm) == sender_charm_before - 1,
+		"送礼只扣除发送者对应魅力")
+	_check(float(room.players[str(room.seats[source])].score) == sender_score_before
+			and float(room.players[str(room.seats[target])].score) == target_score_before,
+		"送礼不改变任何玩家积分")
+	_check(board.get_seat_panel(target) == before
+			and before.tooltip_text.contains("积分 %s" % TableNumberFormat.format_score(target_score_before)),
+		"送礼原地刷新信息且目标积分悬停文字保持不变")
 	_check(not table.get_hand_panel().get_hint_label().text.contains("积分"), "本家手牌区不再重复显示积分")
 	_check(table.get_hand_panel().get_selected_ids().has(first_id), "送礼保留已选手牌")
 	_check(layer._active.is_empty(), "快照及历史不补播礼物")
-	table.handle_event("gift", sent.gift)
-	table.handle_event("gift", sent.gift)
+	table.handle_event("gift", sent_gift)
+	table.handle_event("gift", sent_gift)
 	_check(layer._active.size() == 1 and layer.is_processing(), "鸡蛋只飞一次")
 	var sound = table.get_play_voice().effects
 	var original_percent: int = sound.volume_percent

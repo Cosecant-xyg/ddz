@@ -24,6 +24,7 @@ const ScoreboardModel = preload("res://scripts/ui/scoreboard_model.gd")
 const TableExportModel = preload("res://scripts/ui/table_export_model.gd")
 const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
 const TableMatchState = preload("res://scripts/ui/table_match_state.gd")
+const OutOfMatchResourceStore = preload("res://scripts/ui/out_of_match_resource_store.gd")
 
 var state: Dictionary = {}
 var experimental_ai: Array = []
@@ -42,6 +43,9 @@ var _auto_hint_enabled := false
 var _archive_request_key := ""
 var _last_spectator_view_seat := -1
 var _rail_collapse_pending := false
+var _resource_account := ""
+var _resource_account_configured := false
+var _last_synced_resources: Dictionary = {}
 
 @onready var _background: TextureRect = $Background
 @onready var _default_background: Texture2D = _background.texture
@@ -97,6 +101,7 @@ func _ready() -> void:
 	# 旧客户端仍可能发送 renameBot；服务端会拒绝，界面不再提供改名入口。
 	_gift_popup.gift_selected.connect(_on_gift_selected)
 	_gift_popup.avatar_change_requested.connect(_on_avatar_change_requested)
+	_gift_popup.exchange_requested.connect(_on_exchange_requested)
 
 	_modal_layer = _modal_component.get_layer()
 	_modal_layer.visibility_changed.connect(func() -> void:
@@ -134,10 +139,14 @@ func update_state(new_state: Dictionary) -> void:
 	if scores_only:
 		_table_board.refresh_scores(state)
 		_refresh_hand_hint()
+		_refresh_resources()
+		_gift_controller.refresh_open(state)
 		return
 	_table_board.hide_open_hand()
 
 	_refresh_topbar()
+	_refresh_resources()
+	_gift_controller.refresh_open(state)
 	_refresh_counter()
 	_table_board.render_state(state, _seat_name, _player_name_by_id, _format_score)
 	_refresh_hand()
@@ -234,6 +243,8 @@ func handle_result(action: String, data: Dictionary) -> void:
 		_modal_controller.handle_archives(data, state)
 	elif action == "setSpectatorView":
 		set_status_line("已切换观看视角")
+	elif action == "exchangeResources":
+		set_status_line("兑换成功")
 
 
 func handle_error(action: String, message: String, details: Dictionary) -> void:
@@ -301,6 +312,49 @@ func _hide_open_hand() -> void:
 
 func _refresh_topbar() -> void:
 	_top_bar.render_state(state, _seat_name, _format_score)
+
+
+func _refresh_resources() -> void:
+	var resources := _current_resources()
+	_top_bar.render_resources(resources)
+	_sync_local_resources(resources)
+
+
+func _current_resources() -> Dictionary:
+	var local_resources := OutOfMatchResourceStore.default_resources()
+	if _resource_account_configured:
+		local_resources = OutOfMatchResourceStore.load_resources(
+			OutOfMatchResourceStore.resource_path(_resource_account)
+		)
+	if bool(state.get("isSpectator", false)) or bool(state.get("isReplay", false)):
+		return local_resources
+	var viewer_id := str(state.get("viewerId", ""))
+	if viewer_id != "":
+		for player in state.get("players", []):
+			if typeof(player) == TYPE_DICTIONARY and str(player.get("id", "")) == viewer_id:
+				return {
+					"beans": maxi(0, int(player.get("beans", local_resources.get("beans", 0)))),
+					"charm": maxi(0, int(player.get("charm", local_resources.get("charm", 0)))),
+				}
+	return local_resources
+
+
+func _sync_local_resources(resources: Dictionary) -> void:
+	if not _resource_account_configured:
+		return
+	if bool(state.get("isSpectator", false)) or bool(state.get("isReplay", false)):
+		return
+	var normalized := {
+		"beans": maxi(0, int(resources.get("beans", 0))),
+		"charm": maxi(0, int(resources.get("charm", 0))),
+	}
+	if normalized == _last_synced_resources:
+		return
+	_last_synced_resources = normalized
+	OutOfMatchResourceStore.save_resources(
+		normalized,
+		OutOfMatchResourceStore.resource_path(_resource_account)
+	)
 
 
 func _refresh_counter() -> void:
@@ -542,6 +596,10 @@ func _player_at_seat(seat: int) -> Dictionary:
 	return {}
 
 
+func _on_exchange_requested(direction: String, amount: int) -> void:
+	_send({ "action": "exchangeResources", "direction": direction, "amount": amount })
+
+
 func _on_gift_selected(target_seat: int, item_id: String) -> void:
 	_gift_controller.handle_gift_selected(target_seat, item_id, _send)
 
@@ -607,6 +665,14 @@ func get_hand_panel():
 
 func get_gift_popup():
 	return _gift_popup
+
+
+func set_resource_account(account: String) -> void:
+	_resource_account = account.strip_edges()
+	_resource_account_configured = true
+	_last_synced_resources = {}
+	_gift_controller.set_resource_account(_resource_account)
+	_refresh_resources()
 
 
 func get_play_voice():
@@ -806,14 +872,14 @@ func _on_right_rail_expanded_changed(expanded: bool) -> void:
 	_sync_rail_insets()
 
 
+# 侧栏是纯覆盖层，始终保留折叠把手所需的安全边距；展开时不改席位布局。
 func _sync_rail_insets() -> void:
 	if _table_board == null:
 		return
-	var left := TableRailView.LEFT_WIDTH + 8.0 if _left_rail.is_expanded() \
-		else RoundTableLayout.COLLAPSED_RAIL_INSET
-	var right := TableRailView.RIGHT_WIDTH + 8.0 if _right_rail.is_expanded() \
-		else RoundTableLayout.COLLAPSED_RAIL_INSET
-	_table_board.set_rail_insets(left, right)
+	_table_board.set_rail_insets(
+		RoundTableLayout.COLLAPSED_RAIL_INSET,
+		RoundTableLayout.COLLAPSED_RAIL_INSET
+	)
 
 
 func _sync_rail_scrim() -> void:

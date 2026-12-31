@@ -1,10 +1,12 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/lobby.gd" id="1_lobby"]
 
 [ext_resource type="Texture2D" path="res://art/background/background.png" id="2_background"]
 
 [ext_resource type="PackedScene" path="res://scenes/components/house_panel.tscn" id="3_house"]
+
+[ext_resource type="PackedScene" path="res://scenes/components/lobby_resource_bar.tscn" id="4_resources"]
 
 [node name="Lobby" type="Control"]
 layout_mode = 3
@@ -43,11 +45,25 @@ theme_override_constants/margin_bottom = 16
 layout_mode = 2
 theme_override_constants/separation = 12
 
-[node name="SettingsButton" type="Button" parent="PageMargin/Page"]
+[node name="TopBar" type="HBoxContainer" parent="PageMargin/Page"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Spacer" type="Control" parent="PageMargin/Page/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="LobbyResourceBar" parent="PageMargin/Page/TopBar" instance=ExtResource("4_resources")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="SettingsButton" type="Button" parent="PageMargin/Page/TopBar"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(128, 42)
 layout_mode = 2
 size_flags_horizontal = 8
+size_flags_vertical = 4
 theme_type_variation = &"TableOutlineButton"
 text = "设置"
 theme_override_font_sizes/font_size = 18

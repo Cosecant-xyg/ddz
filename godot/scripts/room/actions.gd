@@ -76,6 +76,9 @@ static func handle(room: Room, player_id, body: Dictionary) -> Dictionary:
 	if action == "gift":
 		return _finish_action(room, player_id, RoomSocial.gift(room, player, body))
 
+	if action == "exchangeResources":
+		return _finish_action(room, player_id, RoomSocial.exchange_resources(room, player, body))
+
 	if action == "moveSeat":
 		return _finish_action(room, player_id, RoomAdmin.move_self(room, player_id, player, body))
 

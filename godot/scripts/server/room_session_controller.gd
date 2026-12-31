@@ -55,6 +55,8 @@ static func join(
 		now,
 		session_token,
 		enforce_session,
+		body.get("charm", 0),
+		body.get("beans", 0),
 	)
 	if not bool(membership.get("ok", false)):
 		return membership

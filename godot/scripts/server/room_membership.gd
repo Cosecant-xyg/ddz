@@ -49,6 +49,12 @@ static func normalize_player_id(input) -> String:
 	return "p-%d-%d" % [Room.now_ms(), int(floor(randf() * 1000000.0))]
 
 
+static func _non_negative_resource(value) -> int:
+	if not Util.is_number(value) or not is_finite(float(value)):
+		return 0
+	return maxi(0, int(value))
+
+
 ## 将玩家加入现有房间。成功时直接完成座位、玩家和房间历史变更。
 ## 返回 clearAutoRestart=true 表示调用方需要取消服务端已安排的自动重开。
 static func join(
@@ -60,6 +66,8 @@ static func join(
 	now: int = -1,
 	session_token: String = "",
 	enforce_session: bool = false,
+	charm = 0,
+	beans = 0,
 ) -> Dictionary:
 	if room.kickedIds.has(player_id):
 		return { "ok": false, "statusCode": 403, "error": "你已被主机移出该房间，不能再次加入" }
@@ -112,6 +120,8 @@ static func join(
 			"isDemonPrincess": is_first_host,
 			"showHandToSpectators": false,
 			"score": Room.INITIAL_SCORE,
+			"charm": _non_negative_resource(charm),
+			"beans": _non_negative_resource(beans),
 			"joinedAt": timestamp,
 		}
 		if room.hostId == null or room.hostId == "":
@@ -133,6 +143,15 @@ static func join(
 			existing["isDemonPrincess"] = is_first_host or room.hostId == player_id
 		if not existing.has("showHandToSpectators"):
 			existing["showHandToSpectators"] = false
+		# 资源以服务端当前权威值为准，重连时只补缺失/非法字段，不用客户端旧值覆盖。
+		if not existing.has("charm") or not Util.is_number(existing.get("charm")):
+			existing["charm"] = _non_negative_resource(charm)
+		else:
+			existing["charm"] = _non_negative_resource(existing.get("charm"))
+		if not existing.has("beans") or not Util.is_number(existing.get("beans")):
+			existing["beans"] = _non_negative_resource(beans)
+		else:
+			existing["beans"] = _non_negative_resource(existing.get("beans"))
 		if room.hostId == null or room.hostId == "":
 			room.hostId = player_id
 		seat = int(existing["seat"])

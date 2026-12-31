@@ -23,6 +23,8 @@ static func make_room(code: String, mode_id: String, count: int) -> RefCounted:
 			"connected": true,
 			"isBot": seat > 0,
 			"score": 100,
+			"charm": 100,
+			"beans": 10000,
 			"joinedAt": 0,
 		}
 	return room
@@ -130,12 +132,27 @@ static func run(t) -> bool:
 	t.eq(res["ok"], false, "空聊天被拒绝")
 	res = Actions.handle(chat_room, "p0", { "action": "gift", "targetSeat": 1, "itemId": "egg" })
 	t.eq(res["ok"], true, "投掷臭鸡蛋")
-	t.eq(chat_room.players["p0"]["score"], 99, "送出 1 分")
-	t.eq(chat_room.players["p1"]["score"], 101, "收到 1 分")
+	t.eq(chat_room.players["p0"]["charm"], 99, "送礼只扣发送者魅力")
+	t.eq(chat_room.players["p0"]["score"], 100, "送礼不扣积分")
+	t.eq(chat_room.players["p1"]["charm"], 100, "收礼者魅力不变")
+	t.eq(chat_room.players["p1"]["score"], 100, "收礼者积分不变")
 	res = Actions.handle(chat_room, "p0", { "action": "gift", "targetSeat": 0, "itemId": "egg" })
 	t.eq(res["ok"], false, "不能送给自己")
 	res = Actions.handle(chat_room, "p0", { "action": "gift", "targetSeat": 1, "itemId": "diamond" })
-	t.eq(res["ok"], false, "分数不足")
+	t.eq(res["ok"], false, "魅力不足")
+	t.eq(chat_room.players["p0"]["charm"], 99, "魅力不足不扣魅力")
+	res = Actions.handle(chat_room, "p0", { "action": "exchangeResources", "direction": "scoreToBeans", "amount": 25 })
+	t.eq(res["ok"], true, "积分可以按 1:1 兑换欢乐豆")
+	t.eq(chat_room.players["p0"]["score"], 75, "积分兑换后扣减 25")
+	t.eq(chat_room.players["p0"]["beans"], 10025, "欢乐豆兑换后增加 25")
+	res = Actions.handle(chat_room, "p0", { "action": "exchangeResources", "direction": "beansToScore", "amount": 25 })
+	t.eq(res["ok"], true, "欢乐豆可以按 1:1 换回积分")
+	t.eq(chat_room.players["p0"]["score"], 100, "积分恢复 100")
+	t.eq(chat_room.players["p0"]["beans"], 10000, "欢乐豆恢复 10000")
+	res = Actions.handle(chat_room, "p0", { "action": "exchangeResources", "direction": "scoreToBeans", "amount": 0 })
+	t.eq(res["ok"], false, "兑换数量必须是正整数")
+	res = Actions.handle(chat_room, "p0", { "action": "exchangeResources", "direction": "unknown", "amount": 1 })
+	t.eq(res["ok"], false, "未知兑换方向被拒绝")
 
 	print("=== 座位与机器人 ===")
 	var seat_room := Room.new("A3", "classic3")

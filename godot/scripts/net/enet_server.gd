@@ -181,6 +181,8 @@ func _handle_join(peer: ENetPacketPeer, message: Dictionary) -> void:
 		"scope": message.get("scope", "standalone"),
 		"houseId": message.get("houseId", ""),
 		"sessionToken": message.get("sessionToken", ""),
+		"charm": message.get("charm", 0),
+		"beans": message.get("beans", 0),
 	}, true)
 	if not bool(result.get("ok", false)):
 		_send(peer, {

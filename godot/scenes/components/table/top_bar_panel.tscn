@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/top_bar_panel.gd" id="1_top"]
+[ext_resource type="PackedScene" path="res://scenes/components/lobby_resource_bar.tscn" id="2_resources"]
 
 [node name="TopBarPanel" type="PanelContainer"]
 custom_minimum_size = Vector2(0, 38)
@@ -60,6 +61,10 @@ theme_type_variation = &"TableAccentLabel"
 theme_override_font_sizes/font_size = 14
 text = "等待加入"
 vertical_alignment = 1
+
+[node name="TableResourceBar" parent="TopBarContent" instance=ExtResource("2_resources")]
+unique_name_in_owner = true
+layout_mode = 2
 
 [node name="SettingsButton" type="Button" parent="TopBarContent"]
 unique_name_in_owner = true

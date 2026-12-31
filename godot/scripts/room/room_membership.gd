@@ -92,6 +92,8 @@ static func add_simulated_users(room, level: String = "classic") -> int:
 				"isDemonPrincess": false,
 				"aiLevel": level,
 				"score": room.INITIAL_SCORE,
+				"charm": 0,
+				"beans": 0,
 				"joinedAt": room.now_ms(),
 			}
 			room.push_history("%s 加入了房间" % name)

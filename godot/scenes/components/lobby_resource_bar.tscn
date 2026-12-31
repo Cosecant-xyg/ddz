@@ -1,0 +1,72 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/components/lobby_resource_bar.gd" id="1_resources"]
+
+[node name="LobbyResourceBar" type="HBoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+theme_override_constants/separation = 10
+script = ExtResource("1_resources")
+
+[node name="BeansPill" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(166, 42)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"TablePillPanel"
+
+[node name="BeansContent" type="HBoxContainer" parent="BeansPill"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="BeansName" type="Label" parent="BeansPill/BeansContent"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 14
+text = "欢乐豆"
+vertical_alignment = 1
+
+[node name="BeansValue" type="Label" parent="BeansPill/BeansContent"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TableAccentLabel"
+theme_override_font_sizes/font_size = 18
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="CharmPill" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(132, 42)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"TablePillPanel"
+
+[node name="CharmContent" type="HBoxContainer" parent="CharmPill"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="CharmName" type="Label" parent="CharmPill/CharmContent"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 14
+text = "魅力"
+vertical_alignment = 1
+
+[node name="CharmValue" type="Label" parent="CharmPill/CharmContent"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TableAccentLabel"
+theme_override_font_sizes/font_size = 18
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1

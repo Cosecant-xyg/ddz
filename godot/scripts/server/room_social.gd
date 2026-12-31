@@ -1,6 +1,6 @@
 extends RefCounted
 ## 房间社交用例：聊天文本归一化和礼物投掷。
-## 只修改聊天/礼物与分数字段；动作路由和状态快照由 Actions 负责。
+## 只修改聊天/礼物与局外资源字段；动作路由和状态快照由 Actions 负责。
 
 const Room = preload("res://scripts/room/room.gd")
 const Seats = preload("res://scripts/core/seats.gd")
@@ -64,6 +64,12 @@ static func chat(room: Room, player: Dictionary, body: Dictionary) -> Dictionary
 	return _ok()
 
 
+static func _non_negative_int(value, fallback: int = 0) -> int:
+	if not Util.is_number(value) or not is_finite(float(value)):
+		return fallback
+	return maxi(0, int(value))
+
+
 static func gift(room: Room, player: Dictionary, body: Dictionary) -> Dictionary:
 	var raw_target = body.get("targetSeat")
 	if _is_blank(raw_target):
@@ -78,11 +84,15 @@ static func gift(room: Room, player: Dictionary, body: Dictionary) -> Dictionary
 	var target = Seats.player_at(room, target_seat)
 	if target == null:
 		return _error("接收者不在房间内", 409)
-	var sender_score := float(player["score"]) if Util.is_number(player["score"]) else float(INITIAL_SCORE)
-	if sender_score < float(item["price"]):
-		return _error("分数不足，%s需要 %s 分" % [str(item["name"]), Room.format_score(item["price"])], 409)
-	player["score"] = sender_score - float(item["price"])
-	target["score"] = (float(target["score"]) if Util.is_number(target["score"]) else float(INITIAL_SCORE)) + float(item["price"])
+	var sender_charm := _non_negative_int(player.get("charm", 0))
+	var price := int(item["price"])
+	if sender_charm < price:
+		return _error(
+			"魅力不足，%s需要 %s 魅力" % [str(item["name"]), Room.format_score(price)],
+			409
+		)
+	# 送礼只消耗发送者魅力，不改变牌局积分或接收者资源。
+	player["charm"] = sender_charm - price
 	room.giftSeq += 1
 	var gift := {
 		"id": "gift-%d-%d" % [Room.now_ms(), room.giftSeq],
@@ -92,7 +102,7 @@ static func gift(room: Room, player: Dictionary, body: Dictionary) -> Dictionary
 		"toName": target["name"],
 		"itemId": item["id"],
 		"itemName": item["name"],
-		"price": item["price"],
+		"price": price,
 		"ts": Room.now_ms(),
 	}
 	room.giftEvents.append(gift)
@@ -100,10 +110,41 @@ static func gift(room: Room, player: Dictionary, body: Dictionary) -> Dictionary
 		room.giftEvents.pop_front()
 	var event := gift.duplicate()
 	event["type"] = "gift"
-	room.push_history("%s 向 %s 投掷了 %s（%s 分）" % [
+	room.push_history("%s 向 %s 投掷了 %s（%s 魅力）" % [
 		str(player["name"]),
 		str(target["name"]),
 		str(item["name"]),
-		Room.format_score(item["price"]),
+		Room.format_score(price),
 	], event)
 	return _ok({ "gift": gift })
+
+
+## 积分与欢乐豆固定 1:1 双向兑换。服务端校验方向、整数数量与余额。
+static func exchange_resources(room: Room, player: Dictionary, body: Dictionary) -> Dictionary:
+	var direction := str(body.get("direction", "")).strip_edges()
+	if direction != "scoreToBeans" and direction != "beansToScore":
+		return _error("未知的兑换方向")
+	var raw_amount = body.get("amount")
+	if not Util.is_int(raw_amount) or int(raw_amount) <= 0:
+		return _error("兑换数量必须是正整数")
+	var amount := int(raw_amount)
+	var current_score := float(player["score"]) if Util.is_number(player["score"]) else float(INITIAL_SCORE)
+	var current_beans := _non_negative_int(player.get("beans", 0))
+	if direction == "scoreToBeans":
+		if current_score < float(amount):
+			return _error("积分不足，无法兑换 %s 欢乐豆" % Room.format_score(amount), 409)
+		player["score"] = current_score - float(amount)
+		player["beans"] = current_beans + amount
+	else:
+		if current_beans < amount:
+			return _error("欢乐豆不足，无法兑换 %s 积分" % Room.format_score(amount), 409)
+		player["beans"] = current_beans - amount
+		player["score"] = current_score + float(amount)
+	return _ok({
+		"exchange": {
+			"direction": direction,
+			"amount": amount,
+			"score": player["score"],
+			"beans": player["beans"],
+		},
+	})

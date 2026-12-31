@@ -256,6 +256,7 @@ func _run_bidding_test() -> void:
 
 	_check(clients[0].connect_to("127.0.0.1", port, {
 		"roomCode": "", "name": "叫分甲", "playerId": "bid-p1", "mode": "classic3",
+		"charm": 1001001111, "beans": 10000,
 	}) == OK, "叫分测试主机发起连接")
 	_check(_pump(clients, 5000, func() -> bool: return joined_count[0] >= 1), "叫分测试主机加入")
 	var room_code: String = clients[0].room_code
@@ -265,6 +266,7 @@ func _run_bidding_test() -> void:
 			"name": "叫分玩家%d" % (index + 1),
 			"playerId": "bid-p%d" % (index + 1),
 			"mode": "classic3",
+			"charm": 1000, "beans": 10000,
 		}) == OK, "叫分测试玩家 %d 发起连接" % (index + 1))
 	_check(_pump(clients, 5000, func() -> bool: return joined_count[0] >= 3), "叫分测试三名玩家全部加入")
 
@@ -305,28 +307,83 @@ func _run_bidding_test() -> void:
 			if event == "gift":
 				gift_events[index].append(data))
 	var original_turn: int = room.turnSeat
+	var sender_charm_before := int(room.players["bid-p1"].charm)
+	var sender_score_before: float = float(room.players["bid-p1"].score)
+	var receiver_score_before: float = float(room.players["bid-p2"].score)
+	var receiver_charm_before := int(room.players["bid-p2"].charm)
+	var receiver_beans_before := int(room.players["bid-p2"].beans)
+	var p3_score_before: float = float(room.players["bid-p3"].score)
+	var p3_beans_before := int(room.players["bid-p3"].beans)
+	for index in 3:
+		var client_player: Dictionary = clients[index].state.players[index]
+		if index == 0:
+			client_player["score"] = sender_score_before
+			client_player["beans"] = 10000
+			client_player["charm"] = sender_charm_before
+		elif index == 1:
+			client_player["score"] = receiver_score_before
+			client_player["beans"] = receiver_beans_before
+			client_player["charm"] = receiver_charm_before
+		else:
+			client_player["score"] = p3_score_before
+			client_player["beans"] = p3_beans_before
+			client_player["charm"] = 1000
 	clients[0].send_action({ "action": "gift", "targetSeat": 1, "itemId": "egg" })
 	clients[1].send_action({ "action": "gift", "targetSeat": 2, "itemId": "flower" })
 	_check(_pump(clients, 3000, func() -> bool:
-		return gift_events.all(func(events): return events.size() >= 2)), "三端收到鸡蛋和鲜花")
+		var all_received: bool = gift_events.all(func(events): return events.size() >= 2)
+		var charm_synced: bool = int(room.players["bid-p1"].charm) == sender_charm_before - 1 and int(room.players["bid-p2"].charm) == receiver_charm_before - 100 and int(clients[0].state.players[0].charm) == sender_charm_before - 1 and int(clients[0].state.players[1].charm) == receiver_charm_before - 100
+		return all_received and charm_synced),
+		"三端收到鸡蛋和鲜花且魅力同步")
 	for events in gift_events:
 		_check(events.size() == 2 and events.any(func(e): return e.itemId == "flower" and e.fromSeat == 1 and e.toSeat == 2)
 			and events.any(func(e): return e.itemId == "egg" and e.fromSeat == 0 and e.toSeat == 1),
 			"礼物按目标各广播一次")
-	_check(room.turnSeat == original_turn and clients[0].state.players[2].score == 200, "送礼同步积分且不改变行动座位")
+	_check(room.turnSeat == original_turn
+			and float(room.players["bid-p1"].score) == sender_score_before
+			and float(room.players["bid-p2"].score) == receiver_score_before
+			and int(room.players["bid-p2"].charm) == receiver_charm_before - 100
+			and int(room.players["bid-p2"].beans) == receiver_beans_before,
+		"送礼只扣发送者魅力且不改变行动座位或接收者资源")
 
-	# 测试房间临时赋分以覆盖高价礼物，核对事件名称、顺序和积分守恒。
+	# 继续发送其余四种礼物，核对高价魅力扣除、事件顺序和接收者资源不变。
 	var extra_items := ["tomato", "silver", "gold", "diamond"]
-	room.players["bid-p1"].score = 1001001010
+	var expected_remaining_charm := sender_charm_before - 1 - 1001001010
 	for item_id in extra_items:
 		clients[0].send_action({ "action": "gift", "targetSeat": 2, "itemId": item_id })
 	_check(_pump(clients, 3000, func() -> bool:
-		return gift_events.all(func(events): return events.size() >= 6)), "三端均收到另外四种礼物")
+		var all_received: bool = gift_events.all(func(events): return events.size() >= 6)
+		var charm_synced: bool = int(room.players["bid-p1"].charm) == expected_remaining_charm and int(clients[0].state.players[0].charm) == expected_remaining_charm
+		return all_received and charm_synced),
+		"三端均收到另外四种礼物且魅力余额同步为 %d" % expected_remaining_charm)
 	for events in gift_events:
 		var received: Array = events.slice(2).map(func(e): return e.itemId)
 		_check(received == extra_items, "番茄、白银、黄金、钻石按顺序各到达一次")
-	_check(room.players["bid-p1"].score == 0 and room.players["bid-p3"].score == 1001001210,
-		"四种礼物沿用现有定价，积分转移正确")
+	_check(float(room.players["bid-p1"].score) == sender_score_before
+			and float(room.players["bid-p3"].score) == p3_score_before
+			and int(room.players["bid-p3"].beans) == p3_beans_before,
+		"六种礼物沿用现有魅力定价，不再转移积分")
+
+	# 真实网络双向兑换：积分与欢乐豆固定 1:1，且不产生礼物事件。
+	clients[0].send_action({"action": "exchangeResources", "direction": "scoreToBeans", "amount": 25})
+	_check(_pump(clients, 3000, func() -> bool:
+		var source_ok: bool = float(room.players["bid-p1"].score) == sender_score_before - 25.0
+		var target_ok: bool = int(room.players["bid-p1"].beans) == 10025
+		var client_score_ok: bool = float(clients[0].state.players[0].score) == sender_score_before - 25.0
+		var client_beans_ok: bool = int(clients[0].state.players[0].beans) == 10025
+		var client_charm_ok: bool = int(clients[0].state.players[0].charm) == expected_remaining_charm
+		return source_ok and target_ok and client_score_ok and client_beans_ok and client_charm_ok),
+		"积分按 1:1 兑换欢乐豆并同步到客户端")
+	clients[0].send_action({"action": "exchangeResources", "direction": "beansToScore", "amount": 25})
+	_check(_pump(clients, 3000, func() -> bool:
+		var room_score_ok: bool = float(room.players["bid-p1"].score) == sender_score_before
+		var room_beans_ok: bool = int(room.players["bid-p1"].beans) == 10000
+		var client_score_ok: bool = float(clients[0].state.players[0].score) == sender_score_before
+		var client_beans_ok: bool = int(clients[0].state.players[0].beans) == 10000
+		return room_score_ok and room_beans_ok and client_score_ok and client_beans_ok),
+		"欢乐豆按 1:1 换回积分并同步到客户端")
+	_check(gift_events.all(func(events): return events.size() == 6),
+		"资源兑换不会产生额外礼物事件")
 
 	# 更新序号被人为打乱后，客户端应自动 resync 换全量并恢复状态
 	clients[1]._state_seq = -99

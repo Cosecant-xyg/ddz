@@ -22,6 +22,8 @@ static func build(room, viewer_id) -> Array:
 		var participated := settlement_seat >= 0
 		var raw_score = player.get("score", null) if player != null else null
 		var score = raw_score if Util.is_number(raw_score) else INITIAL_SCORE
+		var charm = _resource_value(player.get("charm", 0) if player != null else 0)
+		var beans = _resource_value(player.get("beans", 0) if player != null else 0)
 		result.append({
 			"seat": seat,
 			"id": player_id,
@@ -47,6 +49,8 @@ static func build(room, viewer_id) -> Array:
 			"isDebug": bool(player != null and player.get("isDebug", false)),
 			"showHandToSpectators": bool(player != null and player.get("showHandToSpectators", false)),
 			"score": score,
+			"charm": charm,
+			"beans": beans,
 			"roundStartScore": settlement["startScores"][settlement_seat] if participated else score,
 			"roundDelta": settlement["deltas"][settlement_seat] if participated else null,
 			"cardsPlayed": settlement["cardsPlayed"][settlement_seat] if participated else int(room.cardsPlayed[seat]),
@@ -54,3 +58,9 @@ static func build(room, viewer_id) -> Array:
 			"finishBonus": settlement["finishBonus"][settlement_seat] if participated else 0,
 		})
 	return result
+
+
+static func _resource_value(value) -> int:
+	if not Util.is_number(value) or not is_finite(float(value)):
+		return 0
+	return maxi(0, int(value))

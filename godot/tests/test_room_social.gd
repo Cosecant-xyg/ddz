@@ -23,6 +23,8 @@ static func _room(count: int = 2) -> Room:
 			"connected": true,
 			"isBot": false,
 			"score": 100,
+			"charm": 100,
+			"beans": 10000,
 			"joinedAt": 0,
 		}
 	return room
@@ -31,6 +33,7 @@ static func _room(count: int = 2) -> Room:
 static func run(t) -> bool:
 	_chat(t)
 	_gift(t)
+	_exchange(t)
 	return true
 
 
@@ -61,6 +64,27 @@ static func _chat(t) -> void:
 	t.eq(str(room.chatMessages[room.chatMessages.size() - 1]["text"]), "msg-519", "截断后保留最新聊天")
 
 
+static func _exchange(t) -> void:
+	var room := _room()
+	var player: Dictionary = room.players["p0"]
+	var to_beans := RoomSocial.exchange_resources(room, player, {"direction": "scoreToBeans", "amount": 25})
+	t.eq(to_beans["ok"], true, "积分可兑换欢乐豆")
+	t.eq(player["score"], 75.0, "兑换欢乐豆扣除等量积分")
+	t.eq(player["beans"], 10025, "兑换欢乐豆等量增加")
+	var to_score := RoomSocial.exchange_resources(room, player, {"direction": "beansToScore", "amount": 30})
+	t.eq(to_score["ok"], true, "欢乐豆可兑换积分")
+	t.eq(player["score"], 105.0, "兑换积分增加等量积分")
+	t.eq(player["beans"], 9995, "兑换积分扣除等量欢乐豆")
+	t.eq(RoomSocial.exchange_resources(room, player, {"direction": "scoreToBeans", "amount": 999999})["statusCode"], 409, "积分不足兑换失败")
+	t.eq(player["score"], 105.0, "失败兑换不扣积分")
+	t.eq(RoomSocial.exchange_resources(room, player, {"direction": "beansToScore", "amount": 999999})["statusCode"], 409, "欢乐豆不足兑换失败")
+	t.eq(RoomSocial.exchange_resources(room, player, {"direction": "scoreToBeans", "amount": 0})["statusCode"], 400, "兑换数量不能为 0")
+	t.eq(RoomSocial.exchange_resources(room, player, {"direction": "scoreToBeans", "amount": 1.5})["statusCode"], 400, "兑换数量必须为整数")
+	t.eq(RoomSocial.exchange_resources(room, player, {"direction": "beansToBeans", "amount": 1})["statusCode"], 400, "未知兑换方向被拒绝")
+
+
+
+
 static func _gift(t) -> void:
 	var room := _room()
 	var sender: Dictionary = room.players["p0"]
@@ -68,8 +92,10 @@ static func _gift(t) -> void:
 	var sent := RoomSocial.gift(room, sender, { "targetSeat": 1, "itemId": "egg" })
 	t.eq(sent["ok"], true, "礼物投掷成功")
 	t.eq(sent["gift"]["itemId"], "egg", "返回礼物项")
-	t.eq(sender["score"], 99.0, "发送者扣除礼物价格")
-	t.eq(receiver["score"], 101.0, "接收者获得礼物价格")
+	t.eq(sender["score"], 100.0, "送礼不改变发送者积分")
+	t.eq(receiver["score"], 100.0, "送礼不改变接收者积分")
+	t.eq(sender["charm"], 99, "发送者扣除礼物对应魅力")
+	t.eq(receiver["charm"], 100, "接收者魅力不变")
 	t.eq(room.giftEvents.size(), 1, "记录礼物事件")
 	t.ok(room.history.any(func(entry: Dictionary) -> bool: return str(entry["text"]).contains("投掷了")),
 		"礼物写入历史")
@@ -83,8 +109,8 @@ static func _gift(t) -> void:
 	var empty_target := RoomSocial.gift(room, sender, { "targetSeat": 2, "itemId": "egg" })
 	t.eq(empty_target["statusCode"], 409, "空座接收者返回冲突")
 	var expensive := RoomSocial.gift(room, sender, { "targetSeat": 1, "itemId": "diamond" })
-	t.eq(expensive["statusCode"], 409, "余额不足返回冲突")
-	t.eq(sender["score"], 99.0, "失败礼物不扣分")
+	t.eq(expensive["statusCode"], 409, "魅力不足返回冲突")
+	t.eq(sender["charm"], 99, "失败礼物不扣魅力")
 
 	for index in 25:
 		var result := RoomSocial.gift(room, sender, { "targetSeat": 1, "itemId": "egg" })
@@ -102,3 +128,5 @@ static func _gift(t) -> void:
 		if typeof(item) == TYPE_DICTIONARY and str(item.get("id", "")) == "egg":
 			egg_found = str(item.get("name", "")) != "" and int(item.get("price", 0)) == 1
 	t.ok(egg_found, "状态礼物目录包含完整臭鸡蛋条目")
+	var snapshot_sender: Dictionary = snapshot["players"][0]
+	t.ok(snapshot_sender.has("charm") and snapshot_sender.has("beans"), "状态投影包含魅力和欢乐豆")

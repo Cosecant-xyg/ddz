@@ -82,6 +82,7 @@ grow_vertical = 2
 
 [node name="RailScrim" type="ColorRect" parent="PageMargin/Root/Main"]
 unique_name_in_owner = true
+z_index = 15
 visible = false
 layout_mode = 1
 anchors_preset = 15
@@ -94,6 +95,7 @@ color = Color(0.34, 0.18, 0.18, 0.16)
 
 [node name="LeftRail" parent="PageMargin/Root/Main" instance=ExtResource("4_left")]
 unique_name_in_owner = true
+z_index = 20
 layout_mode = 1
 anchors_preset = 9
 anchor_bottom = 1.0
@@ -105,6 +107,7 @@ grow_vertical = 2
 
 [node name="RightRail" parent="PageMargin/Root/Main" instance=ExtResource("5_right")]
 unique_name_in_owner = true
+z_index = 20
 layout_mode = 1
 anchors_preset = 11
 anchor_left = 1.0

@@ -1,17 +1,18 @@
 extends Control
-## 席位头像信息与送礼面板：轻量浮层，按头像位置就近展开并限制在屏幕范围内。
-## 只负责展示个人信息、礼物目录与发出选择信号，不直接发送网络动作。
+## 席位头像信息、送礼与资源兑换浮层：轻量浮层，按头像位置就近展开并限制在屏幕范围。
+## 只负责展示信息和发出选择信号，不直接发送网络动作。
 
 signal gift_selected(target_seat: int, item_id: String)
 signal avatar_change_requested(target_seat: int)
+signal exchange_requested(direction: String, amount: int)
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const TableNumberFormat = preload("res://scripts/ui/table_number_format.gd")
 
-const PANEL_WIDTH := 236.0
+const PANEL_WIDTH := 248.0
 const MARGIN := 8.0
 const GAP := 8.0
-const ITEM_WIDTH := 62.0
+const ITEM_WIDTH := 72.0
 const ITEM_HEIGHT := 26.0
 
 @onready var _panel: PanelContainer = %Panel
@@ -20,7 +21,13 @@ const ITEM_HEIGHT := 26.0
 @onready var _profile_panel: PanelContainer = %ProfilePanel
 @onready var _profile_rows: GridContainer = %ProfileRows
 @onready var _change_avatar_button: Button = %ChangeAvatarButton
+@onready var _exchange_panel: PanelContainer = %ExchangePanel
+@onready var _exchange_spin: SpinBox = %ExchangeAmountSpin
+@onready var _score_to_beans_button: Button = %ScoreToBeansButton
+@onready var _beans_to_score_button: Button = %BeansToScoreButton
 @onready var _score_value: Label = %ScoreValue
+@onready var _beans_value: Label = %BeansValue
+@onready var _charm_value: Label = %CharmValue
 @onready var _gift_bar: PanelContainer = %GiftBar
 @onready var _gift_scroll: ScrollContainer = %GiftScroll
 @onready var _items_row: HBoxContainer = %ItemsRow
@@ -31,7 +38,13 @@ var _items: Array = []
 var _items_rendered := false
 var _can_gift := true
 var _can_change_avatar := false
+var _can_exchange := false
 var _disable_reason := ""
+var _score := 0
+var _beans := 0
+var _charm := 0
+var _has_beans := false
+var _has_charm := false
 var _opened_frame := -1
 var _closed_frame := -1
 
@@ -41,6 +54,13 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_close_button.pressed.connect(hide_popup)
 	_change_avatar_button.pressed.connect(_on_change_avatar_pressed)
+	_score_to_beans_button.pressed.connect(
+		func() -> void: _request_exchange("scoreToBeans")
+	)
+	_beans_to_score_button.pressed.connect(
+		func() -> void: _request_exchange("beansToScore")
+	)
+	_exchange_spin.value_changed.connect(func(_value: float) -> void: _refresh_exchange_state())
 	_panel.gui_input.connect(_on_panel_input)
 	var close_style := StyleBoxFlat.new()
 	close_style.bg_color = Color(0, 0, 0, 0)
@@ -55,6 +75,7 @@ func _ready() -> void:
 	_close_button.add_theme_stylebox_override("pressed", close_style.duplicate())
 	_close_button.add_theme_stylebox_override("focus", close_style.duplicate())
 	_install_scrollbar_style()
+	_exchange_panel.visible = false
 
 
 func show_for(
@@ -65,22 +86,27 @@ func show_for(
 	target_player: Dictionary = {},
 	can_gift: bool = true,
 	can_change_avatar: bool = false,
-	disable_reason: String = ""
+	disable_reason: String = "",
+	resources: Dictionary = {},
+	can_exchange: bool = false
 ) -> void:
 	_target_seat = target_seat
 	_target_name = target_name
 	_can_gift = can_gift
 	_can_change_avatar = can_change_avatar
+	_can_exchange = can_exchange
 	_disable_reason = disable_reason
 	_change_avatar_button.visible = can_change_avatar
 	_title.text = "%s 的个人信息" % target_name
-	_score_value.text = TableNumberFormat.format_score(target_player.get("score", 0))
+	_apply_profile(target_player, resources)
 	if not _items_rendered or _items != items:
 		_items = items.duplicate(true)
 		_render_items(_items)
 	else:
 		_refresh_items_state()
 	_gift_bar.visible = not _items.is_empty()
+	_exchange_panel.visible = _can_exchange
+	_refresh_exchange_state()
 	_opened_frame = Engine.get_process_frames()
 	visible = true
 	_panel.reset_size()
@@ -89,11 +115,20 @@ func show_for(
 	call_deferred("_position_near", anchor_global)
 
 
+func update_profile(target_player: Dictionary, resources: Dictionary = {}) -> void:
+	if not visible:
+		return
+	_apply_profile(target_player, resources)
+	_refresh_exchange_state()
+
+
 func hide_popup() -> void:
 	visible = false
 	_target_seat = -1
 	_target_name = ""
 	_closed_frame = Engine.get_process_frames()
+	_can_exchange = false
+	_exchange_panel.visible = false
 
 
 func was_closed_this_frame() -> bool:
@@ -132,6 +167,14 @@ func get_score_label() -> Label:
 	return _score_value
 
 
+func get_beans_label() -> Label:
+	return _beans_value
+
+
+func get_charm_label() -> Label:
+	return _charm_value
+
+
 func get_gift_bar() -> PanelContainer:
 	return _gift_bar
 
@@ -146,6 +189,72 @@ func get_close_button() -> Button:
 
 func get_change_avatar_button() -> Button:
 	return _change_avatar_button
+
+
+func get_exchange_panel() -> PanelContainer:
+	return _exchange_panel
+
+
+func get_exchange_amount_spin() -> SpinBox:
+	return _exchange_spin
+
+
+func get_score_to_beans_button() -> Button:
+	return _score_to_beans_button
+
+
+func get_beans_to_score_button() -> Button:
+	return _beans_to_score_button
+
+
+func _apply_profile(target_player: Dictionary, resources: Dictionary) -> void:
+	_score = maxi(0, int(target_player.get("score", 0)))
+	_has_beans = target_player.has("beans") or resources.has("beans")
+	_has_charm = target_player.has("charm") or resources.has("charm")
+	_beans = maxi(0, int(target_player.get("beans", resources.get("beans", 0))))
+	_charm = maxi(0, int(target_player.get("charm", resources.get("charm", 0))))
+	_score_value.text = TableNumberFormat.format_score(_score)
+	_beans_value.text = _format_resource_value(_beans) if _has_beans else "—"
+	_charm_value.text = _format_resource_value(_charm) if _has_charm else "—"
+
+
+func _refresh_exchange_state() -> void:
+	if _score_to_beans_button == null or _beans_to_score_button == null:
+		return
+	var amount := _current_exchange_amount()
+	_score_to_beans_button.disabled = not _can_exchange or _score < amount
+	_beans_to_score_button.disabled = not _can_exchange \
+			 or not _has_beans or _bean_balance_for_exchange() < amount
+
+
+func _bean_balance_for_exchange() -> int:
+	return _beans if _has_beans else 0
+
+
+func _current_exchange_amount() -> int:
+	return maxi(1, int(round(_exchange_spin.value)))
+
+
+func _request_exchange(direction: String) -> void:
+	if not _can_exchange:
+		return
+	exchange_requested.emit(direction, _current_exchange_amount())
+
+
+static func _format_resource_value(value) -> String:
+	var number := 0
+	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
+		number = maxi(0, int(value))
+	return "%d" % number if number < 1000 else _group_thousands(number)
+
+
+static func _group_thousands(value: int) -> String:
+	var text := str(absi(value))
+	var grouped := ""
+	while text.length() > 3:
+		grouped = "," + text.right(3) + grouped
+		text = text.left(text.length() - 3)
+	return ("-" if value < 0 else "") + text + grouped
 
 
 func _render_items(items: Array) -> void:
@@ -167,8 +276,8 @@ func _render_items(items: Array) -> void:
 		button.add_theme_font_size_override("font_size", 10)
 		var name_text := str(data.get("name", "?"))
 		var price_text := TableNumberFormat.format_score(data.get("price", 0))
-		button.text = "%s · %s分" % [name_text, price_text]
-		button.tooltip_text = "赠送 %s（%s 分）" % [name_text, price_text]
+		button.text = "%s · %s 魅力" % [name_text, price_text]
+		button.tooltip_text = "赠送 %s（%s 魅力）" % [name_text, price_text]
 		button.set_meta("gift_tooltip", button.tooltip_text)
 		button.pressed.connect(func() -> void: _on_item_pressed(item_id))
 		_items_row.add_child(button)

@@ -10,6 +10,7 @@ const LaunchArgs = preload("res://scripts/core/launch_args.gd")
 const ReplayModal = preload("res://scripts/ui/components/replay_modal.gd")
 const TableMatchState = preload("res://scripts/ui/table_match_state.gd")
 const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
+const OutOfMatchResourceStore = preload("res://scripts/ui/out_of_match_resource_store.gd")
 
 const DEFAULT_PORT := 27960
 const DEFAULT_HOST := "127.0.0.1"
@@ -117,6 +118,8 @@ func _ready() -> void:
 	add_child(_leave_timer)
 
 	lobby.prefill(_player_name, "", _last_host, _last_port)
+	lobby.set_resource_account(_identity_account)
+	table_screen.set_resource_account(_identity_account)
 	_apply_launch_args()
 
 
@@ -283,6 +286,9 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 		}
 		connect_error = client.connect_watch(_last_host, _last_port, watch_body)
 	else:
+		var resources := OutOfMatchResourceStore.load_resources(
+			OutOfMatchResourceStore.resource_path(_identity_account)
+		)
 		var join_body := {
 			"roomCode": str(body.get("roomCode", "")),
 			"name": _player_name,
@@ -293,6 +299,8 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 			"debug": bool(body.get("debug", false)),
 			"scope": str(body.get("scope", "standalone")),
 			"houseId": str(body.get("houseId", "")),
+			"charm": int(resources.get("charm", 0)),
+			"beans": int(resources.get("beans", 0)),
 		}
 		connect_error = client.connect_to(_last_host, _last_port, join_body)
 	if connect_error != OK:
@@ -526,6 +534,7 @@ func _back_to_lobby(message: String, is_error: bool) -> void:
 	table_screen.visible = false
 	table_screen.get_play_voice().reset_session()
 	lobby.visible = true
+	lobby.refresh_resources()
 	lobby.set_status(message, is_error)
 	if local_server != null:
 		local_server.stop()
