@@ -679,12 +679,17 @@ func _open_settings_for(layer: Control, room_state: Dictionary, latency_ms: int)
 		_on_auto_hint_changed,
 		_on_test_config_submitted,
 		appearance_changed.emit,
-		_on_replay_limit_changed
+		_on_replay_limit_changed,
+		_on_show_hand_to_spectators_changed
 	)
 
 
 func _on_replay_limit_changed(limit: int) -> void:
 	set_status_line("本地牌谱将保留最近 %d 局" % limit)
+
+
+func _on_show_hand_to_spectators_changed(enabled: bool) -> void:
+	_send({ "action": "setShowHandToSpectators", "enabled": enabled })
 
 
 func close_modal() -> void:

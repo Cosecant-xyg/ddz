@@ -78,6 +78,7 @@ static func build(input: Dictionary) -> Dictionary:
 			"role": "地主" if landlord_seats.has(seat) else "农民",
 			"entitlement": int(entitlement) if entitlement != null else 0,
 			"isBot": bool(player != null and player.get("isBot", false)),
+			"showHandToSpectators": bool(player != null and player.get("showHandToSpectators", false)),
 			"score": raw_score if Util.is_number(raw_score) else initial_score,
 			"roundStartScore": settlement["startScores"][seat] if participated else raw_score,
 			"roundDelta": settlement["deltas"][seat] if participated else null,
@@ -88,6 +89,16 @@ static func build(input: Dictionary) -> Dictionary:
 			"finishedPosition": finished_order.find(seat) + 1 if finished_order.has(seat) else null,
 		})
 
+	var raw_open_hand_seats = input.get("openHandSeats", [])
+	var open_hand_seats: Array = []
+	if typeof(raw_open_hand_seats) == TYPE_DICTIONARY:
+		for seat_value in raw_open_hand_seats.keys():
+			if bool(raw_open_hand_seats[seat_value]):
+				open_hand_seats.append(int(seat_value))
+	elif typeof(raw_open_hand_seats) == TYPE_ARRAY:
+		for seat_value in raw_open_hand_seats:
+			open_hand_seats.append(int(seat_value))
+	open_hand_seats.sort()
 	var mode: Dictionary = input.get("mode", {})
 	var archived_at := int(input.get("archivedAt", 0))
 	var room_code := str(input.get("roomCode", ""))
@@ -113,5 +124,6 @@ static func build(input: Dictionary) -> Dictionary:
 		"events": events,
 		"remainingHands": build_remaining_hands(seats, hands, players, landlord_seats),
 		"initialHands": initial_hands.duplicate(true),
+		"openHandSeats": open_hand_seats,
 		"historyText": events.map(func(entry): return str(entry["text"])),
 	}

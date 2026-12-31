@@ -14,6 +14,7 @@ const RoomMembership = preload("res://scripts/server/room_membership.gd")
 const RoomAdmin = preload("res://scripts/server/room_admin.gd")
 const SpectatorState = preload("res://scripts/room/spectator_state.gd")
 const SpectatorController = preload("res://scripts/server/spectator_controller.gd")
+const StateHands = preload("res://scripts/room/state_hands.gd")
 
 
 ## 返回 { response: Dictionary, room?: Room, roomEvent?: Dictionary }。
@@ -66,9 +67,10 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 			})
 		ActionEntry.ROUTE_ARCHIVES:
 			# 只读查询已结束对局的归档快照，不广播、不推进计时。
+			var archives: Array = StateHands.sanitize_archives_for_spectator(room, room.roundArchives) if is_spectator else room.roundArchives
 			return _outcome({
 				"ok": true,
-				"archives": room.roundArchives,
+				"archives": archives,
 			}, room)
 		ActionEntry.ROUTE_ARCHIVE_FAVORITE:
 			var archive_id := str(body.get("archiveId", ""))
@@ -81,7 +83,8 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 			if not room.toggle_archive_favorite(archive_id, favorite):
 				return _outcome({ "ok": false, "statusCode": 404, "error": "牌谱不存在" }, room)
 			broadcast.call(room)
-			return _outcome({ "ok": true, "archives": room.roundArchives }, room)
+			var favorite_archives: Array = StateHands.sanitize_archives_for_spectator(room, room.roundArchives) if is_spectator else room.roundArchives
+			return _outcome({ "ok": true, "archives": favorite_archives }, room)
 		ActionEntry.ROUTE_SPECTATOR_REQUEST:
 			var request := SpectatorController.request_access(room, player_id)
 			if bool(request.get("ok", false)) and not bool(request.get("spectatorPending", false)):

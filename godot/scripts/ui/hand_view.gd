@@ -69,7 +69,7 @@ func set_cards(cards: Array, selectable: bool = true) -> void:
 				keep[id] = true
 	_selected = keep
 	_cards = cards.duplicate()
-	if _display_mode == "grouped":
+	if _display_mode == "grouped" and not _has_hidden_card(_cards):
 		_cards = _group_cards(_cards)
 	Util.stable_sort(_cards, func(first: Dictionary, second: Dictionary) -> int:
 		return int(second.get("rank", 0)) - int(first.get("rank", 0))
@@ -468,13 +468,24 @@ func _group_cards(cards: Array) -> Array:
 	return groups.values()
 
 
+func _has_hidden_card(cards: Array) -> bool:
+	for card in cards:
+		if typeof(card) == TYPE_DICTIONARY and bool(card.get("hidden", false)):
+			return true
+	return false
+
+
 func _make_signature(cards: Array, selectable: bool) -> String:
 	var parts: Array = ["1" if selectable else "0", _display_mode]
 	for card in cards:
 		if typeof(card) != TYPE_DICTIONARY:
 			parts.append("?")
 			continue
-		parts.append("%s:%s" % [str(card.get("id", "")), str(card.get("rank", 0))])
+		parts.append("%s:%s:%s" % [
+			str(card.get("id", "")),
+			str(card.get("rank", 0)),
+			"hidden" if bool(card.get("hidden", false)) else "face",
+		])
 	return "|".join(parts)
 
 

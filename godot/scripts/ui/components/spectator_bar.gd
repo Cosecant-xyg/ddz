@@ -19,16 +19,18 @@ func _ready() -> void:
 	layout.name = "SpectatorBarLayout"
 	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	layout.resized.connect(func() -> void:
-		var panel := layout.get_child(0) as PanelContainer
-		if panel != null and panel.size.x > layout.size.x:
-			panel.size.x = maxf(0.0, layout.size.x)
-	)
 	add_child(layout)
 	var panel := UiTheme.make_panel()
 	panel.theme_type_variation = &"TableHeaderPanel"
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	layout.add_child(panel)
+	layout.resized.connect(func() -> void:
+		if layout.get_child_count() == 0:
+			return
+		var resized_panel := layout.get_child(0) as PanelContainer
+		if resized_panel != null and resized_panel.size.x > layout.size.x:
+			resized_panel.size.x = maxf(0.0, layout.size.x)
+	)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	panel.add_child(row)

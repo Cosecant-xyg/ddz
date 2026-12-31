@@ -5,6 +5,7 @@ extends RefCounted
 const Cards = preload("res://scripts/core/cards.gd")
 const FinishTrick = preload("res://scripts/core/finish_trick.gd")
 const TableExportModel = preload("res://scripts/ui/table_export_model.gd")
+const Util = preload("res://scripts/core/util.gd")
 
 static func normalize_live(state: Dictionary) -> Dictionary:
 	return state.duplicate(true)
@@ -166,6 +167,7 @@ static func hand_for_step(archive: Dictionary, seat: int, step: int) -> Array:
 		archive = prepare_archive(archive)
 	var events: Array = archive.get("events", [])
 	var start := clampi(step, 0, events.size())
+	var hidden := _is_hidden_seat(archive, seat)
 	var hand := hand_for_seat(archive, seat)
 	var initial: Array = archive.get("initialHands", [])
 	# 对终局余牌补回尚未发生的出牌，同时兼容初始快照没包含地主底牌的版本。
@@ -173,17 +175,54 @@ static func hand_for_step(archive: Dictionary, seat: int, step: int) -> Array:
 		for index in range(start, events.size()):
 			var event = events[index].get("event")
 			if event is Dictionary and event.get("type") == "play" and int(event.seat) == seat:
-				hand.append_array(event.cards)
-		return Cards.sort_cards(hand)
+				var played_cards: Array = event.get("cards", []) if typeof(event.get("cards", [])) == TYPE_ARRAY else []
+				if hidden:
+					hand.append_array(_hidden_replay_cards(seat, played_cards.size()))
+				else:
+					hand.append_array(played_cards)
+		return _sort_hand(hand)
 	if seat < 0 or seat >= initial.size():
 		return []
+	if hidden:
+		var played_count := 0
+		for index in start:
+			var event = events[index].get("event")
+			if event is Dictionary and event.get("type") == "play" and int(event.seat) == seat:
+				played_count += (event.get("cards", []) as Array).size() if typeof(event.get("cards", [])) == TYPE_ARRAY else 0
+		return _hidden_replay_cards(seat, maxi(0, initial[seat].size() - played_count))
 	var played := {}
 	for index in start:
 		var event = events[index].get("event")
 		if event is Dictionary and event.get("type") == "play" and int(event.seat) == seat:
-			for card in event.cards:
+			for card in event.get("cards", []):
 				played[card.id] = true
-	return initial[seat].filter(func(card): return not played.has(card.id))
+	return _sort_hand(initial[seat].filter(func(card): return not played.has(card.id)))
+
+
+static func _is_hidden_seat(archive: Dictionary, seat: int) -> bool:
+	for value in archive.get("hiddenHands", []):
+		if int(value) == seat:
+			return true
+	return false
+
+
+static func _hidden_replay_cards(seat: int, count: int) -> Array:
+	var result: Array = []
+	for index in maxi(0, count):
+		result.append({ "id": "hidden-replay-%d-%d" % [seat, index], "hidden": true })
+	return result
+
+
+static func _sort_hand(cards: Array) -> Array:
+	Util.stable_sort(cards, func(a, b) -> int:
+		var rank_a := int(a.get("rank", 0)) if typeof(a) == TYPE_DICTIONARY else int(a.rank)
+		var rank_b := int(b.get("rank", 0)) if typeof(b) == TYPE_DICTIONARY else int(b.rank)
+		if rank_a != rank_b:
+			return rank_a - rank_b
+		var suit_a := str(a.get("suit", "")) if typeof(a) == TYPE_DICTIONARY else str(a.suit)
+		var suit_b := str(b.get("suit", "")) if typeof(b) == TYPE_DICTIONARY else str(b.suit)
+		return Cards.suit_order(suit_a) - Cards.suit_order(suit_b))
+	return cards
 
 
 static func event_text(entry: Dictionary) -> String:

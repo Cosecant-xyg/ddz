@@ -13,6 +13,7 @@ const UpdateChecker = preload("res://scripts/ui/update_checker.gd")
 const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
 
 var failures: Array = []
+var _previous_hand_display_mode := ""
 
 
 func _check(condition: bool, message: String) -> void:
@@ -24,6 +25,9 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _initialize() -> void:
+	# 测试固定使用普通排列，避免本机设置里的按点数合并污染牌数与拖选断言。
+	_previous_hand_display_mode = ArtAssetStore.hand_display_mode()
+	ArtAssetStore.set_hand_display_mode("normal")
 	# SceneTree 的 root 要等第一帧才真正进入场景树，节点只在树上才会触发 _ready。
 	await process_frame
 	_test_theme_fonts()
@@ -46,11 +50,13 @@ func _initialize() -> void:
 	await _test_music_volume_settings()
 	await _test_right_rail_kick_input()
 	await _test_spectator_ui()
+	await _test_spectator_hand_privacy_ui()
 	await _test_background_petals()
 	await _test_play_voice()
 	await _test_advanced_job("advanced")
 	await _test_advanced_job("third")
 	await _test_advanced_job("fourth")
+	ArtAssetStore.set_hand_display_mode(_previous_hand_display_mode)
 	if failures.is_empty():
 		print("ALL UI TESTS PASSED")
 		quit(0)
@@ -2891,6 +2897,117 @@ func _test_spectator_ui() -> void:
 	_check(actions.size() == action_count_before_replay and not gift_popup.is_open(),
 		"回放右键不发送牌局动作也不打开送礼浮层")
 	table.queue_free()
+
+func _test_spectator_hand_privacy_ui() -> void:
+	print("=== 观战手牌隐私与设置 ===")
+	var server = GameServer.new()
+	var first = server.join({ "roomCode": "", "name": "房主", "playerId": "priv-host", "mode": "classic3" })
+	if not bool(first.get("ok", false)):
+		_check(false, "观战隐私 UI 测试建房（%s）" % str(first.get("error", "")))
+		return
+	var code := str(first["roomCode"])
+	server.join({ "roomCode": code, "name": "真人", "playerId": "priv-human" })
+	server.join({ "roomCode": code, "name": "AI", "playerId": "priv-ai" })
+	var room = server.rooms[code]
+	room.players[room.seats[2]]["isBot"] = true
+	room.phase = "playing"
+	room.landlordSeat = 0
+	room.landlordSeats = [0]
+	room.landlordEntitlements = [1, 0, 0]
+	room.turnSeat = 0
+	var deck := Cards.create_deck()
+	room.hands = [
+		[deck[0], deck[1], deck[2]],
+		[deck[3], deck[4], deck[5]],
+		[deck[6], deck[7], deck[8]],
+	]
+	room.spectatorIds["watch"] = true
+	room.spectatorViews["watch"] = 1
+
+	var table = TableScene.instantiate()
+	root.add_child(table)
+	var actions: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: actions.append(body))
+	table.update_state(State.build_state(room, "watch"))
+	await process_frame
+	await process_frame
+	var board = table.get_table_board()
+	var popup: PanelContainer = board.get_open_hand_popup()
+	var title: Label = board.get_open_hand_title()
+	var cards: HBoxContainer = board.get_open_hand_cards()
+
+	var human_avatar: Control = board.get_seat_panel(1).get_meta("avatar")
+	human_avatar.mouse_entered.emit()
+	await process_frame
+	var human_cards: Array = cards.get_children()
+	_check(popup.visible and title.text.contains("牌背"), "观战悬停真人头像显示牌背浮层")
+	_check(human_cards.size() == 3 and human_cards.all(func(card): return bool(card.call("is_hidden"))),
+		"真人观战默认只显示牌背数量且不泄露牌面")
+	human_avatar.mouse_exited.emit()
+	_check(not popup.visible, "鼠标离开真人头像后关闭观战手牌浮层")
+
+	var bot_avatar: Control = board.get_seat_panel(2).get_meta("avatar")
+	bot_avatar.mouse_entered.emit()
+	await process_frame
+	var bot_cards: Array = cards.get_children()
+	_check(popup.visible and not title.text.contains("牌背"), "观战悬停 AI 头像直接显示明牌")
+	_check(bot_cards.size() == 3 and bot_cards.all(func(card): return not bool(card.call("is_hidden"))),
+		"AI 观战手牌保留真实牌面")
+	bot_avatar.mouse_exited.emit()
+
+	room.players["priv-human"]["showHandToSpectators"] = true
+	table.update_state(State.build_state(room, "watch"))
+	await process_frame
+	human_avatar = board.get_seat_panel(1).get_meta("avatar")
+	human_avatar.mouse_entered.emit()
+	await process_frame
+	var shared_cards: Array = cards.get_children()
+	_check(popup.visible and not title.text.contains("牌背") and shared_cards.size() == 3
+			and shared_cards.all(func(card): return not bool(card.call("is_hidden"))),
+		"真人开启观战展示后悬停可见真实手牌")
+	human_avatar.mouse_exited.emit()
+
+	table.update_state(State.build_state(room, "priv-human"))
+	await process_frame
+	table.call("_open_settings")
+	await process_frame
+	var settings = table.get_node("%ModalLayer").get_settings_component()
+	_check(settings != null and settings.get_tabs().get_tab_count() == 4,
+		"设置仍保留系统、操作、美术资产和关于四个页签")
+	if settings != null:
+		var toggle: Button = settings.get_show_hand_to_spectators_check()
+		var operation_tab: Control = settings.get_tabs().get_tab_control(1)
+		_check(operation_tab.is_ancestor_of(toggle) and not toggle.disabled,
+			"手牌展示开关位于操作设置且房间真人可修改")
+		_check(toggle.button_pressed, "设置回显当前已开启的观战展示状态")
+		actions.clear()
+		toggle.button_pressed = false
+		_check(actions.back() == { "action": "setShowHandToSpectators", "enabled": false },
+			"关闭手牌展示开关会发送对应房间动作")
+		table.close_modal()
+	await process_frame
+
+	table.update_state(State.build_state(room, "watch"))
+	await process_frame
+	table.call("_open_settings")
+	await process_frame
+	settings = table.get_node("%ModalLayer").get_settings_component()
+	_check(settings != null and settings.get_show_hand_to_spectators_check().disabled,
+		"观战状态下不能修改真人手牌展示开关")
+	table.close_modal()
+
+	var replay_state := State.build_state(room, "watch")
+	replay_state["isReplay"] = true
+	table.update_state(replay_state)
+	await process_frame
+	await process_frame
+	board = table.get_table_board()
+	human_avatar = board.get_seat_panel(1).get_meta("avatar")
+	human_avatar.mouse_entered.emit()
+	await process_frame
+	_check(not board.get_open_hand_popup().visible, "牌谱回放不会额外触发实时观战悬停手牌")
+	table.queue_free()
+
 
 func _count_action(actions: Array, action_name: String) -> int:
 	var count := 0

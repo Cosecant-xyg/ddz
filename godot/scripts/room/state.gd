@@ -44,9 +44,18 @@ static func build_state(
 	var viewer_player = room.players.get(viewer_id) if is_player and viewer_id != null else null
 	var is_debug_viewer := is_player and bool(viewer_player != null and viewer_player.get("isDebug", false))
 
-	var remaining_hands: Array = StateHands.remaining(room)
+	var remaining_hands: Array = StateHands.remaining(room, viewer_seat, is_spectator)
 	var debug_hands: Array = StateHands.debug(room, viewer_seat, is_debug_viewer) if is_player else []
 	var preview = StateHands.preview(room, viewer_seat, is_player)
+	var spectator_hands: Array = StateHands.spectator_hands(room, viewer_seat) if is_spectator else []
+	var viewer_hand: Array = StateHands.viewer_hand(room, viewer_seat, is_player, is_spectator)
+	var can_set_show_hand := is_player \
+		and viewer_id != null \
+		and viewer_player != null \
+		and not bool(viewer_player.get("isBot", false))
+	var your_show_hand := is_player \
+		and viewer_player != null \
+		and bool(viewer_player.get("showHandToSpectators", false))
 
 	var history: Dictionary = room.history_delta(viewer_id, consume_history)
 	var can_chat := is_player
@@ -59,6 +68,7 @@ static func build_state(
 		and str(room.hostId) == str(viewer_id)
 	var can_leave_seat := SpectatorState.can_leave_seat_to_spectate(room, viewer_id) if is_player else false
 	var can_set_policy := SpectatorState.can_set_spectator_policy(room, viewer_id) if is_player else false
+	var landlord_view_seat := viewer_seat if is_player else -1
 
 	return {
 		"roomCode": room.code,
@@ -92,6 +102,8 @@ static func build_state(
 		"canChat": can_chat,
 		"canSendGift": can_send_gift,
 		"canChangeAvatar": can_change_avatar,
+		"canSetShowHandToSpectators": can_set_show_hand,
+		"yourShowHandToSpectators": your_show_hand,
 		"canLeaveSeatToSpectate": can_leave_seat,
 		"canSetSpectatorPolicy": can_set_policy,
 		"turnSeat": room.turnSeat,
@@ -129,6 +141,7 @@ static func build_state(
 		"yourOpenHand": is_player and viewer_seat >= 0 and room.openHandSeats.has(viewer_seat),
 		"openHandSeats": _sorted_open_hand_seats(room),
 		"openHands": StateHands.open_hands(room, viewer_seat),
+		"spectatorHands": spectator_hands,
 		"canAutoPlay": is_player and StateAbilities.auto_play_phase_allowed(room, viewer_player),
 		"canKeepAutoPlay": is_player and StateAbilities.can_keep_auto_play(room, viewer_player),
 		"yourAutoPlay": is_player and viewer_seat >= 0 and room.autoPlaySeats.has(viewer_seat),
@@ -137,9 +150,9 @@ static func build_state(
 		"autoRestartAt": room.autoRestartAt,
 		"bids": room.bids.duplicate(),
 		"players": players,
-		"yourHand": Cards.cards_to_dicts(room.hands[viewer_seat]) if viewer_seat >= 0 else [],
-		"bottomCards": _cards_to_public(room.public_bottom_cards(viewer_seat)),
-		"landlordGroups": _groups_to_public(room.public_landlord_groups(viewer_seat)),
+		"yourHand": viewer_hand,
+		"bottomCards": _cards_to_public(room.public_bottom_cards(landlord_view_seat)),
+		"landlordGroups": _groups_to_public(room.public_landlord_groups(landlord_view_seat)),
 		"currentCombo": Combo.public_combo(room.currentCombo),
 		"currentCards": Cards.cards_to_dicts(room.currentCards),
 		"playedCounts": played_counts,

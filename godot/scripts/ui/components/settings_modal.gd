@@ -5,6 +5,7 @@ signal volume_changed(percent: int)
 signal effects_changed(percent: int)
 signal music_volume_changed(percent: int)
 signal auto_hint_changed(enabled: bool)
+signal show_hand_to_spectators_changed(enabled: bool)
 signal test_config_submitted(config: Dictionary)
 signal appearance_changed(refresh_assets: bool)
 signal replay_limit_changed(limit: int)
@@ -22,6 +23,7 @@ const ReplayArchiveStore = preload("res://scripts/ui/replay_archive_store.gd")
 @onready var _music_value_label: Label = %MusicVolumeValueLabel
 @onready var _latency_label: Label = %LatencyValueLabel
 @onready var _auto_hint_check: Button = %AutoHintCheck
+@onready var _show_hand_to_spectators_check: Button = %ShowHandToSpectatorsCheck
 @onready var _test_panel: PanelContainer = %TestPanel
 @onready var _test_box: VBoxContainer = %TestBox
 @onready var _replay_limit_option: OptionButton = %ReplayLimitOption
@@ -42,6 +44,8 @@ func _ready() -> void:
 	_music_slider.value_changed.connect(_on_music_slider_changed)
 	_auto_hint_check.set_pressed_no_signal(false)
 	_auto_hint_check.toggled.connect(_on_auto_hint_toggled)
+	_show_hand_to_spectators_check.set_pressed_no_signal(false)
+	_show_hand_to_spectators_check.toggled.connect(_on_show_hand_to_spectators_toggled)
 	for limit in [10, 25, 50, 100, 200, 500]:
 		_replay_limit_option.add_item("%d 局" % limit)
 		_replay_limit_option.set_item_metadata(_replay_limit_option.item_count - 1, limit)
@@ -108,6 +112,7 @@ func set_latency(ms: int) -> void:
 
 func render_test_config(state: Dictionary) -> void:
 	_last_room_state = state.duplicate(true)
+	_sync_show_hand_to_spectators(state)
 	var editable := bool(state.get("canEditTestConfig", false))
 	_test_panel.visible = editable
 	_test_controls = {}
@@ -165,6 +170,25 @@ func _on_auto_hint_toggled(enabled: bool) -> void:
 		auto_hint_changed.emit(enabled)
 
 
+func _on_show_hand_to_spectators_toggled(enabled: bool) -> void:
+	if not _rendering:
+		show_hand_to_spectators_changed.emit(enabled)
+
+
+func _sync_show_hand_to_spectators(state: Dictionary) -> void:
+	if _show_hand_to_spectators_check == null:
+		return
+	var can_set := bool(state.get("canSetShowHandToSpectators", false))
+	_show_hand_to_spectators_check.disabled = not can_set
+	_show_hand_to_spectators_check.set_pressed_no_signal(
+		can_set and bool(state.get("yourShowHandToSpectators", false))
+	)
+	_show_hand_to_spectators_check.tooltip_text = (
+		"开启后，观战者悬停你的头像或切换到你的视角时可以看到牌面"
+		if can_set else "只有房间内的真人玩家可以修改；观战、回放和大厅中不可用"
+	)
+
+
 func _refresh_replay_limit_option() -> void:
 	if _replay_limit_option == null:
 		return
@@ -214,6 +238,10 @@ func get_music_value_label() -> Label:
 
 func get_auto_hint_check() -> Button:
 	return _auto_hint_check
+
+
+func get_show_hand_to_spectators_check() -> Button:
+	return _show_hand_to_spectators_check
 
 
 func get_tabs() -> TabContainer:

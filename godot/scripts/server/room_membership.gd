@@ -110,6 +110,7 @@ static func join(
 			"ready": true,
 			"isDebug": debug,
 			"isDemonPrincess": is_first_host,
+			"showHandToSpectators": false,
 			"score": Room.INITIAL_SCORE,
 			"joinedAt": timestamp,
 		}
@@ -130,6 +131,8 @@ static func join(
 			existing["joinedAt"] = timestamp
 		if not existing.has("isDemonPrincess"):
 			existing["isDemonPrincess"] = is_first_host or room.hostId == player_id
+		if not existing.has("showHandToSpectators"):
+			existing["showHandToSpectators"] = false
 		if room.hostId == null or room.hostId == "":
 			room.hostId = player_id
 		seat = int(existing["seat"])

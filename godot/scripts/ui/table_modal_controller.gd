@@ -95,7 +95,8 @@ func open_settings(
 	on_auto_hint_changed: Callable = Callable(),
 	on_test_config_submitted: Callable = Callable(),
 	on_appearance_changed: Callable = Callable(),
-	on_replay_limit_changed: Callable = Callable()
+	on_replay_limit_changed: Callable = Callable(),
+	on_show_hand_to_spectators_changed: Callable = Callable()
 ) -> void:
 	if layer == null:
 		return
@@ -118,6 +119,8 @@ func open_settings(
 		settings.test_config_submitted.connect(on_test_config_submitted)
 	if on_replay_limit_changed.is_valid():
 		settings.replay_limit_changed.connect(on_replay_limit_changed)
+	if on_show_hand_to_spectators_changed.is_valid():
+		settings.show_hand_to_spectators_changed.connect(on_show_hand_to_spectators_changed)
 
 
 func _on_volume_changed(percent: int) -> void:

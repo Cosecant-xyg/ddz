@@ -100,6 +100,9 @@ static func handle(room: Room, player_id, body: Dictionary) -> Dictionary:
 	if action == "setAvatar":
 		return _finish_action(room, player_id, RoomAdmin.set_avatar(room, player_id, body))
 
+	if action == "setShowHandToSpectators":
+		return _finish_action(room, player_id, RoomAdmin.set_show_hand_to_spectators(room, player_id, body))
+
 	if action == "start" or action == "restart":
 		return _finish_action(room, player_id, RoomAdmin.start_round(room, player_id, action))
 

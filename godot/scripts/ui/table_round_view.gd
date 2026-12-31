@@ -25,6 +25,8 @@ static func render(
 	var players: Array = state.get("players", [])
 	var compact := players.size() >= 9
 	var viewer_seat := int(state.get("viewerSeat", -1))
+	var live_spectator := bool(state.get("isSpectator", false)) \
+		and not bool(state.get("isReplay", false))
 	var viewer_is_landlord := false
 	for candidate in players:
 		if int(candidate.get("seat", -1)) == viewer_seat:
@@ -78,6 +80,17 @@ static func render(
 			panel.mouse_exited.connect(func() -> void:
 				hide_open_hand.call()
 			)
+		if live_spectator and not bool(data.get("empty", false)) and card_count > 0:
+			var avatar = panel.get_meta("avatar", null)
+			if avatar is Control:
+				var spectator_seat := seat
+				var spectator_panel := panel
+				avatar.mouse_entered.connect(func() -> void:
+					show_open_hand.call(spectator_seat, spectator_panel)
+				)
+				avatar.mouse_exited.connect(func() -> void:
+					hide_open_hand.call()
+				)
 	layout(seat_layer, table_area, felt_panel, state, left_inset, right_inset)
 
 

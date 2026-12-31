@@ -36,8 +36,15 @@ static func render(grid: GridContainer, played_counts, decks: int, hand: Array =
 static func build_cells(played_counts, decks: int, hand: Array = []) -> Array:
 	var held := {}
 	for card in hand:
-		var rank := int(card.rank)
-		held[rank] = int(held.get(rank, 0)) + 1
+		var rank := 0
+		if typeof(card) == TYPE_DICTIONARY:
+			if bool(card.get("hidden", false)) or not card.has("rank"):
+				continue
+			rank = int(card.get("rank", 0))
+		elif card != null and "rank" in card:
+			rank = int(card.rank)
+		if rank > 0:
+			held[rank] = int(held.get(rank, 0)) + 1
 	var counts: Dictionary = played_counts if typeof(played_counts) == TYPE_DICTIONARY else {}
 	var cells: Array = []
 	for rank in RANK_ORDER:

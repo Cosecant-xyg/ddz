@@ -20,13 +20,14 @@ static func show_for_seat(
 	table_area: Control,
 	seat_panel: Control,
 	seat: int,
-	state: Dictionary
+	state: Dictionary,
+	respect_viewer_privacy: bool = false
 ) -> bool:
 	if popup == null or title == null or cards_box == null \
 			or table_area == null or seat_panel == null:
 		return false
 	var entry := _find_open_hand(state, seat)
-	if entry.is_empty():
+	if entry.is_empty() or _privacy_blocks_view(seat, state, respect_viewer_privacy):
 		hide(popup, cards_box)
 		return false
 	var cards: Array = entry.get("cards", []).duplicate()
@@ -35,11 +36,17 @@ static func show_for_seat(
 		return false
 	_clear_cards(cards_box)
 
-	title.text = "%d号 %s · %s · %d 张" % [
+	var all_hidden := true
+	for card_data in cards:
+		if typeof(card_data) != TYPE_DICTIONARY or not bool(card_data.get("hidden", false)):
+			all_hidden = false
+			break
+	title.text = "%d号 %s · %s · %d 张%s" % [
 		seat + 1,
 		str(entry.get("name", "玩家")),
 		str(entry.get("role", "农民")),
 		cards.size(),
+		" · 牌背" if all_hidden else "",
 	]
 	cards.sort_custom(_sort_card_dict_desc)
 	var cards_width := 0.0
@@ -73,8 +80,33 @@ static func hide(popup: PanelContainer, cards_box: HBoxContainer) -> void:
 		_clear_cards(cards_box)
 
 
+static func _privacy_blocks_view(
+	seat: int,
+	state: Dictionary,
+	respect_viewer_privacy: bool
+) -> bool:
+	if not respect_viewer_privacy or bool(state.get("isSpectator", false)):
+		return false
+	var viewer_seat := int(state.get("viewerSeat", -1))
+	if seat == viewer_seat:
+		return false
+	var players: Array = state.get("players", [])
+	for player in players:
+		if typeof(player) != TYPE_DICTIONARY or int(player.get("seat", -1)) != seat:
+			continue
+		if bool(player.get("isBot", false)):
+			return false
+		if bool(player.get("isOpenHand", false)) or bool(player.get("showHandToSpectators", false)):
+			return false
+		return true
+	return false
+
+
 static func _find_open_hand(state: Dictionary, seat: int) -> Dictionary:
 	for item in state.get("openHands", []):
+		if typeof(item) == TYPE_DICTIONARY and int(item.get("seat", -1)) == seat:
+			return item
+	for item in state.get("spectatorHands", []):
 		if typeof(item) == TYPE_DICTIONARY and int(item.get("seat", -1)) == seat:
 			return item
 	return {}

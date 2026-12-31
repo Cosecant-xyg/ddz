@@ -80,6 +80,7 @@ static func archive_round(room):
 		"finishedOrder": room.finishedOrder,
 		"history": room.history,
 		"historyLimit": room.HISTORY_LIMIT,
+		"openHandSeats": room.openHandSeats.keys(),
 		"initialScore": room.INITIAL_SCORE,
 	})
 	room.append_round_archive(archive)

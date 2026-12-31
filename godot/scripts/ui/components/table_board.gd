@@ -250,7 +250,8 @@ func _show_open_hand(seat: int, seat_panel: Control) -> void:
 		_table_area,
 		seat_panel,
 		seat,
-		_state
+		_state,
+		true
 	)
 
 

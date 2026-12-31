@@ -180,6 +180,25 @@ static func set_avatar(room: Room, player_id: String, body: Dictionary) -> Dicti
 	return _ok({ "isDemonPrincess": value })
 
 
+## 真人玩家控制是否允许观战者查看自己的手牌；AI 始终由服务端公开。
+static func set_show_hand_to_spectators(room: Room, player_id: String, body: Dictionary) -> Dictionary:
+	var player = room.players.get(player_id)
+	if player == null:
+		return _error("玩家未在房间内", 403)
+	if bool(player.get("isBot", false)):
+		return _error("AI 手牌展示由系统控制，不能修改", 403)
+	if not body.has("enabled") or typeof(body.get("enabled")) != TYPE_BOOL:
+		return _error("手牌展示设置必须是布尔值", 400)
+	var enabled := bool(body.get("enabled"))
+	if bool(player.get("showHandToSpectators", false)) != enabled:
+		player["showHandToSpectators"] = enabled
+		room.push_history("%s %s观战者查看手牌" % [
+			str(player.get("name", "玩家")),
+			"允许" if enabled else "禁止",
+		])
+	return _ok({ "showHandToSpectators": enabled })
+
+
 ## 返回 { "phaseBefore": 之前阶段, "markerFlow": 当前模式是否使用标记流程 }。
 static func start_round(room: Room, player_id: String, action: String) -> Dictionary:
 	var starting := action == "start"

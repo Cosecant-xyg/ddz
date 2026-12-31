@@ -45,6 +45,7 @@ static func build(room, viewer_id) -> Array:
 			"isReady": StateAbilities.player_is_ready(room, player_id),
 			"isBot": bool(player != null and player.get("isBot", false)),
 			"isDebug": bool(player != null and player.get("isDebug", false)),
+			"showHandToSpectators": bool(player != null and player.get("showHandToSpectators", false)),
 			"score": score,
 			"roundStartScore": settlement["startScores"][settlement_seat] if participated else score,
 			"roundDelta": settlement["deltas"][settlement_seat] if participated else null,
