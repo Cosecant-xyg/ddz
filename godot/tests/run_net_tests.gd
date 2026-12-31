@@ -538,7 +538,7 @@ func _run_spectator_test() -> void:
 	host.send_action({"action": "setSpectatorView", "seat": 1})
 	_check(_pump([host], 3000, func(): return host.state.get("spectatorViewSeat") == 1), "纯 AI 观战切换视角")
 	var guest = _make_client()
-	guest.connect_to("127.0.0.1", port, {"name": "观众", "spectate": true, "roomCode": host.room_code})
+	guest.connect_watch("127.0.0.1", port, {"name": "观众", "roomCode": host.room_code})
 	_check(_pump([host, guest], 3000, func(): return guest.state.get("isSpectator", false)), "房外观众直接加入纯 AI 对局")
 	guest.send_action({"action": "setSpectatorView", "seat": 2})
 	_check(_pump([host, guest], 3000, func(): return guest.state.get("spectatorViewSeat") == 2), "房外观众切换视角")

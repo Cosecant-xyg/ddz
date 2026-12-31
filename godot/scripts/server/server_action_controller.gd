@@ -1,8 +1,8 @@
 extends RefCounted
-## 服务端动作编排：校验房间/玩家、路由特殊动作、执行 Room 动作，并同步计时与广播。
+## 服务端动作编排：校验房间/玩家角色、路由特殊动作、执行 Room 动作，并同步计时与广播。
 ##
 ## 本模块通过显式 broadcast Callable 与传输层解耦，不依赖 GameServer、ENet 或 UI。
-## escapeClose 作为房间事件返回给 GameServer 门面，由门面层负责发射信号。
+## 角色始终由服务端根据房间状态解析，绝不信任客户端自报的 spectator 字段。
 
 const Room = preload("res://scripts/room/room.gd")
 const Actions = preload("res://scripts/room/actions.gd")
@@ -12,6 +12,8 @@ const HintPlanner = preload("res://scripts/server/hint_planner.gd")
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
 const RoomMembership = preload("res://scripts/server/room_membership.gd")
 const RoomAdmin = preload("res://scripts/server/room_admin.gd")
+const SpectatorState = preload("res://scripts/room/spectator_state.gd")
+const SpectatorController = preload("res://scripts/server/spectator_controller.gd")
 
 
 ## 返回 { response: Dictionary, room?: Room, roomEvent?: Dictionary }。
@@ -24,13 +26,23 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 	if not rooms.has(room_code):
 		return _outcome({ "ok": false, "statusCode": 400, "error": "房间不存在" })
 	var room: Room = rooms[room_code]
-	var player = room.players.get(player_id)
-	var is_spectator := bool(body.get("spectator", false))
 	var route := ActionEntry.route(body.get("action"))
-	if player == null and route not in [ActionEntry.ROUTE_ARCHIVE_FAVORITE, ActionEntry.ROUTE_ARCHIVES, ActionEntry.ROUTE_SPECTATOR_REQUEST, ActionEntry.ROUTE_SPECTATOR_VIEW]:
-		return _outcome({ "ok": false, "statusCode": 403, "error": "玩家未在房间内" })
-	if player != null and room.spectatorIds.has(player_id) and route not in [ActionEntry.ROUTE_ARCHIVES, ActionEntry.ROUTE_ARCHIVE_FAVORITE, ActionEntry.ROUTE_SPECTATOR_VIEW]:
+	var role := SpectatorState.resolve_role(room, player_id)
+	var is_player := SpectatorState.is_player_role(role)
+	var is_spectator := SpectatorState.is_approved_spectator(role)
+	var player = room.players.get(player_id) if is_player else null
+
+	if not is_player and not is_spectator:
+		return _outcome({ "ok": false, "statusCode": 403, "error": "观战申请尚未获批，暂不能执行操作" }, room)
+
+	var spectator_read_only_routes := [
+		ActionEntry.ROUTE_ARCHIVES,
+		ActionEntry.ROUTE_ARCHIVE_FAVORITE,
+	]
+	if is_spectator and route not in spectator_read_only_routes + [ActionEntry.ROUTE_SPECTATOR_VIEW]:
 		return _outcome({ "ok": false, "statusCode": 403, "error": "观众不能执行牌局操作" }, room)
+	if is_player and player == null:
+		return _outcome({ "ok": false, "statusCode": 403, "error": "玩家未在房间内" }, room)
 
 	match route:
 		ActionEntry.ROUTE_ROOM_EVENT:
@@ -59,8 +71,6 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 				"archives": room.roundArchives,
 			}, room)
 		ActionEntry.ROUTE_ARCHIVE_FAVORITE:
-			if player == null and not is_spectator:
-				return _outcome({ "ok": false, "statusCode": 403, "error": "无权修改牌谱收藏" }, room)
 			var archive_id := str(body.get("archiveId", ""))
 			var favorite := str(body.get("action", "")) != "unfavoriteArchive"
 			if str(body.get("action", "")) == "toggleArchiveFavorite":
@@ -70,33 +80,47 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 						break
 			if not room.toggle_archive_favorite(archive_id, favorite):
 				return _outcome({ "ok": false, "statusCode": 404, "error": "牌谱不存在" }, room)
+			broadcast.call(room)
 			return _outcome({ "ok": true, "archives": room.roundArchives }, room)
 		ActionEntry.ROUTE_SPECTATOR_REQUEST:
-			var request := room.create_spectator_request(player_id)
-			if room.is_pure_ai_match():
-				room.spectatorIds[player_id] = true
-				request = {"ok": true, "approved": true, "spectatorId": player_id}
-			elif not bool(request.get("ok", false)):
-				return _outcome(request, room)
+			var request := SpectatorController.request_access(room, player_id)
+			if bool(request.get("ok", false)) and not bool(request.get("spectatorPending", false)):
+				broadcast.call(room)
 			return _outcome(request, room)
 		ActionEntry.ROUTE_SPECTATOR_DECISION:
-			if player == null or bool(player.get("isBot", false)):
-				return _outcome({"ok": false, "statusCode": 403, "error": "只有人类玩家可以审批观战"}, room)
-			var decision := room.resolve_spectator_request(
+			if not is_player or bool(player.get("isBot", false)):
+				return _outcome({"ok": false, "statusCode": 403, "error": "只有在线真人房主可以审批观战"}, room)
+			var decision := SpectatorController.resolve_request(
+				room,
 				str(body.get("requestId", "")),
 				player_id,
 				str(body.get("action", "")) == "approveSpectate",
 			)
-			if bool(decision.get("ok", false)):
+			if bool(decision.get("expired", false)):
+				return _outcome(decision, room)
+			if bool(decision.get("ok", false)) and bool(decision.get("approved", false)):
 				broadcast.call(room)
 			return _outcome(decision, room)
 		ActionEntry.ROUTE_SPECTATOR_VIEW:
 			if not is_spectator:
 				return _outcome({"ok": false, "statusCode": 403, "error": "只有观众可以切换观看视角"}, room)
-			var view_result := room.set_spectator_view(player_id, int(body.get("seat", -1)))
+			var view_result := SpectatorController.set_view(room, player_id, int(body.get("seat", -1)))
 			if bool(view_result.get("ok", false)):
 				view_result["state"] = State.build_state(room, player_id, false)
 			return _outcome(view_result, room)
+		ActionEntry.ROUTE_SPECTATOR_POLICY:
+			var policy_result := SpectatorController.set_policy(room, player_id, body.get("policy", body.get("spectatorPolicy", "")))
+			if bool(policy_result.get("ok", false)):
+				policy_result["state"] = State.build_state(room, player_id, false)
+				broadcast.call(room)
+			return _outcome(policy_result, room)
+		ActionEntry.ROUTE_LEAVE_SEAT_TO_SPECTATE:
+			var leave_result := SpectatorController.leave_seat_to_spectate(room, player_id)
+			if bool(leave_result.get("ok", false)):
+				scheduler.sync_turn_timer(room)
+				leave_result["state"] = State.build_state(room, player_id, false)
+				broadcast.call(room)
+			return _outcome(leave_result, room)
 		ActionEntry.ROUTE_ENABLE_AI_MATCH:
 			var enabled := RoomAdmin.enable_ai_match(room, player_id, str(body.get("aiLevel", "fourth")))
 			if bool(enabled.get("ok", false)):
@@ -105,6 +129,7 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 				if not bool(started.get("ok", false)):
 					return _outcome(started, room)
 				enabled["started"] = true
+				enabled["state"] = State.build_state(room, player_id, false)
 				scheduler.sync_turn_timer(room)
 				scheduler.schedule_bot_turn(room)
 				broadcast.call(room)

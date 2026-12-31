@@ -10,6 +10,7 @@ const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const TableNumberFormat = preload("res://scripts/ui/table_number_format.gd")
 const UpdateChecker = preload("res://scripts/ui/update_checker.gd")
+const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
 
 var failures: Array = []
 
@@ -42,6 +43,9 @@ func _initialize() -> void:
 	await _test_grouped_hand_drag_selection()
 	await _test_hand_centering()
 	await _test_ready_actions()
+	await _test_music_volume_settings()
+	await _test_right_rail_kick_input()
+	await _test_spectator_ui()
 	await _test_background_petals()
 	await _test_play_voice()
 	await _test_advanced_job("advanced")
@@ -2620,6 +2624,268 @@ func _test_play_voice() -> void:
 	_check(voice.get_announcement_count() == 11, "相同明牌状态刷新不会重复播报")
 	voice.queue_free()
 
+
+func _test_music_volume_settings() -> void:
+	print("=== 背景音乐音量设置 ===")
+	var temp_path := ProjectSettings.globalize_path("user://mfl_audio_settings_test.cfg")
+	if FileAccess.file_exists(temp_path):
+		DirAccess.remove_absolute(temp_path)
+	_check(AudioSettingsStore.load_music_percent(temp_path) == 20, "背景音乐默认音量为 20%")
+	AudioSettingsStore.save_music_percent(63, temp_path)
+	_check(AudioSettingsStore.load_music_percent(temp_path) == 63, "背景音乐音量保存后可读取")
+	AudioSettingsStore.save_music_percent(140, temp_path)
+	_check(AudioSettingsStore.load_music_percent(temp_path) == 100, "背景音乐音量上限钳制为 100%")
+	AudioSettingsStore.save_music_percent(-4, temp_path)
+	_check(AudioSettingsStore.load_music_percent(temp_path) == 0, "背景音乐音量下限钳制为 0%")
+	if FileAccess.file_exists(temp_path):
+		DirAccess.remove_absolute(temp_path)
+	_check(is_equal_approx(AudioSettingsStore.volume_db_from_percent(0), -80.0), "0% 背景音乐使用静音分贝")
+	_check(is_equal_approx(AudioSettingsStore.volume_db_from_percent(100), 0.0), "100% 背景音乐使用原始音量")
+
+	var config_path := ProjectSettings.globalize_path(AudioSettingsStore.CONFIG_PATH)
+	var had_config := FileAccess.file_exists(config_path)
+	var original_bytes := FileAccess.get_file_as_bytes(config_path) if had_config else PackedByteArray()
+	if FileAccess.file_exists(config_path):
+		DirAccess.remove_absolute(config_path)
+	var scene: PackedScene = load("res://scenes/main.tscn")
+	var main = scene.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	var music_player := main.get_node("MusicPlayer") as AudioStreamPlayer
+	_check(is_equal_approx(music_player.volume_db, AudioSettingsStore.volume_db_from_percent(20)),
+		"主场景启动时按默认 20% 应用背景音乐音量")
+	var lobby = main.get("lobby")
+	var settings_button := lobby.get_node("%SettingsButton") as Button
+	settings_button.pressed.emit()
+	await process_frame
+	var modal = main.get_node("LobbySettings")
+	var settings = modal.get_settings_component()
+	var tabs: TabContainer = settings.get_tabs()
+	_check(tabs.get_tab_count() == 4 and tabs.get_tab_title(0) == "系统设置" \
+			and tabs.get_tab_title(1) == "操作设置",
+		"设置保持系统设置、操作设置、美术资产和关于四个页签")
+	settings.get_music_slider().value = 63
+	await process_frame
+	_check(is_equal_approx(music_player.volume_db, AudioSettingsStore.volume_db_from_percent(63)),
+		"音乐滑块立即改变播放器音量")
+	_check(settings.get_music_value_label().text == "63%" and AudioSettingsStore.load_music_percent() == 63,
+		"音乐滑块同步百分比标签并持久化")
+	modal.close()
+	settings_button.pressed.emit()
+	await process_frame
+	settings = modal.get_settings_component()
+	_check(settings.get_music_slider().value == 63, "重新打开设置后保留背景音乐音量")
+	main.queue_free()
+	await process_frame
+
+	main = scene.instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	music_player = main.get_node("MusicPlayer") as AudioStreamPlayer
+	_check(is_equal_approx(music_player.volume_db, AudioSettingsStore.volume_db_from_percent(63)),
+		"重启主场景后读取已保存的背景音乐音量")
+	main.queue_free()
+	await process_frame
+
+	if FileAccess.file_exists(config_path):
+		DirAccess.remove_absolute(config_path)
+	if had_config:
+		var restore := FileAccess.open(config_path, FileAccess.WRITE)
+		restore.store_buffer(original_bytes)
+		restore.close()
+
+
+func _test_right_rail_kick_input() -> void:
+	print("=== 右侧栏覆盖与踢人输入 ===")
+	var server = GameServer.new()
+	var first = server.join({ "roomCode": "", "name": "房主", "playerId": "kick-host", "mode": "classic3" })
+	if not bool(first.get("ok", false)):
+		_check(false, "右侧栏踢人测试建房（%s）" % str(first.get("error", "")))
+		return
+	var code := str(first["roomCode"])
+	server.join({ "roomCode": code, "name": "客人一", "playerId": "kick-guest-1" })
+	server.join({ "roomCode": code, "name": "客人二", "playerId": "kick-guest-2" })
+	var room = server.rooms[code]
+	var table = TableScene.instantiate()
+	root.add_child(table)
+	table.update_state(State.build_state(room, "kick-host"))
+	await process_frame
+	await process_frame
+
+	var board = table.get_table_board()
+	var board_size: Vector2 = board.size
+	var felt_size: Vector2 = board.get_felt_panel().size
+	table.get_right_rail().set_expanded(true)
+	await process_frame
+	await process_frame
+	_check(is_equal_approx(board.size.x, board_size.x) and is_equal_approx(board.size.y, board_size.y),
+		"展开右侧栏不改变牌桌节点尺寸")
+	_check(is_equal_approx(board.get_felt_panel().size.x, felt_size.x) \
+			and is_equal_approx(board.get_felt_panel().size.y, felt_size.y),
+		"展开右侧栏不挤压桌布尺寸")
+	_check(board.get_rail_insets() == Vector2(42.0, 340.0), "右侧栏展开只内收席位与公共区")
+	_check(table.get_rail_scrim().mouse_filter == Control.MOUSE_FILTER_IGNORE, "侧栏遮罩不拦截鼠标输入")
+
+	var requests: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: requests.append(body))
+	var kick := _find_button(board.get_seat_panel(1), "踢")
+	_check(kick != null, "房主等待阶段可看到其他席位踢人按钮")
+	if kick == null:
+		table.queue_free()
+		return
+	var center := kick.get_global_rect().get_center()
+	_check(not table.get_right_rail().get_right_rail_wrapper().get_global_rect().has_point(center),
+		"内收后踢人按钮不落在右侧栏下方")
+	_check(table.get_viewport().get_visible_rect().has_point(center), "踢人按钮位于可见视口内")
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.button_mask = MOUSE_BUTTON_MASK_LEFT
+	press.position = center
+	press.global_position = center
+	table.get_viewport().push_input(press, true)
+	await process_frame
+	_check(_count_action(requests, "adminKick") == 0 and table.get_right_rail().is_expanded(),
+		"按下踢人按钮时侧栏不会提前重排导致点击丢失")
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.pressed = false
+	release.button_mask = 0
+	release.position = center
+	release.global_position = center
+	table.get_viewport().push_input(release, true)
+	await process_frame
+	await process_frame
+	_check(_count_action(requests, "adminKick") == 1, "真实鼠标按下并松开后发送一次踢人动作")
+	var kick_body: Dictionary = {}
+	for body in requests:
+		if str(body.get("action", "")) == "adminKick":
+			kick_body = body
+			break
+	_check(int(kick_body.get("seat", -1)) == 1, "踢人动作指向被点击的右侧座位")
+	_check(not table.get_right_rail().is_expanded(), "踢人后右侧栏自动收起")
+	_check(not table.get_rail_scrim().visible, "侧栏收起后遮罩隐藏")
+	_check(board.get_rail_insets() == Vector2(42.0, 42.0), "侧栏收起后恢复牌桌布局内缩")
+	table.queue_free()
+
+
+func _test_spectator_ui() -> void:
+	print("=== 观战界面与权限 ===")
+	var server = GameServer.new()
+	var first = server.join({ "roomCode": "", "name": "房主", "playerId": "spec-host", "mode": "classic3" })
+	if not bool(first.get("ok", false)):
+		_check(false, "观战 UI 测试建房（%s）" % str(first.get("error", "")))
+		return
+	var code := str(first["roomCode"])
+	server.join({ "roomCode": code, "name": "客人一", "playerId": "spec-guest-1" })
+	server.join({ "roomCode": code, "name": "客人二", "playerId": "spec-guest-2" })
+	var room = server.rooms[code]
+	room.spectatorIds["watch1"] = true
+	room.spectatorViews["watch1"] = 1
+	var table = TableScene.instantiate()
+	root.add_child(table)
+	var actions: Array = []
+	var leave_count := [0]
+	var replay_seats: Array = []
+	table.action_requested.connect(func(body: Dictionary) -> void: actions.append(body))
+	table.leave_requested.connect(func() -> void: leave_count[0] += 1)
+	table.replay_view_requested.connect(func(seat: int) -> void: replay_seats.append(seat))
+
+	var spectator_state := State.build_state(room, "watch1")
+	table.update_state(spectator_state)
+	await process_frame
+	await process_frame
+	var spectator_bar = table.get_spectator_bar()
+	_check(spectator_bar.is_shown(), "已批准观众显示实时观战底栏")
+	var seat_buttons: Dictionary = spectator_bar.get_seat_buttons()
+	_check(seat_buttons.has(0) and seat_buttons.has(1) and seat_buttons.has(2), "观战栏列出各占用席位")
+	if seat_buttons.has(0):
+		seat_buttons[0].pressed.emit()
+		_check(actions.back() == { "action": "setSpectatorView", "seat": 0 }, "点击席位发送观战视角切换")
+	spectator_bar.get_leave_button().pressed.emit()
+	_check(leave_count[0] == 1, "点击退出观战发送离开请求")
+
+	var chat_panel = table.get_right_rail().get_chat_panel()
+	var chat_input: LineEdit = chat_panel.get_node("%ChatInput")
+	var chat_send: Button = chat_panel.get_node("%ChatSendButton")
+	_check(not chat_input.editable and chat_send.disabled \
+			and chat_input.placeholder_text == "观战模式下不能聊天",
+		"观众聊天输入和发送均被禁用并显示原因")
+	_check(table.get_hand_panel().get_hand_view().get("_selectable") == false \
+			and table.get_hand_panel().get_actions().visible == false,
+		"观众手牌不可选且不显示牌局操作按钮")
+
+	var board = table.get_table_board()
+	var avatar: Control = board.get_seat_panel(0).get_meta("avatar")
+	var right_click := InputEventMouseButton.new()
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	right_click.pressed = true
+	right_click.position = avatar.get_global_rect().get_center()
+	table.call("_input", right_click)
+	await process_frame
+	var gift_popup = _ui_part(table, "_gift_popup")
+	_check(gift_popup.is_open(), "观众仍可右键头像查看个人信息")
+	var gift_buttons: Array = gift_popup.get_items_grid().get_children()
+	_check(not gift_buttons.is_empty(), "观战资料浮层保留礼物列表位置")
+	if not gift_buttons.is_empty():
+		var gift_button := gift_buttons[0] as Button
+		_check(gift_button != null and gift_button.disabled \
+				and gift_button.tooltip_text.contains("观战模式下不能送礼"),
+			"观众礼物按钮禁用并提示观战限制")
+	_check(not gift_popup.get_change_avatar_button().visible, "观众不能更换头像且隐藏入口")
+	_dismiss_gift_popup(gift_popup)
+
+	var host_actions_before := actions.size()
+	table.update_state(State.build_state(room, "spec-host"))
+	await process_frame
+	var policy = table.get_spectator_policy_controls()
+	_check(policy.is_shown(), "房主等待阶段显示观战策略控制")
+	var policy_buttons: Dictionary = policy.get_policy_buttons()
+	_check(policy_buttons.has("open") and policy_buttons.has("host_only") and policy_buttons.has("disabled"),
+		"房主可切换三种观战策略")
+	_check(not policy.get_leave_button().visible, "房主不显示离座观战按钮")
+	if policy_buttons.has("open"):
+		policy_buttons["open"].pressed.emit()
+		_check(actions.size() == host_actions_before + 1 \
+				and actions.back() == { "action": "setSpectatorPolicy", "policy": "open" },
+			"点击观战策略发送 setSpectatorPolicy")
+
+	table.update_state(State.build_state(room, "spec-guest-1"))
+	await process_frame
+	policy = table.get_spectator_policy_controls()
+	_check(policy.is_shown() and policy.get_policy_buttons().is_empty(), "非房主等待阶段不显示策略按钮")
+	_check(policy.get_leave_button().visible, "非房主等待阶段显示离座观战入口")
+	var guest_actions_before := actions.size()
+	policy.get_leave_button().pressed.emit()
+	_check(actions.size() == guest_actions_before + 1 \
+			and actions.back() == { "action": "leaveSeatToSpectate" },
+		"非房主点击离座观战发送对应动作")
+
+	room.phase = "playing"
+	var playing_state := State.build_state(room, "spec-guest-1")
+	room.phase = "waiting"
+	table.update_state(playing_state)
+	await process_frame
+	_check(not table.get_spectator_policy_controls().is_shown(), "普通玩家对局进行中不显示观战策略或离座入口")
+
+	var replay_state := spectator_state.duplicate(true)
+	replay_state["isReplay"] = true
+	table.update_state(replay_state)
+	await process_frame
+	await process_frame
+	_check(not table.get_spectator_bar().is_shown(), "牌谱回放不显示实时观战底栏")
+	var action_count_before_replay := actions.size()
+	board = table.get_table_board()
+	avatar = board.get_seat_panel(0).get_meta("avatar")
+	right_click.position = avatar.get_global_rect().get_center()
+	table.call("_input", right_click)
+	await process_frame
+	_check(replay_seats == [0], "回放中右键席位头像切换回放视角")
+	_check(actions.size() == action_count_before_replay and not gift_popup.is_open(),
+		"回放右键不发送牌局动作也不打开送礼浮层")
+	table.queue_free()
 
 func _count_action(actions: Array, action_name: String) -> int:
 	var count := 0

@@ -23,6 +23,7 @@ var _play_button: Button = null
 var _preview_deadline := 0
 var _preview_server_deadline := 0
 var _preview_base_text := ""
+var _spectator_mode := false
 
 
 func _ready() -> void:
@@ -33,7 +34,19 @@ func _ready() -> void:
 
 func set_cards(cards: Array, selectable: bool = true) -> void:
 	_hand_view.set_display_mode(ArtAssetStore.hand_display_mode())
-	_hand_view.set_cards(cards, selectable)
+	_hand_view.set_cards(cards, selectable and not _spectator_mode)
+
+
+func set_spectator_mode(enabled: bool) -> void:
+	_spectator_mode = enabled
+	if _spectator_mode:
+		_actions.visible = false
+		_preview_bar.visible = false
+		for child in _actions.get_children():
+			child.queue_free()
+		_play_button = null
+	else:
+		_actions.visible = true
 
 
 func get_selected_ids() -> Array:
@@ -87,6 +100,9 @@ func refresh_play_button(selected_ids: Array) -> void:
 
 
 func sync_preview(state: Dictionary) -> void:
+	if _spectator_mode:
+		_preview_bar.visible = false
+		return
 	var result := TableCountdownView.sync_preview(
 		_preview_bar,
 		_preview_label,

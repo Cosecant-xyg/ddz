@@ -8,6 +8,7 @@ const TableChatView = preload("res://scripts/ui/table_chat_view.gd")
 
 var _last_signature := ""
 var _has_rendered := false
+var _input_enabled := true
 
 @onready var _chat_scroll: ScrollContainer = %ChatScroll
 @onready var _chat_log: VBoxContainer = %ChatLog
@@ -18,6 +19,16 @@ var _has_rendered := false
 func _ready() -> void:
 	_chat_send_button.pressed.connect(_submit)
 	_chat_input.text_submitted.connect(_on_text_submitted)
+
+
+func set_input_enabled(enabled: bool) -> void:
+	_input_enabled = enabled
+	if _chat_input != null:
+		_chat_input.editable = enabled
+		_chat_input.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+		_chat_input.placeholder_text = "" if enabled else "观战模式下不能聊天"
+	if _chat_send_button != null:
+		_chat_send_button.disabled = not enabled
 
 
 func render_messages(messages: Array) -> void:
@@ -62,7 +73,7 @@ func _on_text_submitted(_text: String) -> void:
 
 
 func _submit() -> void:
-	if _chat_input == null:
+	if _chat_input == null or not _input_enabled:
 		return
 	var text := _chat_input.text.strip_edges()
 	if text == "":

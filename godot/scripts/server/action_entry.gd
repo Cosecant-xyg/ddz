@@ -14,6 +14,8 @@ const ROUTE_SPECTATOR_REQUEST := "spectator_request"
 const ROUTE_SPECTATOR_DECISION := "spectator_decision"
 const ROUTE_ENABLE_AI_MATCH := "enable_ai_match"
 const ROUTE_SPECTATOR_VIEW := "spectator_view"
+const ROUTE_SPECTATOR_POLICY := "spectator_policy"
+const ROUTE_LEAVE_SEAT_TO_SPECTATE := "leave_seat_to_spectate"
 const ROUTE_ROOM_ACTION := "room_action"
 
 
@@ -43,5 +45,9 @@ static func route(action) -> String:
 			return ROUTE_ENABLE_AI_MATCH
 		"setSpectatorView":
 			return ROUTE_SPECTATOR_VIEW
+		"setSpectatorPolicy":
+			return ROUTE_SPECTATOR_POLICY
+		"leaveSeatToSpectate":
+			return ROUTE_LEAVE_SEAT_TO_SPECTATE
 		_:
 			return ROUTE_ROOM_ACTION

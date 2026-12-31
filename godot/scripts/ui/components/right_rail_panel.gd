@@ -70,6 +70,11 @@ func render_chat(messages: Array) -> void:
 		_chat_panel.render_messages(messages)
 
 
+func set_chat_enabled(enabled: bool) -> void:
+	if _chat_panel != null:
+		_chat_panel.set_input_enabled(enabled)
+
+
 func render_scoreboard_loading() -> void:
 	if _scoreboard_panel != null:
 		_scoreboard_panel.render_loading()

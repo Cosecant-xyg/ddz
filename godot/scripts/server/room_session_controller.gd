@@ -7,9 +7,11 @@ extends RefCounted
 const Room = preload("res://scripts/room/room.gd")
 const RoomMembership = preload("res://scripts/server/room_membership.gd")
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
+const SpectatorState = preload("res://scripts/room/spectator_state.gd")
+const SpectatorController = preload("res://scripts/server/spectator_controller.gd")
 
 
-## 创建或复用房间并完成一次加入。返回 room 供调用方构建快照；不返回 state。
+## 创建或复用房间并完成一次玩家入座。返回 room 供调用方构建快照；不返回 state。
 static func join(
 	rooms: Dictionary,
 	body: Dictionary,
@@ -37,45 +39,12 @@ static func join(
 		var requested_house := str(body.get("houseId", ""))
 		if requested_scope != room.scope or (requested_scope == "house" and requested_house != room.houseId):
 			return {"ok": false, "statusCode": 409, "error": "房间作用域与牌室不一致。"}
-
-	if bool(body.get("spectate", false)):
-		if created:
-			rooms.erase(room_code)
-		if room == null or created or room.phase == "waiting":
-			return {"ok": false, "statusCode": 409, "error": "当前没有可观战的对局"}
-		var spectator_id := player_id
-		if spectator_id.is_empty():
-			spectator_id = "spectator-%d-%d" % [Room.now_ms(), int(floor(randf() * 1000000.0))]
-		if room.players.has(spectator_id):
-			return {"ok": false, "statusCode": 409, "error": "房内玩家不需要申请观战"}
-		if room.is_pure_ai_match():
-			room.spectatorIds[spectator_id] = true
-			room.spectatorViews[spectator_id] = room._default_spectator_seat()
-			return {
-				"ok": true, "room": room, "roomCode": room_code,
-				"playerId": spectator_id, "viewerId": spectator_id, "seat": -1,
-				"spectator": true, "spectatorPending": false, "requestId": "",
-				"created": created, "reconnected": false, "sessionToken": "",
-				"clearAutoRestart": false,
-			}
-		var request := room.create_spectator_request(spectator_id)
-		if not bool(request.get("ok", false)):
-			return request
-		return {
-			"ok": true,
-			"room": room,
-			"roomCode": room_code,
-			"playerId": spectator_id,
-			"viewerId": spectator_id,
-			"seat": -1,
-			"spectator": true,
-			"spectatorPending": true,
-			"requestId": str(request.get("requestId", "")),
-			"created": created,
-			"reconnected": false,
-			"sessionToken": "",
-			"clearAutoRestart": false,
-		}
+		# 已转为纯 AI 对局的房内玩家只能继续以观众身份进入，不能重新占座。
+		var existing_role := SpectatorState.resolve_role(room, player_id)
+		if existing_role == SpectatorState.ROLE_SPECTATOR:
+			return {"ok": false, "statusCode": 409, "error": "你已转为观战身份，请使用观战入口进入"}
+		if existing_role == SpectatorState.ROLE_PENDING_SPECTATOR:
+			return {"ok": false, "statusCode": 409, "error": "你的观战申请正在等待审批"}
 
 	var membership := RoomMembership.join(
 		room,
@@ -94,15 +63,61 @@ static func join(
 		"room": room,
 		"roomCode": room_code,
 		"playerId": player_id,
+		"viewerId": player_id,
 		"seat": room.seat_of(player_id),
 		"created": created,
 		"reconnected": bool(membership.get("reconnected", false)),
 		"sessionToken": str(membership.get("sessionToken", "")),
+		"viewerRole": SpectatorState.ROLE_PLAYER,
 		"spectator": false,
 		"spectatorPending": false,
 		"requestId": "",
 		# 旧结果字段保留，GameServer 门面据此取消结束后安排的自动重开。
 		"clearAutoRestart": bool(membership.get("clearAutoRestart", false)),
+	}
+
+
+## 房外观众申请观战；绝不创建房间。
+static func watch_room(
+	rooms: Dictionary,
+	body: Dictionary,
+	now: int = -1,
+	enforce_session: bool = false,
+) -> Dictionary:
+	var room_code := RoomMembership.normalize_room_code(body.get("roomCode"))
+	if room_code == "":
+		return {"ok": false, "statusCode": 400, "error": "请输入房间码"}
+	var room: Room = rooms.get(room_code)
+	if room == null:
+		return {"ok": false, "statusCode": 404, "error": "房间不存在或已关闭"}
+	var requested_scope := str(body.get("scope", "standalone"))
+	var requested_house := str(body.get("houseId", ""))
+	if requested_scope != room.scope or (requested_scope == "house" and requested_house != room.houseId):
+		return {"ok": false, "statusCode": 409, "error": "房间作用域与牌室不一致。"}
+	var spectator_id := str(body.get("playerId", "")).strip_edges()
+	if spectator_id == "":
+		spectator_id = "spectator-%d-%d" % [Room.now_ms(), int(floor(randf() * 1000000.0))]
+	var request := SpectatorController.request_access(room, spectator_id, now)
+	if not bool(request.get("ok", false)):
+		return request
+	var pending := bool(request.get("spectatorPending", false))
+	return {
+		"ok": true,
+		"room": room,
+		"roomCode": room_code,
+		"playerId": spectator_id,
+		"viewerId": spectator_id,
+		"seat": -1,
+		"created": false,
+		"reconnected": false,
+		"sessionToken": "",
+		"viewerRole": str(request.get("viewerRole", SpectatorState.ROLE_SPECTATOR)),
+		"spectator": true,
+		"spectatorPending": pending,
+		"requestId": str(request.get("requestId", "")),
+		"spectatorRequestId": str(request.get("spectatorRequestId", request.get("requestId", ""))),
+		"retryAfterMs": int(request.get("retryAfterMs", 0)),
+		"clearAutoRestart": false,
 	}
 
 
@@ -113,21 +128,11 @@ static func leave(rooms: Dictionary, body: Dictionary) -> Dictionary:
 	var room: Room = rooms.get(room_code)
 	if room_code == "" or room == null:
 		return { "ok": true, "handled": false, "removeRoom": false }
+	var role := SpectatorState.resolve_role(room, player_id)
+	if role == SpectatorState.ROLE_SPECTATOR or role == SpectatorState.ROLE_PENDING_SPECTATOR:
+		return SpectatorController.leave_spectator(room, player_id)
 	var player = room.players.get(player_id)
 	if player == null:
-		var is_spectator := room.spectatorIds.has(player_id)
-		for request in room.spectatorRequests.values():
-			if str(request.get("spectatorId", "")) == player_id:
-				is_spectator = true
-				break
-		if is_spectator:
-			room.spectatorIds.erase(player_id)
-			room.spectatorViews.erase(player_id)
-			for request_id in room.spectatorRequests.keys():
-				var request: Dictionary = room.spectatorRequests.get(request_id, {})
-				if str(request.get("spectatorId", "")) == player_id:
-					room.spectatorRequests.erase(request_id)
-			return {"ok": true, "handled": true, "room": room, "roomCode": room.code, "playerId": player_id, "seat": -1, "hostLeft": false, "emptied": false, "removeRoom": false}
 		return { "ok": true, "handled": false, "removeRoom": false }
 
 	# 退出前先关闭座位托管；这样不会留下属于已离座玩家的预览。

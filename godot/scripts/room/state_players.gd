@@ -20,7 +20,8 @@ static func build(room, viewer_id) -> Array:
 		if settlement != null and settlement.get("playerIds") != null:
 			settlement_seat = settlement["playerIds"].find(player_id)
 		var participated := settlement_seat >= 0
-		var score = player["score"] if (player != null and Util.is_number(player["score"])) else INITIAL_SCORE
+		var raw_score = player.get("score", null) if player != null else null
+		var score = raw_score if Util.is_number(raw_score) else INITIAL_SCORE
 		result.append({
 			"seat": seat,
 			"id": player_id,

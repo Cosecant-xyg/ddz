@@ -34,6 +34,11 @@ var connection: ENetConnection = null
 var server_peer: ENetPacketPeer = null
 var room_code := ""
 var player_id := ""
+var viewer_id := ""
+var viewer_role := ""
+var is_spectator := false
+var spectator_pending := false
+var request_id := ""
 var session_token := ""
 var seat := -1
 var state: Dictionary = {}
@@ -52,11 +57,22 @@ var _retry_attempt := 0
 var _retry_at := 0
 var _retry_deadline := 0
 var _service_only := false
+var _request_type := "join"
 
 
 func connect_to(host: String, p_port: int, join_body: Dictionary = {}) -> Error:
+	return _connect(host, p_port, join_body, "join")
+
+
+## 房外观战入口：发送 watch 请求，不创建房间，也不会取得玩家 session token。
+func connect_watch(host: String, p_port: int, watch_body: Dictionary = {}) -> Error:
+	return _connect(host, p_port, watch_body, "watch")
+
+
+func _connect(host: String, p_port: int, body: Dictionary, request_type: String) -> Error:
 	disconnect_from()
 	_service_only = false
+	_request_type = request_type
 	connection = ENetConnection.new()
 	var error := connection.create_host(1, CHANNEL_COUNT)
 	if error != OK:
@@ -67,8 +83,8 @@ func connect_to(host: String, p_port: int, join_body: Dictionary = {}) -> Error:
 		connection.destroy()
 		connection = null
 		return ERR_CANT_CONNECT
-	_pending_join = join_body
-	_join_request = join_body.duplicate()
+	_pending_join = body
+	_join_request = body.duplicate()
 	_retry_host = host
 	_retry_port = p_port
 	return OK
@@ -94,6 +110,7 @@ func connect_service(host: String, p_port: int) -> Error:
 
 func disconnect_from() -> void:
 	reconnecting = false
+	_request_type = "join"
 	_retry_join = {}
 	_join_request = {}
 	_retry_at = 0
@@ -107,6 +124,11 @@ func disconnect_from() -> void:
 	_connected = false
 	room_code = ""
 	player_id = ""
+	viewer_id = ""
+	viewer_role = ""
+	is_spectator = false
+	spectator_pending = false
+	request_id = ""
 	session_token = ""
 	seat = -1
 	state = {}
@@ -198,7 +220,7 @@ func poll() -> void:
 					if connection == null:
 						return
 					if not _service_only:
-						_send(_with_type("join", _pending_join))
+						_send(_with_type(_request_type, _pending_join))
 					_pending_join = {}
 					if reconnecting:
 						_retry_deadline = Time.get_ticks_msec() + RECONNECT_TIMEOUT_MS
@@ -239,18 +261,36 @@ func _handle_message(message: Dictionary) -> void:
 	match str(message.get("t", "")):
 		"joined":
 			room_code = str(message.get("roomCode", ""))
-			player_id = str(message.get("playerId", ""))
-			session_token = str(message.get("sessionToken", ""))
+			viewer_role = str(message.get("viewerRole", "player"))
+			viewer_id = str(message.get("viewerId", message.get("playerId", "")))
+			is_spectator = bool(message.get("spectator", viewer_role == "spectator" or viewer_role == "pending_spectator"))
+			spectator_pending = bool(message.get("spectatorPending", viewer_role == "pending_spectator"))
+			request_id = str(message.get("requestId", ""))
+			if viewer_role == "player":
+				player_id = str(message.get("playerId", ""))
+				var next_token := str(message.get("sessionToken", ""))
+				if next_token != "":
+					session_token = next_token
+			elif viewer_id != "":
+				# 观众不携带也不覆盖玩家会话令牌。
+				viewer_id = str(message.get("viewerId", viewer_id))
+			else:
+				viewer_id = str(message.get("playerId", ""))
 			seat = int(message.get("seat", -1))
 			state = message.get("state", {})
+			_sync_role_state()
 			_state_seq = int(message.get("seq", -1))
 			_resync_pending = false
 			var was_reconnect := reconnecting
 			reconnecting = false
 			_retry_join = _join_request.duplicate()
 			_retry_join["roomCode"] = room_code
-			_retry_join["playerId"] = player_id
-			_retry_join["sessionToken"] = session_token
+			if viewer_role == "player":
+				_retry_join["playerId"] = player_id
+				_retry_join["sessionToken"] = session_token
+			else:
+				_retry_join["playerId"] = viewer_id
+				_retry_join.erase("sessionToken")
 			joined.emit(message)
 			state_updated.emit(state)
 			if was_reconnect:
@@ -291,6 +331,19 @@ func _handle_message(message: Dictionary) -> void:
 				house_error.emit(str(message.get("action", "")), "服务端返回了无效牌室数据。")
 
 
+func _sync_role_state() -> void:
+	if state.is_empty():
+		return
+	var role := str(state.get("viewerRole", viewer_role))
+	if role != "":
+		viewer_role = role
+	var state_viewer := str(state.get("viewerId", viewer_id))
+	if state_viewer != "":
+		viewer_id = state_viewer
+	is_spectator = bool(state.get("isSpectator", viewer_role == "spectator"))
+	spectator_pending = bool(state.get("spectatorPending", viewer_role == "pending_spectator"))
+
+
 func _apply_state_message(message: Dictionary) -> void:
 	var seq := int(message.get("seq", -1))
 	if message.has("full"):
@@ -307,6 +360,7 @@ func _apply_state_message(message: Dictionary) -> void:
 		_state_seq = seq
 	else:
 		return
+	_sync_role_state()
 	state_updated.emit(state)
 
 

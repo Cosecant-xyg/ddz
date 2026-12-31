@@ -12,6 +12,7 @@ static func run(t) -> bool:
 	_empty(t)
 	_host(t)
 	_join(t)
+	_watch(t)
 	_prefill_only(t)
 	_invalid(t)
 	_public_modes(t)
@@ -64,6 +65,22 @@ static func _join(t) -> void:
 	var later := _parse(t, ["--join=10.0.0.2:29000", "--port=27000"])
 	t.eq(int(later["port"]), 27000, "显式 --port 优先于地址内端口")
 
+
+static func _watch(t) -> void:
+	var watch := _parse(t, ["--watch", "--join=10.0.0.2"])
+	t.eq(bool(watch["auto"]), true, "--watch 搭配 --join 会自动进入观战流程")
+	t.eq(bool(watch["watch"]), true, "--watch 标记为观战")
+	t.eq(bool(watch["host_local"]), false, "--watch 不在本机开服")
+	t.eq(str(watch["host"]), "10.0.0.2", "--watch 解析加入地址")
+	var bad_server: Dictionary = LaunchArgs.parse(_args(["--watch", "--server"]))
+	t.eq(bool(bad_server["auto"]), false, "--watch 不能和 --server 同时使用")
+	t.ok(str(bad_server["error"]) != "", "--watch 与 --server 组合会报错")
+	var bad_host: Dictionary = LaunchArgs.parse(_args(["--watch", "--host"]))
+	t.eq(bool(bad_host["auto"]), false, "--watch 不能和 --host 同时使用")
+	t.ok(str(bad_host["error"]) != "", "--watch 与 --host 组合会报错")
+	var missing_join: Dictionary = LaunchArgs.parse(_args(["--watch"]))
+	t.eq(bool(missing_join["auto"]), false, "--watch 单独使用时不自动进房")
+	t.ok(str(missing_join["error"]) != "", "--watch 缺少 --join 时会报错")
 
 static func _prefill_only(t) -> void:
 	var args := _parse(t, ["--room=abc-123!", "--name=小明"])

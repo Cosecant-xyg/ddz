@@ -7,10 +7,13 @@ signal leave_requested
 signal appearance_changed(refresh_assets: bool)
 signal replay_requested(archive: Dictionary)
 signal replay_view_requested(seat: int)
+signal music_volume_changed(percent: int)
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const TableBoard = preload("res://scripts/ui/components/table_board.gd")
+const TableRailView = preload("res://scripts/ui/table_rail_view.gd")
+const RoundTableLayout = preload("res://scripts/ui/round_table_layout.gd")
 const TablePlayController = preload("res://scripts/ui/table_play_controller.gd")
 const TableModalController = preload("res://scripts/ui/table_modal_controller.gd")
 const TableGiftController = preload("res://scripts/ui/table_gift_controller.gd")
@@ -38,6 +41,7 @@ var _latency_ms := -1
 var _auto_hint_enabled := false
 var _archive_request_key := ""
 var _last_spectator_view_seat := -1
+var _rail_collapse_pending := false
 
 @onready var _background: TextureRect = $Background
 @onready var _default_background: Texture2D = _background.texture
@@ -46,6 +50,8 @@ var _last_spectator_view_seat := -1
 @onready var _rail_scrim: ColorRect = %RailScrim
 @onready var _left_rail = %LeftRail
 @onready var _right_rail = %RightRail
+@onready var _spectator_bar = %SpectatorBar
+@onready var _spectator_policy_controls = %SpectatorPolicyControls
 @onready var _hand_panel = %HandPanel
 @onready var _modal_component = %ModalLayer
 @onready var _export_dialog = %ExportDialog
@@ -62,12 +68,19 @@ func _ready() -> void:
 
 	_left_rail.expanded_changed.connect(_on_left_rail_expanded_changed)
 	_right_rail.expanded_changed.connect(_on_right_rail_expanded_changed)
-	_rail_scrim.gui_input.connect(_on_rail_scrim_input)
 	_rail_scrim.visible = false
+	_sync_rail_insets()
 
 	_right_rail.chat_message_submitted.connect(_on_chat_message_submitted)
 	_right_rail.scoreboard_requested.connect(_open_scoreboard)
 	_right_rail.export_requested.connect(_open_export_dialog)
+	_spectator_bar.view_seat_requested.connect(func(seat: int) -> void:
+		_send({ "action": "setSpectatorView", "seat": seat }))
+	_spectator_bar.leave_requested.connect(func() -> void: leave_requested.emit())
+	_spectator_policy_controls.policy_selected.connect(func(policy: String) -> void:
+		_send({ "action": "setSpectatorPolicy", "policy": policy }))
+	_spectator_policy_controls.leave_seat_requested.connect(func() -> void:
+		_send({ "action": "leaveSeatToSpectate" }))
 
 	_hand_panel.selection_changed.connect(_on_selection_changed)
 	_hand_panel.preview_cancel_requested.connect(
@@ -95,6 +108,7 @@ func _ready() -> void:
 	_modal_title = _modal_component.get_title_label()
 	_modal_body = _modal_component.get_body()
 	_modal_controller.replay_requested.connect(replay_requested.emit)
+	_modal_controller.music_volume_changed.connect(music_volume_changed.emit)
 	_modal_controller.setup(_modal_component, _export_dialog, _play_voice, _right_rail, _send)
 	_gift_controller.setup(_gift_popup)
 	_sync_play_mirror()
@@ -130,6 +144,7 @@ func update_state(new_state: Dictionary) -> void:
 	_refresh_test_panel()
 	_refresh_preview()
 	_refresh_actions()
+	_refresh_spectator_ui()
 	_refresh_export_button()
 	_play_voice.sync_state(state)
 	_maybe_auto_hint()
@@ -232,8 +247,20 @@ func handle_error(action: String, message: String, details: Dictionary) -> void:
 
 
 func _send(body: Dictionary) -> void:
-	if not state.get("isReplay", false):
-		action_requested.emit(body)
+	if bool(state.get("isReplay", false)):
+		return
+	if bool(state.get("isSpectator", false)) \
+			and not bool(state.get("isReplay", false)):
+		var action := str(body.get("action", ""))
+		if action not in [
+			"setSpectatorView",
+			"archives",
+			"favoriteArchive",
+			"unfavoriteArchive",
+			"toggleArchiveFavorite",
+		]:
+			return
+	action_requested.emit(body)
 
 
 func _send_hint() -> void:
@@ -282,6 +309,9 @@ func _refresh_counter() -> void:
 
 func _refresh_hand() -> void:
 	var hand: Array = state.get("yourHand", [])
+	var live_spectator := bool(state.get("isSpectator", false)) \
+		and not bool(state.get("isReplay", false))
+	_hand_panel.set_spectator_mode(live_spectator)
 	var my_turn: bool = state.get("turnSeat") != null \
 		and int(state.get("turnSeat", -1)) == int(state.get("viewerSeat", -1))
 	_hand_panel.set_cards(
@@ -297,6 +327,7 @@ func _refresh_hand_hint() -> void:
 
 func _refresh_chat() -> void:
 	_right_rail.render_chat(state.get("chatMessages", []))
+	_right_rail.set_chat_enabled(bool(state.get("canChat", true)))
 
 
 func _refresh_test_panel() -> void:
@@ -305,6 +336,11 @@ func _refresh_test_panel() -> void:
 
 func _refresh_preview() -> void:
 	_hand_panel.sync_preview(state)
+
+
+func _refresh_spectator_ui() -> void:
+	_spectator_bar.render_state(state)
+	_spectator_policy_controls.render_state(state)
 
 
 func _refresh_actions() -> void:
@@ -380,13 +416,6 @@ func _on_seat_right_clicked(target_seat: int, anchor: Vector2) -> void:
 		replay_view_requested.emit(target_seat)
 		set_status_line("正在切换到 %s 的视角" % _seat_name(target_seat))
 		return
-	if bool(state.get("isSpectator", false)):
-		if target_seat == int(state.get("spectatorViewSeat", -1)):
-			set_status_line("当前正在观看 %s" % _seat_name(target_seat))
-			return
-		_send({"action": "setSpectatorView", "seat": target_seat})
-		set_status_line("正在切换到 %s 的视角" % _seat_name(target_seat))
-		return
 	_gift_controller.open_for_seat(state, target_seat, anchor, set_status_line)
 
 
@@ -398,7 +427,7 @@ func _on_avatar_change_requested(target_seat: int) -> void:
 		if int(player.get("seat", -1)) != target_seat:
 			continue
 		if viewer_id == "" or str(player.get("id", "")) != viewer_id \
-				or not bool(player.get("isHost", false)):
+				or not bool(state.get("canChangeAvatar", false)):
 			return
 		_send({
 			"action": "setAvatar",
@@ -417,11 +446,12 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo \
 			and event.keycode == KEY_ESCAPE and (_modal_layer == null or not _modal_layer.visible):
 		if _left_rail.is_expanded() or _right_rail.is_expanded():
+			_rail_collapse_pending = false
 			_collapse_rails()
 			get_viewport().set_input_as_handled()
 		return
 
-	if not (event is InputEventMouseButton) or not event.pressed \
+	if not (event is InputEventMouseButton) \
 			or event.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		return
 	var mouse_event := event as InputEventMouseButton
@@ -431,6 +461,25 @@ func _input(event: InputEvent) -> void:
 		return
 	var point := mouse_event.position
 	if mouse_event.button_index == MOUSE_BUTTON_LEFT:
+		if not mouse_event.pressed:
+			if not _rail_collapse_pending:
+				return
+			_rail_collapse_pending = false
+			var rail_rect: Rect2 = _left_rail.get_global_rect() if _left_rail.is_expanded() \
+				else _right_rail.get_global_rect()
+			if not rail_rect.has_point(point):
+				call_deferred("_collapse_rails")
+			return
+		if _left_rail.is_expanded() or _right_rail.is_expanded():
+			var rail_rect: Rect2 = _left_rail.get_global_rect() if _left_rail.is_expanded() \
+				else _right_rail.get_global_rect()
+			if rail_rect.has_point(point):
+				_rail_collapse_pending = false
+				return
+			# 松开前不重排席位，否则“踢”按钮会在按下与松开之间移走而丢失 pressed。
+			_rail_collapse_pending = true
+			return
+		_rail_collapse_pending = false
 		# 浮层外左键由其自身关闭，不让同一次点击又命中头像并重新打开。
 		if _gift_popup.is_open() or _gift_popup.was_closed_this_frame():
 			return
@@ -439,7 +488,7 @@ func _input(event: InputEvent) -> void:
 			return
 		var owner_player := _player_at_seat(owner_seat)
 		if owner_player.is_empty() or str(owner_player.get("id", "")) != str(state.get("viewerId", "")) \
-				or not bool(owner_player.get("isHost", false)):
+				or not bool(state.get("canChangeAvatar", false)):
 			return
 		var owner_avatar := _avatar_at_seat(owner_seat)
 		if owner_avatar == null:
@@ -449,6 +498,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
+	if not mouse_event.pressed:
+		return
 	# 席位卡片内可能有“换位/踢出”等按钮，右键由牌桌统一命中头像区域。
 	if _gift_popup.is_open() \
 			and _gift_popup.get_panel().get_global_rect().has_point(point):
@@ -539,6 +590,14 @@ func get_left_rail():
 
 func get_right_rail():
 	return _right_rail
+
+
+func get_spectator_bar():
+	return _spectator_bar
+
+
+func get_spectator_policy_controls():
+	return _spectator_policy_controls
 
 
 func get_hand_panel():
@@ -726,15 +785,29 @@ func _maybe_auto_hint() -> void:
 
 
 func _on_left_rail_expanded_changed(expanded: bool) -> void:
+	_rail_collapse_pending = false
 	if expanded and _right_rail.is_expanded():
 		_right_rail.set_expanded(false)
 	_sync_rail_scrim()
+	_sync_rail_insets()
 
 
 func _on_right_rail_expanded_changed(expanded: bool) -> void:
+	_rail_collapse_pending = false
 	if expanded and _left_rail.is_expanded():
 		_left_rail.set_expanded(false)
 	_sync_rail_scrim()
+	_sync_rail_insets()
+
+
+func _sync_rail_insets() -> void:
+	if _table_board == null:
+		return
+	var left := TableRailView.LEFT_WIDTH + 8.0 if _left_rail.is_expanded() \
+		else RoundTableLayout.COLLAPSED_RAIL_INSET
+	var right := TableRailView.RIGHT_WIDTH + 8.0 if _right_rail.is_expanded() \
+		else RoundTableLayout.COLLAPSED_RAIL_INSET
+	_table_board.set_rail_insets(left, right)
 
 
 func _sync_rail_scrim() -> void:
@@ -743,17 +816,13 @@ func _sync_rail_scrim() -> void:
 
 
 func _collapse_rails() -> void:
+	_rail_collapse_pending = false
 	if _left_rail.is_expanded():
 		_left_rail.set_expanded(false)
 	if _right_rail.is_expanded():
 		_right_rail.set_expanded(false)
 	_sync_rail_scrim()
-
-
-func _on_rail_scrim_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_collapse_rails()
-		get_viewport().set_input_as_handled()
+	_sync_rail_insets()
 
 
 func _sync_play_mirror() -> void:

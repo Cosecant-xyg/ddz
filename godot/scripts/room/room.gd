@@ -14,6 +14,8 @@ const TurnFlowPlanner = preload("res://scripts/game/turn_flow_planner.gd")
 const RoomEventLog = preload("res://scripts/room/room_event_log.gd")
 const LandlordPublicView = preload("res://scripts/room/landlord_public_view.gd")
 const RoomMembership = preload("res://scripts/room/room_membership.gd")
+const SpectatorState = preload("res://scripts/room/spectator_state.gd")
+const SpectatorController = preload("res://scripts/server/spectator_controller.gd")
 const RoomSettlementFlow = preload("res://scripts/room/room_settlement_flow.gd")
 const RoomScoringFlow = preload("res://scripts/room/room_scoring_flow.gd")
 const RoomRoundLifecycle = preload("res://scripts/room/room_round_lifecycle.gd")
@@ -102,6 +104,9 @@ var spectatorIds: Dictionary = {}
 var spectatorViews: Dictionary = {}
 var spectatorRequests: Dictionary = {}
 var spectatorDeniedUntil: Dictionary = {}
+var spectatorPolicy := "host_only"
+var spectatorConnections: Dictionary = {}
+var _spectatorRequestSerial := 0
 var hostId = null
 var kickedIds: Dictionary = {}
 var botSerial := 0
@@ -312,57 +317,21 @@ func is_pure_ai_match() -> bool:
 	return true
 
 
+func next_spectator_request_id() -> String:
+	_spectatorRequestSerial += 1
+	return "watch-%d-%d-%d" % [now_ms(), _spectatorRequestSerial, int(floor(randf() * 1000000.0))]
+
+
 func create_spectator_request(spectator_id: String) -> Dictionary:
-	var denied_until := int(spectatorDeniedUntil.get(spectator_id, 0))
-	if denied_until > now_ms():
-		return {"ok": false, "statusCode": 429, "retryAfterMs": denied_until - now_ms()}
-	var request_id := "watch-%d-%d" % [now_ms(), int(floor(randf() * 1000000.0))]
-	var approvals: Dictionary = {}
-	for player_id in players.keys():
-		var player = players[player_id]
-		if typeof(player) == TYPE_DICTIONARY and not bool(player.get("isBot", false)):
-			approvals[str(player_id)] = null
-	spectatorRequests[request_id] = {
-			"spectatorId": spectator_id,
-			"approvals": approvals,
-			"createdAt": now_ms(),
-			"expiresAt": now_ms() + 120000,
-		}
-	return {"ok": true, "requestId": request_id, "approvals": approvals.keys()}
+	return SpectatorController.request_access(self, spectator_id)
 
 
 func resolve_spectator_request(request_id: String, player_id: String, approved: bool) -> Dictionary:
-	var request: Dictionary = spectatorRequests.get(request_id, {})
-	if request.is_empty() or int(request.get("expiresAt", 0)) < now_ms():
-		return {"ok": false, "statusCode": 404, "error": "观战申请已失效"}
-	var approvals: Dictionary = request.get("approvals", {})
-	if not approvals.has(player_id):
-		return {"ok": false, "statusCode": 403, "error": "你不是该观战申请的审批人"}
-	approvals[player_id] = approved
-	request["approvals"] = approvals
-	spectatorRequests[request_id] = request
-	if not approved:
-		var spectator_id := str(request.get("spectatorId", ""))
-		spectatorDeniedUntil[spectator_id] = now_ms() + 5 * 60 * 1000
-		spectatorRequests.erase(request_id)
-		return {"ok": true, "denied": true, "spectatorId": spectator_id}
-	for value in approvals.values():
-		if value != true:
-			return {"ok": true, "pending": true}
-	var accepted_id := str(request.get("spectatorId", ""))
-	spectatorIds[accepted_id] = true
-	spectatorViews[accepted_id] = _default_spectator_seat()
-	spectatorRequests.erase(request_id)
-	return {"ok": true, "approved": true, "spectatorId": accepted_id}
+	return SpectatorController.resolve_request(self, request_id, player_id, approved)
 
 
 func set_spectator_view(spectator_id: String, seat: int) -> Dictionary:
-	if not spectatorIds.has(spectator_id):
-		return {"ok": false, "statusCode": 403, "error": "只有观众可以切换观看视角"}
-	if seat < 0 or seat >= seats.size() or seats[seat] == null or seats[seat] == "":
-		return {"ok": false, "statusCode": 400, "error": "观看席位不存在"}
-	spectatorViews[spectator_id] = seat
-	return {"ok": true, "spectatorId": spectator_id, "spectatorViewSeat": seat}
+	return SpectatorController.set_view(self, spectator_id, seat)
 
 
 func spectator_view_seat(spectator_id: String) -> int:
@@ -373,14 +342,7 @@ func spectator_view_seat(spectator_id: String) -> int:
 
 
 func _default_spectator_seat() -> int:
-	if hostId != null:
-		var host_seat := seat_of(hostId)
-		if host_seat >= 0:
-			return host_seat
-	for seat in seats.size():
-		if seats[seat] != null and seats[seat] != "":
-			return seat
-	return -1
+	return SpectatorController.default_view_seat(self)
 
 
 func enable_ai_match(level: String) -> Dictionary:
@@ -395,10 +357,7 @@ func enable_ai_match(level: String) -> Dictionary:
 		player["isBot"] = true
 		player["aiLevel"] = level
 		player["ready"] = true
-		spectatorIds[str(player_id)] = true
-		spectatorViews[str(player_id)] = _default_spectator_seat()
-	aiOnlyMode = true
-	return {"ok": true, "aiLevel": level}
+	return SpectatorController.enable_ai_match(self, level)
 
 
 func pending_group_picks(seat: int) -> int:

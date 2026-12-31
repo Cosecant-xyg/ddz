@@ -150,13 +150,14 @@ func show_settings(
 	effects_percent: int,
 	latency_ms: int = -1,
 	room_state: Dictionary = {},
-	auto_hint_enabled: bool = false
+	auto_hint_enabled: bool = false,
+	music_percent: int = -1
 ) -> Control:
 	open("设置", "settings")
 	_panel.custom_minimum_size = Vector2(520, 530)
 	var settings := preload("res://scenes/components/table/settings_modal.tscn").instantiate()
 	_body.add_child(settings)
-	settings.render(volume_percent, effects_percent, latency_ms, room_state, auto_hint_enabled)
+	settings.render(volume_percent, effects_percent, latency_ms, room_state, auto_hint_enabled, music_percent)
 	return settings
 
 

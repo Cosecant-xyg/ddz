@@ -10,6 +10,7 @@ const TurnTimeoutController = preload("res://scripts/server/turn_timeout_control
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
 const AutoPlayExecutor = preload("res://scripts/server/auto_play_executor.gd")
 const LandlordSelectionTimeout = preload("res://scripts/server/landlord_selection_timeout.gd")
+const SpectatorController = preload("res://scripts/server/spectator_controller.gd")
 
 
 ## 执行一次全局 tick。返回轻量统计，便于测试和诊断，不承载公开协议字段。
@@ -22,6 +23,7 @@ static func run(rooms: Dictionary, scheduler, base_now: int, broadcast: Callable
 		"botSteps": 0,
 		"autoPlays": 0,
 		"autoRestarts": 0,
+		"spectatorEvents": [],
 	}
 	var codes: Array = rooms.keys()
 	for code in codes:
@@ -29,6 +31,11 @@ static func run(rooms: Dictionary, scheduler, base_now: int, broadcast: Callable
 			continue
 		var room: Room = rooms[code]
 		stats["rooms"] += 1
+		var spectator_events: Array = SpectatorController.maintenance(room, current)
+		for event in spectator_events:
+			if typeof(event) == TYPE_DICTIONARY:
+				event["roomCode"] = str(code)
+				stats["spectatorEvents"].append(event)
 		var runtime: Dictionary = scheduler.sync_turn_timer(room, current)
 		var due: Dictionary = scheduler.due_tasks(room, current)
 		if bool(due["phaseTimeout"]):

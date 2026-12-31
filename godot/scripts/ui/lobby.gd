@@ -32,10 +32,14 @@ const FORM_SCROLL_MARGIN := 20.0
 @onready var _house_panel = %HousePanel
 var _house_scope_enabled := false
 var _house_id := ""
+var _watch_mode := false
+var _join_button_text := ""
 
 
 func _ready() -> void:
-	_experimental_ai.toggled.connect(%ExperimentalOptions.set_visible)
+	_join_button_text = _join_button.text
+	_watch_ai.toggled.connect(set_watch_mode)
+	_experimental_ai.toggled.connect(_on_experimental_ai_toggled)
 	%PageScroll.resized.connect(_resize_form)
 	_resize_form.call_deferred()
 	_port_input.get_line_edit().add_theme_font_size_override("font_size", 20)
@@ -57,6 +61,7 @@ func _ready() -> void:
 	)
 	_house_panel.server_request.connect(func(action: String, body: Dictionary) -> void: house_server_request.emit(action, body))
 	_refresh_mode_hint()
+	set_watch_mode(false)
 
 
 func _toggle_house_panel() -> void:
@@ -169,11 +174,28 @@ func _submit(host_local: bool) -> void:
 		"mode": str(Modes.public_mode_ids()[maxi(0, _mode_select.selected)]),
 		"experimentalAI": _selected_experimental_ai(),
 		"debug": _debug_check.button_pressed,
-		"spectate": _watch_ai.button_pressed,
+		"watch": _watch_ai.button_pressed,
 		"scope": "house" if _house_scope_enabled else "standalone",
 		"houseId": _house_id if _house_scope_enabled else "",
 	}
-	submitted.emit(body, host_local)
+	submitted.emit(body, false if _watch_ai.button_pressed else host_local)
+
+
+func set_watch_mode(enabled: bool) -> void:
+	_watch_mode = enabled
+	_watch_ai.set_pressed_no_signal(enabled)
+	%ModeSelect.visible = not enabled
+	_mode_hint.visible = not enabled
+	_experimental_ai.visible = not enabled
+	%ExperimentalOptions.visible = not enabled and _experimental_ai.button_pressed
+	%DebugCheck.visible = not enabled
+	_host_button.visible = not enabled
+	_watch_ai.visible = true
+	_join_button.text = "申请观战" if enabled else _join_button_text
+
+
+func _on_experimental_ai_toggled(enabled: bool) -> void:
+	%ExperimentalOptions.visible = enabled and not _watch_mode
 
 
 func _refresh_mode_hint() -> void:

@@ -9,6 +9,7 @@ const ClientIdentityStore = preload("res://scripts/ui/client_identity_store.gd")
 const LaunchArgs = preload("res://scripts/core/launch_args.gd")
 const ReplayModal = preload("res://scripts/ui/components/replay_modal.gd")
 const TableMatchState = preload("res://scripts/ui/table_match_state.gd")
+const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
 
 const DEFAULT_PORT := 27960
 const DEFAULT_HOST := "127.0.0.1"
@@ -26,6 +27,8 @@ var _join_timer: Timer
 var _player_name := ""
 var _player_id := ""
 var _session_token := ""
+var _viewer_id := ""
+var _spectator_waiting := false
 var _last_host := DEFAULT_HOST
 var _last_port := DEFAULT_PORT
 var _launch_args: Dictionary = {}
@@ -60,7 +63,7 @@ func _ready() -> void:
 	client.disconnected_from_server.connect(_on_disconnected)
 	client.joined.connect(_on_joined)
 	client.state_updated.connect(_on_state)
-	client.event_received.connect(table_screen.handle_event)
+	client.event_received.connect(_on_client_event)
 	client.action_result.connect(_on_action_result)
 	client.action_error.connect(_on_action_error)
 	client.kicked.connect(_on_kicked)
@@ -88,6 +91,7 @@ func _ready() -> void:
 
 	table_screen.action_requested.connect(func(body: Dictionary) -> void: client.send_action(body))
 	table_screen.appearance_changed.connect(_apply_appearance)
+	table_screen.music_volume_changed.connect(_apply_music_volume)
 	table_screen.leave_requested.connect(_on_leave_pressed)
 	table_screen.replay_view_requested.connect(_on_replay_viewer_changed)
 
@@ -224,7 +228,12 @@ func _apply_appearance(refresh_assets: bool) -> void:
 	_sync_music()
 
 
+func _apply_music_volume(percent: int) -> void:
+	_music_player.volume_db = AudioSettingsStore.volume_db_from_percent(percent)
+
+
 func _sync_music() -> void:
+	_apply_music_volume(AudioSettingsStore.load_music_percent())
 	var stream := ArtAssetStore.load_music() if ArtAssetStore.music_enabled() else null
 	if _music_player.stream != stream:
 		_music_player.stop()
@@ -246,7 +255,12 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 	_player_name = str(body.get("name", "玩家"))
 	_last_host = str(body.get("host", DEFAULT_HOST))
 	_last_port = int(body.get("port", DEFAULT_PORT))
-	_save_identity()
+	var watch := bool(body.get("watch", false))
+	if watch:
+		host_local = false
+		_viewer_id = _stable_viewer_id()
+	else:
+		_save_identity()
 
 	if host_local:
 		var error := _ensure_local_server(_last_port)
@@ -256,24 +270,43 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 		_last_host = "127.0.0.1"
 
 	table_screen.experimental_ai = body.get("experimentalAI", [])
-	var join_body := {
-		"roomCode": str(body.get("roomCode", "")),
-		"name": _player_name,
-		"playerId": _player_id,
-		"sessionToken": _session_token,
-		"mode": str(body.get("mode", "classic3")),
-		"testMode": bool(body.get("testMode", false)),
-		"debug": bool(body.get("debug", false)),
-		"spectate": bool(body.get("spectate", false)),
-		"scope": str(body.get("scope", "standalone")),
-		"houseId": str(body.get("houseId", "")),
-	}
-	var connect_error: Error = client.connect_to(_last_host, _last_port, join_body)
+	table_screen.visible = false
+	lobby.visible = true
+	var connect_error: Error
+	if watch:
+		var watch_body := {
+			"roomCode": str(body.get("roomCode", "")),
+			"name": _player_name,
+			"playerId": _viewer_id,
+			"scope": str(body.get("scope", "standalone")),
+			"houseId": str(body.get("houseId", "")),
+		}
+		connect_error = client.connect_watch(_last_host, _last_port, watch_body)
+	else:
+		var join_body := {
+			"roomCode": str(body.get("roomCode", "")),
+			"name": _player_name,
+			"playerId": _player_id,
+			"sessionToken": _session_token,
+			"mode": str(body.get("mode", "classic3")),
+			"testMode": bool(body.get("testMode", false)),
+			"debug": bool(body.get("debug", false)),
+			"scope": str(body.get("scope", "standalone")),
+			"houseId": str(body.get("houseId", "")),
+		}
+		connect_error = client.connect_to(_last_host, _last_port, join_body)
 	if connect_error != OK:
 		lobby.set_status("无法连接 %s:%d：%s" % [_last_host, _last_port, error_string(connect_error)], true)
 		return
 	_join_timer.start()
 	lobby.set_status("正在连接 %s:%d ……" % [_last_host, _last_port])
+
+
+func _stable_viewer_id() -> String:
+	if _viewer_id != "":
+		return _viewer_id
+	_viewer_id = "watch_%s" % str(Time.get_ticks_usec() ^ randi())
+	return _viewer_id
 
 
 func _ensure_local_server(port: int) -> Error:
@@ -323,7 +356,8 @@ func _apply_launch_args() -> void:
 		"mode": str(args.get("mode", "classic3")),
 		"testMode": bool(args.get("testMode", false)),
 		"debug": bool(args.get("debug", false)),
-	}, bool(args.get("host_local", false)))
+		"watch": bool(args.get("watch", false)),
+	}, false if bool(args.get("watch", false)) else bool(args.get("host_local", false)))
 
 
 func _on_connected() -> void:
@@ -354,31 +388,90 @@ func _on_reconnect_failed(reason: String) -> void:
 	_back_to_lobby(reason, true)
 
 
+func _on_client_event(event: String, data: Dictionary) -> void:
+	match event:
+		"spectateApproved":
+			_spectator_waiting = false
+			_join_timer.stop()
+			lobby.set_status("观战申请已通过，正在进入房间……")
+			return
+		"spectateDenied":
+			leave_spectator_connection(
+				"观战申请被拒绝，5 分钟内不能再次申请", true
+			)
+			return
+		"spectateExpired":
+			leave_spectator_connection("观战申请已过期，请重新申请", true)
+			return
+		"hostLeft":
+			leave_spectator_connection("房主已离开，房间已关闭", true)
+			return
+	table_screen.handle_event(event, data)
+
+
+func leave_spectator_connection(message: String, is_error: bool) -> void:
+	_leave_timer.stop()
+	_spectator_waiting = false
+	client.disconnect_from()
+	_back_to_lobby(message, is_error)
+
+
 func _on_joined(payload: Dictionary) -> void:
 	_join_timer.stop()
 	close_replay_archive()
-	_session_token = str(payload.get("sessionToken", ""))
-	_save_identity()
-	_lobby_settings.close()
-	lobby.visible = false
-	table_screen.visible = true
-	table_screen.update_state(payload.get("state", {}))
-	if bool(payload.get("spectator", false)):
-		if bool(payload.get("spectatorPending", false)):
-			table_screen.set_status_line("已申请观战房间 %s，等待房内玩家同意" % str(payload.get("roomCode", "")))
-		else:
-			table_screen.set_status_line("已进入房间 %s，正在观战对局" % str(payload.get("roomCode", "")))
-	else:
+	var room_code := str(payload.get("roomCode", ""))
+	var role := str(payload.get("viewerRole", "player"))
+	var pending := role == "pending_spectator" or bool(payload.get("spectatorPending", false))
+	var approved_watch := bool(payload.get("spectator", false)) and not pending
+	if role == "player":
+		_live_state = {}
+		_player_id = str(payload.get("playerId", _player_id))
+		_session_token = str(payload.get("sessionToken", _session_token))
+		_save_identity()
+		_lobby_settings.close()
+		lobby.visible = false
+		table_screen.visible = true
+		table_screen.update_state(payload.get("state", {}))
 		table_screen.set_status_line("已进入房间 %s，座位 %d" % [
-			str(payload.get("roomCode", "")), int(payload.get("seat", 0)) + 1,
+			room_code, int(payload.get("seat", 0)) + 1,
 		])
+		return
+	if pending:
+		_spectator_waiting = true
+		_live_state = {}
+		lobby.visible = true
+		table_screen.visible = false
+		lobby.set_status("已申请观战房间 %s，等待房内玩家同意" % room_code)
+		return
+	if approved_watch:
+		_spectator_waiting = false
+		_viewer_id = str(payload.get("viewerId", _viewer_id))
+		_live_state = {}
+		_lobby_settings.close()
+		lobby.visible = false
+		table_screen.visible = true
+		table_screen.update_state(payload.get("state", {}))
+		table_screen.set_status_line("已进入房间 %s，正在观战对局" % room_code)
 
 
 func _on_state(state: Dictionary) -> void:
 	if not _replay_archive.is_empty():
 		_live_state = state
-	elif table_screen.visible:
-		table_screen.update_state(state)
+		return
+	if bool(state.get("spectatorPending", false)) or str(state.get("viewerRole", "")) == "pending_spectator":
+		_spectator_waiting = true
+		lobby.set_status("已申请观战房间 %s，等待房内玩家同意" % str(state.get("roomCode", "")))
+		return
+	if not table_screen.visible:
+		if str(state.get("viewerRole", "")) == "spectator" or bool(state.get("isSpectator", false)):
+			_spectator_waiting = false
+			_lobby_settings.close()
+			lobby.visible = false
+			table_screen.visible = true
+			_live_state = {}
+		else:
+			return
+	table_screen.update_state(state)
 
 
 func _on_action_result(action: String, data: Dictionary) -> void:
@@ -439,7 +532,7 @@ func _back_to_lobby(message: String, is_error: bool) -> void:
 
 
 func _ping_if_connected() -> void:
-	if client != null and table_screen.visible:
+	if client != null and client.server_peer != null and client.server_peer.is_active():
 		client.ping()
 
 

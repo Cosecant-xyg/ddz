@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/table.gd" id="1_table"]
 [ext_resource type="PackedScene" path="res://scenes/components/table/top_bar_panel.tscn" id="2_top"]
@@ -12,6 +12,8 @@
 [ext_resource type="PackedScene" path="res://scenes/components/table/play_voice.tscn" id="10_voice"]
 [ext_resource type="Texture2D" path="res://art/background/background.png" id="11_bg"]
 [ext_resource type="Script" path="res://scripts/ui/background_petal_field.gd" id="12_petals"]
+[ext_resource type="PackedScene" path="res://scenes/components/table/spectator_bar.tscn" id="13_spectator"]
+[ext_resource type="PackedScene" path="res://scenes/components/table/spectator_policy_controls.tscn" id="14_policy"]
 
 [node name="TableScreen" type="Control"]
 layout_mode = 3
@@ -87,7 +89,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-mouse_filter = 0
+mouse_filter = 2
 color = Color(0.34, 0.18, 0.18, 0.16)
 
 [node name="LeftRail" parent="PageMargin/Root/Main" instance=ExtResource("4_left")]
@@ -114,6 +116,26 @@ offset_right = 0.0
 offset_bottom = 0.0
 grow_horizontal = 0
 grow_vertical = 2
+
+[node name="SpectatorBar" parent="PageMargin/Root/Main" instance=ExtResource("13_spectator")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SpectatorPolicyControls" parent="PageMargin/Root/Main" instance=ExtResource("14_policy")]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
 
 [node name="HandPanel" parent="PageMargin/Root" instance=ExtResource("6_hand")]
 unique_name_in_owner = true

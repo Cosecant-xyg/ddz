@@ -13,6 +13,8 @@ const RoomSessionController = preload("res://scripts/server/room_session_control
 const ServerActionController = preload("res://scripts/server/server_action_controller.gd")
 const ServerTickController = preload("res://scripts/server/server_tick_controller.gd")
 const ComputeBroker = preload("res://scripts/server/compute_broker.gd")
+const SpectatorController = preload("res://scripts/server/spectator_controller.gd")
+const SpectatorState = preload("res://scripts/room/spectator_state.gd")
 
 signal room_changed(room)
 signal room_event(room, event, data)
@@ -81,7 +83,7 @@ func _prune_inactive_rooms(now: int = -1) -> void:
 	var stale_codes: Array = []
 	for code in rooms.keys():
 		var room: Room = rooms[code]
-		if room.connections.is_empty() and current - room.lastActivityAt > ROOM_IDLE_TIMEOUT_MS:
+		if room.connections.is_empty() and room.spectatorConnections.is_empty() and current - room.lastActivityAt > ROOM_IDLE_TIMEOUT_MS:
 			stale_codes.append(code)
 	for code in stale_codes:
 		rooms.erase(code)
@@ -114,10 +116,51 @@ func join(body: Dictionary, enforce_session: bool = false) -> Dictionary:
 		"ok": true,
 		"roomCode": session["roomCode"],
 		"playerId": player_id,
+		"viewerId": str(session.get("viewerId", player_id)),
 		"sessionToken": str(session.get("sessionToken", "")),
 		"seat": room.seat_of(player_id),
+		"viewerRole": str(session.get("viewerRole", "player")),
 		"spectator": bool(session.get("spectator", false)),
 		"spectatorPending": bool(session.get("spectatorPending", false)),
+		"requestId": str(session.get("requestId", "")),
+		"state": state,
+	}
+
+
+## 房外观战入口：不创建房间，只申请/进入已有房间的只读视角。
+func watch_room(body: Dictionary, enforce_session: bool = false) -> Dictionary:
+	var now := Room.now_ms()
+	_prune_inactive_rooms(now)
+	var session := RoomSessionController.watch_room(rooms, body, now, enforce_session)
+	if not bool(session.get("ok", false)):
+		return session
+	var room: Room = session["room"]
+	room.lastActivityAt = now
+	if bool(session.get("spectatorPending", false)):
+		return {
+			"ok": true,
+			"roomCode": session["roomCode"],
+			"playerId": session["playerId"],
+			"viewerId": session["viewerId"],
+			"viewerRole": session["viewerRole"],
+			"sessionToken": "",
+			"seat": -1,
+			"spectator": true,
+			"spectatorPending": true,
+			"requestId": str(session.get("requestId", "")),
+			"state": SpectatorState.pending_snapshot(room, session["viewerId"], SpectatorState.ROLE_PENDING_SPECTATOR),
+		}
+	var state := State.build_state(room, session["viewerId"])
+	return {
+		"ok": true,
+		"roomCode": session["roomCode"],
+		"playerId": session["playerId"],
+		"viewerId": session["viewerId"],
+		"viewerRole": session["viewerRole"],
+		"sessionToken": "",
+		"seat": -1,
+		"spectator": true,
+		"spectatorPending": false,
 		"requestId": str(session.get("requestId", "")),
 		"state": state,
 	}
@@ -237,8 +280,8 @@ func _sync_turn_timer(room: Room, now: int = -1) -> void:
 
 
 ## tick 编排由 ServerTickController 负责；门面只提供广播回调与当前时钟。
-func tick(now: int = -1) -> void:
-	ServerTickController.run(rooms, _scheduler, now, broadcast)
+func tick(now: int = -1) -> Dictionary:
+	return ServerTickController.run(rooms, _scheduler, now, broadcast)
 
 
 func hint_for(room: Room, seat: int, hint_index: int = 0) -> Variant:

@@ -11,6 +11,7 @@ const SeatPanelFactory = preload("res://scripts/ui/seat_panel_factory.gd")
 const TableBoardFx = preload("res://scripts/ui/table_board_fx.gd")
 const TableBoardInteraction = preload("res://scripts/ui/table_board_interaction.gd")
 const TableCountdownController = preload("res://scripts/ui/table_countdown_controller.gd")
+const RoundTableLayout = preload("res://scripts/ui/round_table_layout.gd")
 const TableRoundView = preload("res://scripts/ui/table_round_view.gd")
 const TableCenterView = preload("res://scripts/ui/table_center_view.gd")
 const TableOpenHandView = preload("res://scripts/ui/table_open_hand_view.gd")
@@ -51,6 +52,8 @@ var _countdown_controller := TableCountdownController.new()
 var _fx_controller := TableBoardFx.new()
 var _interaction := TableBoardInteraction.new()
 var _avatar_animation := AvatarAnimation.new()
+var _left_inset := RoundTableLayout.COLLAPSED_RAIL_INSET
+var _right_inset := RoundTableLayout.COLLAPSED_RAIL_INSET
 var _host_avatar: Control = null
 var _has_rendered_state := false
 var _last_avatar_action_seq := 0
@@ -95,7 +98,9 @@ func render_state(
 		_emit_action,
 		_show_open_hand,
 		_hide_open_hand,
-		_emit_seat_right_clicked
+		_emit_seat_right_clicked,
+		_left_inset,
+		_right_inset
 	)
 	_fx_controller.update_combo_effects(_state, _table_area, _felt_panel)
 	_update_host_avatar_action()
@@ -361,8 +366,25 @@ func _on_host_avatar_mouse_entered() -> void:
 		_apply_avatar_animation_to_node()
 
 
+## 侧栏展开时只内收席位和公共区，不改变牌桌节点尺寸，避免整块桌布被挤压。
+func set_rail_insets(left: float, right: float) -> void:
+	var next_left := maxf(0.0, left)
+	var next_right := maxf(0.0, right)
+	if is_equal_approx(next_left, _left_inset) and is_equal_approx(next_right, _right_inset):
+		return
+	_left_inset = next_left
+	_right_inset = next_right
+	_layout_round_seats()
+
+
+func get_rail_insets() -> Vector2:
+	return Vector2(_left_inset, _right_inset)
+
+
 func _layout_round_seats() -> void:
-	TableRoundView.layout(_seat_layer, _table_area, _felt_panel, _state)
+	TableRoundView.layout(
+		_seat_layer, _table_area, _felt_panel, _state, _left_inset, _right_inset
+	)
 	_layout_bottom_cards()
 	_queue_table_ring_redraw()
 
@@ -373,7 +395,9 @@ func _queue_table_ring_redraw() -> void:
 
 
 func _draw_table_ring() -> void:
-	TableRoundView.draw(_table_ring, _seat_layer, _table_area, _state)
+	TableRoundView.draw(
+		_table_ring, _seat_layer, _table_area, _state, _left_inset, _right_inset
+	)
 
 
 func _set_bottom_cards_expanded(expanded: bool) -> void:

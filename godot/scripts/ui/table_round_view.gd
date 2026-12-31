@@ -13,7 +13,9 @@ static func render(
 	send_action: Callable,
 	show_open_hand: Callable,
 	hide_open_hand: Callable,
-	seat_right_clicked: Callable = func(_seat: int, _anchor: Vector2) -> void: pass
+	seat_right_clicked: Callable = func(_seat: int, _anchor: Vector2) -> void: pass,
+	left_inset: float = RoundTableLayout.COLLAPSED_RAIL_INSET,
+	right_inset: float = RoundTableLayout.COLLAPSED_RAIL_INSET
 ) -> void:
 	clear(seat_layer)
 	var can_manage := bool(state.get("canManageRoom", false))
@@ -76,7 +78,7 @@ static func render(
 			panel.mouse_exited.connect(func() -> void:
 				hide_open_hand.call()
 			)
-	layout(seat_layer, table_area, felt_panel, state)
+	layout(seat_layer, table_area, felt_panel, state, left_inset, right_inset)
 
 
 static func active_action_seat(state: Dictionary):
@@ -94,7 +96,9 @@ static func layout(
 	seat_layer: Control,
 	table_area: Control,
 	felt_panel: PanelContainer,
-	state: Dictionary
+	state: Dictionary,
+	left_inset: float = RoundTableLayout.COLLAPSED_RAIL_INSET,
+	right_inset: float = RoundTableLayout.COLLAPSED_RAIL_INSET
 ) -> void:
 	if seat_layer == null or table_area == null or felt_panel == null:
 		return
@@ -108,7 +112,9 @@ static func layout(
 	# 牌桌会在 VBoxContainer 完成布局后一帧才得到最终尺寸。
 	# 延迟布局期间保留上一帧位置，避免把所有席位暂时压到同一点。
 	var viewer_seat := int(state.get("viewerSeat", -1))
-	var metrics := RoundTableLayout.calculate(table_size, total, viewer_seat)
+	var metrics := RoundTableLayout.calculate(
+		table_size, total, viewer_seat, left_inset, right_inset
+	)
 	var card_size: Vector2 = metrics["cardSize"]
 	var seat_positions: Array = metrics["seatPositions"]
 	var ring_indices: Array = metrics["ringIndices"]
@@ -132,14 +138,18 @@ static func draw(
 	table_ring: Control,
 	seat_layer: Control,
 	table_area: Control,
-	state: Dictionary
+	state: Dictionary,
+	left_inset: float = RoundTableLayout.COLLAPSED_RAIL_INSET,
+	right_inset: float = RoundTableLayout.COLLAPSED_RAIL_INSET
 ) -> void:
 	if table_ring == null or seat_layer == null or table_area == null or seat_layer.get_child_count() == 0:
 		return
 	var metrics := RoundTableLayout.calculate(
 		table_area.size,
 		seat_layer.get_child_count(),
-		int(state.get("viewerSeat", -1))
+		int(state.get("viewerSeat", -1)),
+		left_inset,
+		right_inset
 	)
 	var frame: Rect2 = metrics["tableFrame"]
 	if frame.size.x <= 0.0 or frame.size.y <= 0.0:

@@ -10,6 +10,7 @@ const StateHands = preload("res://scripts/room/state_hands.gd")
 const StateRoomMeta = preload("res://scripts/room/state_room_meta.gd")
 const StateAbilities = preload("res://scripts/room/state_abilities.gd")
 const RoomSocial = preload("res://scripts/server/room_social.gd")
+const SpectatorState = preload("res://scripts/room/spectator_state.gd")
 
 const INITIAL_SCORE := 100
 
@@ -19,11 +20,18 @@ static func auto_play_phase_allowed(room: Room, player) -> bool:
 
 
 ## consume_history=false 用于动作回执/预览，避免提前消费真正广播所需的历史增量。
-static func build_state(room: Room, viewer_id, consume_history: bool = true) -> Dictionary:
-	var viewer_seat := room.seat_of(viewer_id)
-	var is_spectator := room.spectatorIds.has(viewer_id) or (viewer_id != null and viewer_seat < 0)
-	if is_spectator:
-		viewer_seat = room.spectator_view_seat(str(viewer_id))
+static func build_state(
+	room: Room,
+	viewer_id,
+	consume_history: bool = true,
+	explicit_role: String = "",
+) -> Dictionary:
+	var viewer_role := SpectatorState.resolve_role(room, viewer_id, explicit_role)
+	if not SpectatorState.is_player_role(viewer_role) and not SpectatorState.is_approved_spectator(viewer_role):
+		return SpectatorState.pending_snapshot(room, viewer_id, viewer_role)
+	var is_player := SpectatorState.is_player_role(viewer_role)
+	var is_spectator := SpectatorState.is_approved_spectator(viewer_role)
+	var viewer_seat := room.seat_of(viewer_id) if is_player else room.spectator_view_seat(str(viewer_id))
 	var mode: Dictionary = room.mode_of()
 	var settlement = room.settlement
 	var players: Array = StatePlayers.build(room, viewer_id)
@@ -33,39 +41,59 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 	for card in room.playedCards:
 		played_counts[card.rank] = int(played_counts.get(card.rank, 0)) + 1
 
-	var viewer_player = room.players.get(viewer_id) if viewer_id != null else null
-	var is_debug_viewer := bool(viewer_player != null and viewer_player.get("isDebug", false))
+	var viewer_player = room.players.get(viewer_id) if is_player and viewer_id != null else null
+	var is_debug_viewer := is_player and bool(viewer_player != null and viewer_player.get("isDebug", false))
 
 	var remaining_hands: Array = StateHands.remaining(room)
-	var debug_hands: Array = StateHands.debug(room, viewer_seat, is_debug_viewer)
-	var preview = StateHands.preview(room, viewer_seat)
+	var debug_hands: Array = StateHands.debug(room, viewer_seat, is_debug_viewer) if is_player else []
+	var preview = StateHands.preview(room, viewer_seat, is_player)
 
 	var history: Dictionary = room.history_delta(viewer_id, consume_history)
+	var can_chat := is_player
+	var can_send_gift := is_player
+	var can_change_avatar := is_player \
+		and viewer_id != null \
+		and viewer_player != null \
+		and not bool(viewer_player.get("isBot", false)) \
+		and room.hostId != null \
+		and str(room.hostId) == str(viewer_id)
+	var can_leave_seat := SpectatorState.can_leave_seat_to_spectate(room, viewer_id) if is_player else false
+	var can_set_policy := SpectatorState.can_set_spectator_policy(room, viewer_id) if is_player else false
 
 	return {
 		"roomCode": room.code,
 		"roomScope": room.scope,
 		"houseId": room.houseId,
 		"hostId": room.hostId,
-		"isHost": viewer_id != null and room.hostId == viewer_id,
+		"isHost": is_player and viewer_id != null and room.hostId == viewer_id,
 		"mode": StateRoomMeta.mode(mode),
-		"testMode": room.testMode,
-		"testConfig": room.testConfig.duplicate() if room.testMode and room.testConfig != null else null,
-		"canEditTestConfig": StateAbilities.can_edit_test_config(room, viewer_id),
+		"testMode": room.testMode if is_player else false,
+		"testConfig": room.testConfig.duplicate() if is_player and room.testMode and room.testConfig != null else null,
+		"canEditTestConfig": is_player and StateAbilities.can_edit_test_config(room, viewer_id),
 		"roundSettings": StateRoomMeta.round_settings(room, mode),
 		"phase": room.phase,
 		"round": room.round,
 		"viewerId": viewer_id,
 		"viewerSeat": viewer_seat,
-		"canStart": not is_spectator and StateAbilities.can_start(room, viewer_id),
-		"canRestart": not is_spectator and StateAbilities.can_restart(room, viewer_id),
-		"canManageRoom": not is_spectator and StateAbilities.can_manage_room(room, viewer_id),
-		"canToggleReady": not is_spectator and StateAbilities.can_toggle_ready(room, viewer_player),
-		"yourReady": StateAbilities.player_is_ready(room, viewer_id) if viewer_player != null and not is_spectator else false,
+		"viewerRole": viewer_role,
+		"isSpectator": is_spectator,
+		"spectatorPending": false,
+		"spectatorPolicy": SpectatorState.normalize_policy(room.spectatorPolicy),
+		"spectatorViewSeat": viewer_seat if is_spectator else -1,
+		"canStart": is_player and StateAbilities.can_start(room, viewer_id),
+		"canRestart": is_player and StateAbilities.can_restart(room, viewer_id),
+		"canManageRoom": is_player and StateAbilities.can_manage_room(room, viewer_id),
+		"canToggleReady": is_player and StateAbilities.can_toggle_ready(room, viewer_player),
+		"yourReady": StateAbilities.player_is_ready(room, viewer_id) if is_player and viewer_player != null else false,
 		"allReady": StateAbilities.all_non_host_ready(room),
 		"readyCount": _ready_count(room),
 		"readyRequired": maxi(0, int(mode.get("playerCount", 0)) - 1),
-		"canSwitchSeat": not is_spectator and StateAbilities.can_switch_seat(room, viewer_player),
+		"canSwitchSeat": is_player and StateAbilities.can_switch_seat(room, viewer_player),
+		"canChat": can_chat,
+		"canSendGift": can_send_gift,
+		"canChangeAvatar": can_change_avatar,
+		"canLeaveSeatToSpectate": can_leave_seat,
+		"canSetSpectatorPolicy": can_set_policy,
 		"turnSeat": room.turnSeat,
 		"turnDeadline": room.turnDeadline,
 		"turnRemainingMs": maxi(0, room.turnDeadline - room.now_ms()) if room.turnDeadline > 0 else 0,
@@ -94,18 +122,18 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"farmerFinishedCount": room.farmerFinishedCount,
 		"settlement": settlement,
 		"passCount": room.passCount,
-		"canDeclareOpenHand": not is_spectator and StateAbilities.can_declare_open_hand(room, viewer_player),
-		"canUseDoubleCard": not is_spectator and StateAbilities.can_use_double_card(room, viewer_player),
+		"canDeclareOpenHand": is_player and StateAbilities.can_declare_open_hand(room, viewer_player),
+		"canUseDoubleCard": is_player and StateAbilities.can_use_double_card(room, viewer_player),
 		"doubleCardSeats": _sorted_double_card_seats(room),
-		"yourDoubleCard": viewer_seat >= 0 and room.doubleCardSeats.has(viewer_seat),
-		"yourOpenHand": viewer_seat >= 0 and room.openHandSeats.has(viewer_seat),
+		"yourDoubleCard": is_player and viewer_seat >= 0 and room.doubleCardSeats.has(viewer_seat),
+		"yourOpenHand": is_player and viewer_seat >= 0 and room.openHandSeats.has(viewer_seat),
 		"openHandSeats": _sorted_open_hand_seats(room),
 		"openHands": StateHands.open_hands(room, viewer_seat),
-		"canAutoPlay": not is_spectator and StateAbilities.auto_play_phase_allowed(room, viewer_player),
-		"canKeepAutoPlay": not is_spectator and StateAbilities.can_keep_auto_play(room, viewer_player),
-		"yourAutoPlay": viewer_seat >= 0 and room.autoPlaySeats.has(viewer_seat),
-		"yourKeepAutoPlay": viewer_seat >= 0 and room.keepAutoPlaySeats.has(viewer_seat),
-		"autoPlayPreview": preview,
+		"canAutoPlay": is_player and StateAbilities.auto_play_phase_allowed(room, viewer_player),
+		"canKeepAutoPlay": is_player and StateAbilities.can_keep_auto_play(room, viewer_player),
+		"yourAutoPlay": is_player and viewer_seat >= 0 and room.autoPlaySeats.has(viewer_seat),
+		"yourKeepAutoPlay": is_player and viewer_seat >= 0 and room.keepAutoPlaySeats.has(viewer_seat),
+		"autoPlayPreview": preview if is_player else null,
 		"autoRestartAt": room.autoRestartAt,
 		"bids": room.bids.duplicate(),
 		"players": players,
@@ -129,8 +157,6 @@ static func build_state(room: Room, viewer_id, consume_history: bool = true) -> 
 		"replayLimit": room.replayLimit,
 		"archiveRevision": room.replayRevision,
 		"isPureAiMatch": room.is_pure_ai_match(),
-		"isSpectator": is_spectator,
-		"spectatorViewSeat": viewer_seat if is_spectator else -1,
 		"aiOnlyMode": room.aiOnlyMode,
 	}
 

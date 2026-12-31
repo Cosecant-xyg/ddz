@@ -3,6 +3,7 @@ extends VBoxContainer
 
 signal volume_changed(percent: int)
 signal effects_changed(percent: int)
+signal music_volume_changed(percent: int)
 signal auto_hint_changed(enabled: bool)
 signal test_config_submitted(config: Dictionary)
 signal appearance_changed(refresh_assets: bool)
@@ -17,6 +18,8 @@ const ReplayArchiveStore = preload("res://scripts/ui/replay_archive_store.gd")
 @onready var _volume_value_label: Label = %VolumeValueLabel
 @onready var _effects_slider: HSlider = %EffectsSlider
 @onready var _effects_value_label: Label = %EffectsValueLabel
+@onready var _music_slider: HSlider = %MusicVolumeSlider
+@onready var _music_value_label: Label = %MusicVolumeValueLabel
 @onready var _latency_label: Label = %LatencyValueLabel
 @onready var _auto_hint_check: Button = %AutoHintCheck
 @onready var _test_panel: PanelContainer = %TestPanel
@@ -36,6 +39,7 @@ func _ready() -> void:
 	_tabs.set_tab_title(3, "关于")
 	_volume_slider.value_changed.connect(_on_volume_slider_changed)
 	_effects_slider.value_changed.connect(_on_effects_slider_changed)
+	_music_slider.value_changed.connect(_on_music_slider_changed)
 	_auto_hint_check.set_pressed_no_signal(false)
 	_auto_hint_check.toggled.connect(_on_auto_hint_toggled)
 	for limit in [10, 25, 50, 100, 200, 500]:
@@ -79,13 +83,17 @@ func render(
 	effects_percent: int,
 	latency_ms: int = -1,
 	room_state: Dictionary = {},
-	auto_hint_enabled: bool = false
+	auto_hint_enabled: bool = false,
+	music_percent: int = -1
 ) -> void:
 	_rendering = true
 	_volume_slider.set_value_no_signal(float(clampi(volume_percent, 0, 100)))
 	_volume_value_label.text = "%d%%" % int(_volume_slider.value)
 	_effects_slider.set_value_no_signal(float(clampi(effects_percent, 0, 100)))
 	_effects_value_label.text = "%d%%" % int(_effects_slider.value)
+	if music_percent >= 0:
+		_music_slider.set_value_no_signal(float(clampi(music_percent, 0, 100)))
+	_music_value_label.text = "%d%%" % int(_music_slider.value)
 	_auto_hint_check.set_pressed_no_signal(auto_hint_enabled)
 	_refresh_replay_limit_option()
 	%InvertNameEmphasis.set_pressed_no_signal(Store.invert_name_emphasis())
@@ -140,6 +148,13 @@ func _on_effects_slider_changed(value: float) -> void:
 		effects_changed.emit(percent)
 
 
+func _on_music_slider_changed(value: float) -> void:
+	var percent := clampi(int(value), 0, 100)
+	_music_value_label.text = "%d%%" % percent
+	if not _rendering:
+		music_volume_changed.emit(percent)
+
+
 func _on_invert_name_emphasis_toggled(enabled: bool) -> void:
 	Store.set_invert_name_emphasis(enabled)
 	appearance_changed.emit(true)
@@ -187,6 +202,14 @@ func get_effects_slider() -> HSlider:
 
 func get_effects_value_label() -> Label:
 	return _effects_value_label
+
+
+func get_music_slider() -> HSlider:
+	return _music_slider
+
+
+func get_music_value_label() -> Label:
+	return _music_value_label
 
 
 func get_auto_hint_check() -> Button:

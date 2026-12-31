@@ -129,11 +129,43 @@ theme_override_font_sizes/font_size = 16
 text = "55%"
 horizontal_alignment = 2
 
+[node name="MusicHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemBox"]
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 16
+text = "背景音乐音量"
+
+[node name="MusicRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="MusicVolumeSlider" type="HSlider" parent="SettingsTabs/SystemSettings/SystemBox/MusicRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+min_value = 0.0
+max_value = 100.0
+step = 1.0
+value = 20.0
+scrollable = false
+
+[node name="MusicVolumeValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemBox/MusicRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(56, 0)
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 16
+text = "20%"
+horizontal_alignment = 2
+
 [node name="VolumeHint" type="Label" parent="SettingsTabs/SystemSettings/SystemBox"]
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 12
-text = "分别调节，设置自动保存。调至 0% 可静音。"
+text = "三项音量分别调节并自动保存，调至 0% 可静音。"
 autowrap_mode = 3
 
 [node name="TestPanel" type="PanelContainer" parent="SettingsTabs/SystemSettings/SystemBox"]

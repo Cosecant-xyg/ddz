@@ -31,6 +31,7 @@ var _items: Array = []
 var _items_rendered := false
 var _can_gift := true
 var _can_change_avatar := false
+var _disable_reason := ""
 var _opened_frame := -1
 var _closed_frame := -1
 
@@ -63,12 +64,14 @@ func show_for(
 	anchor_global: Vector2,
 	target_player: Dictionary = {},
 	can_gift: bool = true,
-	can_change_avatar: bool = false
+	can_change_avatar: bool = false,
+	disable_reason: String = ""
 ) -> void:
 	_target_seat = target_seat
 	_target_name = target_name
 	_can_gift = can_gift
 	_can_change_avatar = can_change_avatar
+	_disable_reason = disable_reason
 	_change_avatar_button.visible = can_change_avatar
 	_title.text = "%s 的个人信息" % target_name
 	_score_value.text = TableNumberFormat.format_score(target_player.get("score", 0))
@@ -77,6 +80,7 @@ func show_for(
 		_render_items(_items)
 	else:
 		_refresh_items_state()
+	_gift_bar.visible = not _items.is_empty()
 	_opened_frame = Engine.get_process_frames()
 	visible = true
 	_panel.reset_size()
@@ -165,8 +169,10 @@ func _render_items(items: Array) -> void:
 		var price_text := TableNumberFormat.format_score(data.get("price", 0))
 		button.text = "%s · %s分" % [name_text, price_text]
 		button.tooltip_text = "赠送 %s（%s 分）" % [name_text, price_text]
+		button.set_meta("gift_tooltip", button.tooltip_text)
 		button.pressed.connect(func() -> void: _on_item_pressed(item_id))
 		_items_row.add_child(button)
+	_gift_bar.visible = not _items.is_empty()
 	_refresh_items_state()
 
 
@@ -175,9 +181,10 @@ func _refresh_items_state() -> void:
 		var button := child as Button
 		if button == null:
 			continue
+		button.tooltip_text = str(button.get_meta("gift_tooltip", button.tooltip_text))
 		button.disabled = not _can_gift
 		if not _can_gift:
-			button.tooltip_text = "不能给自己送礼"
+			button.tooltip_text = _disable_reason if not _disable_reason.is_empty() else "不能给自己送礼"
 
 
 func _install_scrollbar_style() -> void:

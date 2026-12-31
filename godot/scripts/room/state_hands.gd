@@ -64,8 +64,8 @@ static func debug(room, viewer_seat: int, is_debug_viewer: bool) -> Array:
 	return result
 
 
-static func preview(room, viewer_seat: int):
-	if room.autoPlayPreview == null or int(room.autoPlayPreview["seat"]) != viewer_seat:
+static func preview(room, viewer_seat: int, is_player: bool = true):
+	if not is_player or room.autoPlayPreview == null or int(room.autoPlayPreview["seat"]) != viewer_seat:
 		return null
 	return {
 		"seat": room.autoPlayPreview["seat"],

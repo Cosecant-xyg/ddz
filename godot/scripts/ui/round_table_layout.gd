@@ -4,9 +4,17 @@ extends RefCounted
 const SIDE_ANCHOR_RATIO := 0.68
 const SEAT_GAP := 8.0
 const MIN_SEAT_SCALE := 0.20
+## 折叠后的左右侧栏各占 34px，再留 8px 间距，避免最外侧席位卡被侧栏盖住。
+const COLLAPSED_RAIL_INSET := 42.0
 
 
-static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) -> Dictionary:
+static func calculate(
+	table_size: Vector2,
+	total: int,
+	viewer_seat: int = -1,
+	left_inset: float = COLLAPSED_RAIL_INSET,
+	right_inset: float = COLLAPSED_RAIL_INSET
+) -> Dictionary:
 	if total <= 0:
 		return {
 			"center": Vector2.ZERO,
@@ -19,11 +27,14 @@ static func calculate(table_size: Vector2, total: int, viewer_seat: int = -1) ->
 			"tableFrame": Rect2(),
 			"uPath": PackedVector2Array(),
 		}
-	var card_size := seat_card_size_for_table(table_size, total)
+	var safe_left_inset := maxf(0.0, left_inset)
+	var safe_right_inset := maxf(0.0, right_inset)
+	var card_size := seat_card_size_for_table(
+		table_size, total, safe_left_inset, safe_right_inset
+	)
 	var half_card := card_size * 0.5
-	var edge_margin := 8.0
-	var left := minf(table_size.x * 0.5, half_card.x + edge_margin)
-	var right := maxf(left, table_size.x - half_card.x - edge_margin)
+	var left := minf(table_size.x * 0.5, half_card.x + safe_left_inset)
+	var right := maxf(left, table_size.x - half_card.x - safe_right_inset)
 	var top := minf(table_size.y * 0.5, half_card.y + 6.0)
 	var bottom := maxf(top, table_size.y - half_card.y - 6.0)
 	var center := table_size * 0.5
@@ -85,7 +96,12 @@ static func seat_card_size(_total: int) -> Vector2:
 	return Vector2(148, 108)
 
 
-static func seat_card_size_for_table(table_size: Vector2, total: int) -> Vector2:
+static func seat_card_size_for_table(
+	table_size: Vector2,
+	total: int,
+	left_inset: float = COLLAPSED_RAIL_INSET,
+	right_inset: float = COLLAPSED_RAIL_INSET
+) -> Vector2:
 	var base := seat_card_size(total)
 	if total <= 3:
 		return base
@@ -99,7 +115,8 @@ static func seat_card_size_for_table(table_size: Vector2, total: int) -> Vector2
 		table_size.y * SIDE_ANCHOR_RATIO - 6.0 - float(side_count) * SEAT_GAP
 	) / (float(side_count) + SIDE_ANCHOR_RATIO)
 	var horizontal_limit := (
-		table_size.x - 16.0 - float(top_count + 1) * SEAT_GAP
+		table_size.x - maxf(0.0, left_inset) - maxf(0.0, right_inset)
+			- float(top_count + 1) * SEAT_GAP
 	) / float(top_count + 2)
 	var scale := minf(1.0, minf(vertical_limit / base.y, horizontal_limit / base.x))
 	scale = clampf(scale, MIN_SEAT_SCALE, 1.0)

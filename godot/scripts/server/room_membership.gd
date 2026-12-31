@@ -4,6 +4,7 @@ extends RefCounted
 
 const Room = preload("res://scripts/room/room.gd")
 const Util = preload("res://scripts/core/util.gd")
+const SpectatorController = preload("res://scripts/server/spectator_controller.gd")
 
 const ROOM_CODE_ALPHABET := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -98,6 +99,7 @@ static func join(
 		if replaced_id != null and replaced_id != "":
 			room.players.erase(replaced_id)
 			room.connections.erase(replaced_id)
+			SpectatorController.prune_player_records(room, str(replaced_id))
 		room.seats[seat] = player_id
 		room.players[player_id] = {
 			"id": player_id,
@@ -133,6 +135,8 @@ static func join(
 		seat = int(existing["seat"])
 		room.push_history("%s 回来了" % name)
 
+	# 玩家重新入座时，移除该身份的旧观战资格与申请，避免角色冲突。
+	SpectatorController.prune_player_records(room, player_id)
 	# 每次加入都视为新的客户端会话，历史必须全量重发。
 	room.historyCursors.erase(player_id)
 	return {
@@ -158,6 +162,7 @@ static func leave(room: Room, player_id: String) -> Dictionary:
 		room.seats = Util.filled(room.seats.size(), null)
 		room.players.clear()
 		room.connections.clear()
+		SpectatorController.clear_all(room)
 		return {
 			"handled": true,
 			"seat": seat,
@@ -176,6 +181,7 @@ static func leave(room: Room, player_id: String) -> Dictionary:
 		room.seats[seat] = null
 	room.players.erase(player_id)
 	room.connections.erase(player_id)
+	SpectatorController.prune_player_records(room, player_id)
 	return {
 		"handled": true,
 		"seat": seat,

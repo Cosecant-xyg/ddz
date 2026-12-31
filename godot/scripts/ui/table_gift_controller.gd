@@ -38,16 +38,21 @@ func open_for_seat(
 	var target_player_id := str(target_player.get("id", ""))
 	if target_player_id == "":
 		return false
-	var can_gift := target_player_id != viewer_id
-	var can_change_avatar := viewer_id != "" \
-		and target_player_id == viewer_id \
-		and bool(target_player.get("isHost", false))
-	if items.is_empty() and not can_change_avatar:
+	var is_spectator := bool(room_state.get("isSpectator", false))
+	var is_self := target_player_id == viewer_id
+	var can_gift := bool(room_state.get("canSendGift", true)) and not is_self
+	var can_change_avatar := bool(room_state.get("canChangeAvatar", false)) and is_self
+	if items.is_empty() and not is_spectator and not is_self:
 		report_status.call("暂无可用礼物", false)
 		return false
 	_target_seat = target_seat
 	_target_player_id = target_player_id
 	_viewer_id = viewer_id
+	var disable_reason := ""
+	if is_spectator:
+		disable_reason = "观战模式下不能送礼"
+	elif is_self:
+		disable_reason = "不能给自己送礼"
 	_gift_popup.show_for(
 		target_seat,
 		str(target_player.get("name", "座位 %d" % (target_seat + 1))),
@@ -55,9 +60,12 @@ func open_for_seat(
 		anchor,
 		target_player,
 		can_gift,
-		can_change_avatar
+		can_change_avatar,
+		disable_reason
 	)
-	if not can_gift and not can_change_avatar:
+	if is_spectator:
+		report_status.call("观战模式下仅可查看资料，不能送礼", false)
+	elif is_self:
 		report_status.call("这是你的头像，不能给自己送礼", false)
 	return true
 

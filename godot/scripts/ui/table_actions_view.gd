@@ -28,7 +28,6 @@ static func build(
 		return null
 
 	if bool(state.get("isSpectator", false)):
-		actions.add_child(UiTheme.make_label("观战中 · 右键头像切换视角", 14, UiTheme.TABLE_MUTED))
 		return null
 
 	if bool(state.get("canAutoPlay", false)):

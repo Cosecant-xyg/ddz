@@ -3,6 +3,7 @@ extends RefCounted
 ## 不创建界面节点；table.gd 保留同名兼容门面。
 
 signal replay_requested(archive: Dictionary)
+signal music_volume_changed(percent: int)
 
 const RulesModel = preload("res://scripts/ui/rules_modal_model.gd")
 const ScoreboardModel = preload("res://scripts/ui/scoreboard_model.gd")
@@ -103,10 +104,12 @@ func open_settings(
 		_play_voice.get_effect_volume_percent() if _play_voice != null else AudioSettingsStore.load_effects_percent(),
 		latency_ms,
 		room_state,
-		auto_hint_enabled
+		auto_hint_enabled,
+		AudioSettingsStore.load_music_percent()
 	)
 	settings.volume_changed.connect(_on_volume_changed)
 	settings.effects_changed.connect(_on_effects_changed)
+	settings.music_volume_changed.connect(_on_music_volume_changed)
 	if on_appearance_changed.is_valid():
 		settings.appearance_changed.connect(on_appearance_changed)
 	if on_auto_hint_changed.is_valid():
@@ -127,6 +130,11 @@ func _on_effects_changed(percent: int) -> void:
 	if _play_voice != null:
 		_play_voice.set_effect_volume_percent(percent)
 	AudioSettingsStore.save_effects_percent(percent)
+
+
+func _on_music_volume_changed(percent: int) -> void:
+	AudioSettingsStore.save_music_percent(percent)
+	music_volume_changed.emit(clampi(percent, 0, 100))
 
 
 func set_settings_latency(ms: int) -> void:

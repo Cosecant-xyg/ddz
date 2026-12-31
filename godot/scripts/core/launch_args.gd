@@ -24,6 +24,7 @@ static func parse(args: PackedStringArray) -> Dictionary:
 		"debug": false,
 		"account": "",
 		"server": false,
+		"watch": false,
 		"computeMode": "server",
 		"serverData": "",
 		"error": "",
@@ -78,6 +79,8 @@ static func parse(args: PackedStringArray) -> Dictionary:
 				result["testMode"] = _flag_value(value, true)
 			"debug":
 				result["debug"] = _flag_value(value, true)
+			"watch":
+				result["watch"] = _flag_value(value, true)
 			"server":
 				result["server"] = true
 				if value != "":
@@ -96,6 +99,13 @@ static func parse(args: PackedStringArray) -> Dictionary:
 				return _fail(result, "未识别的参数：--%s" % key)
 	if result["error"] != "":
 		return result
+	if bool(result["watch"]):
+		if bool(result["server"]):
+			return _fail(result, "--watch 不能和 --server 同时使用")
+		if bool(result["host_local"]):
+			return _fail(result, "--watch 不能和 --host 同时使用")
+		if not wants_room:
+			return _fail(result, "--watch 需要搭配 --join 使用")
 	if bool(result["server"]):
 		if wants_room:
 			return _fail(result, "--server 不能和 --host/--join 同时使用")
@@ -118,6 +128,8 @@ static func parse(args: PackedStringArray) -> Dictionary:
 		return _fail(result, "未知游戏模式：%s（可选 %s）" % [mode, ", ".join(public_modes)])
 	result["mode"] = mode
 	result["auto"] = true
+	if bool(result["watch"]):
+		result["host_local"] = false
 	return result
 
 
