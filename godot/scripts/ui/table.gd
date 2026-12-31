@@ -50,7 +50,7 @@ var _rail_collapse_pending := false
 @onready var _rail_scrim: ColorRect = %RailScrim
 @onready var _left_rail = %LeftRail
 @onready var _right_rail = %RightRail
-@onready var _spectator_bar = %SpectatorBar
+var _spectator_bar = null
 @onready var _spectator_policy_controls = %SpectatorPolicyControls
 @onready var _hand_panel = %HandPanel
 @onready var _modal_component = %ModalLayer
@@ -74,6 +74,7 @@ func _ready() -> void:
 	_right_rail.chat_message_submitted.connect(_on_chat_message_submitted)
 	_right_rail.scoreboard_requested.connect(_open_scoreboard)
 	_right_rail.export_requested.connect(_open_export_dialog)
+	_spectator_bar = _hand_panel.get_spectator_bar()
 	_spectator_bar.view_seat_requested.connect(func(seat: int) -> void:
 		_send({ "action": "setSpectatorView", "seat": seat }))
 	_spectator_bar.leave_requested.connect(func() -> void: leave_requested.emit())

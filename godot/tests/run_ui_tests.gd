@@ -2798,7 +2798,12 @@ func _test_spectator_ui() -> void:
 	await process_frame
 	await process_frame
 	var spectator_bar = table.get_spectator_bar()
-	_check(spectator_bar.is_shown(), "已批准观众显示实时观战底栏")
+	_check(spectator_bar.is_shown(), "已批准观众显示实时观战栏")
+	var bar_rect: Rect2 = spectator_bar.get_global_rect()
+	var hand_view_rect: Rect2 = table.get_hand_panel().get_hand_view().get_global_rect()
+	var felt_rect: Rect2 = table.get_table_board().get_felt_panel().get_global_rect()
+	_check(bar_rect.end.y <= hand_view_rect.position.y + 1.0, "实时观战栏位于手牌上方而非遮挡出牌区")
+	_check(not bar_rect.intersects(felt_rect), "实时观战栏不覆盖中央出牌区")
 	var seat_buttons: Dictionary = spectator_bar.get_seat_buttons()
 	_check(seat_buttons.has(0) and seat_buttons.has(1) and seat_buttons.has(2), "观战栏列出各占用席位")
 	if seat_buttons.has(0):
@@ -2875,7 +2880,7 @@ func _test_spectator_ui() -> void:
 	table.update_state(replay_state)
 	await process_frame
 	await process_frame
-	_check(not table.get_spectator_bar().is_shown(), "牌谱回放不显示实时观战底栏")
+	_check(not table.get_spectator_bar().is_shown(), "牌谱回放不显示实时观战栏")
 	var action_count_before_replay := actions.size()
 	board = table.get_table_board()
 	avatar = board.get_seat_panel(0).get_meta("avatar")

@@ -1,5 +1,5 @@
 extends Control
-## 实时观战底栏：显示当前观看席位，并提供席位视角切换与退出按钮。
+## 实时观战栏：放在手牌上方的原操作按钮区，显示当前观看席位并提供视角切换与退出按钮。
 ## 回放由回放控制条处理，本组件不接管回放。
 
 signal view_seat_requested(seat: int)
@@ -19,6 +19,11 @@ func _ready() -> void:
 	layout.name = "SpectatorBarLayout"
 	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layout.resized.connect(func() -> void:
+		var panel := layout.get_child(0) as PanelContainer
+		if panel != null and panel.size.x > layout.size.x:
+			panel.size.x = maxf(0.0, layout.size.x)
+	)
 	add_child(layout)
 	var panel := UiTheme.make_panel()
 	panel.theme_type_variation = &"TableHeaderPanel"

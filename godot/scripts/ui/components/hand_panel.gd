@@ -11,6 +11,7 @@ const TableCountdownView = preload("res://scripts/ui/table_countdown_view.gd")
 const TableHandInfoView = preload("res://scripts/ui/table_hand_info_view.gd")
 
 @onready var _hand_view: HandView = %HandView
+@onready var _spectator_bar: Control = %SpectatorBar
 @onready var _hand_hint: Label = %HandHint
 @onready var _preview_bar: HBoxContainer = %PreviewBar
 @onready var _preview_label: Label = %PreviewLabel
@@ -137,6 +138,10 @@ func art_assets_changed() -> void:
 
 func get_hand_view() -> HandView:
 	return _hand_view
+
+
+func get_spectator_bar() -> Control:
+	return _spectator_bar
 
 
 func get_hint_label() -> Label:
