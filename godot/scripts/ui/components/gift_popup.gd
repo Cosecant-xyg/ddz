@@ -208,12 +208,16 @@ func get_beans_to_score_button() -> Button:
 
 
 func _apply_profile(target_player: Dictionary, resources: Dictionary) -> void:
-	_score = maxi(0, int(target_player.get("score", 0)))
+	var score = target_player.get("score", 0)
+	_score = maxi(0, int(score))
 	_has_beans = target_player.has("beans") or resources.has("beans")
 	_has_charm = target_player.has("charm") or resources.has("charm")
 	_beans = maxi(0, int(target_player.get("beans", resources.get("beans", 0))))
 	_charm = maxi(0, int(target_player.get("charm", resources.get("charm", 0))))
-	_score_value.text = TableNumberFormat.format_score(_score)
+	_score_value.text = TableNumberFormat.format_score(score)
+	var full_score := TableNumberFormat.format_full_score(score)
+	_score_value.tooltip_text = full_score if full_score != _score_value.text else ""
+	_score_value.mouse_filter = Control.MOUSE_FILTER_PASS
 	_beans_value.text = _format_resource_value(_beans) if _has_beans else "—"
 	_charm_value.text = _format_resource_value(_charm) if _has_charm else "—"
 

@@ -3,20 +3,27 @@ extends Control
 ## 固定结构来自 modal_layer.tscn，调用方只负责标题、模式和动态内容。
 
 
+const UiMotion = preload("res://scripts/ui/ui_motion.gd")
+
 @onready var _dim: ColorRect = %Dim
 @onready var _panel: PanelContainer = %Panel
 @onready var _title: Label = %Title
 @onready var _close_button: Button = %CloseButton
 @onready var _body: VBoxContainer = %Body
+@onready var _scroll: ScrollContainer = %Scroll
+@onready var _layout: VBoxContainer = _scroll.get_parent()
 
 var _mode := ""
+var _reveal: Tween
 var _previous_focus: Control
+var _requested_size := Vector2(760, 560)
 const DEFAULT_PANEL_SIZE := Vector2(760, 560)
 
 
 func _ready() -> void:
 	_dim.gui_input.connect(_on_dim_input)
 	_close_button.pressed.connect(close)
+	resized.connect(_fit_panel)
 	visible = false
 
 
@@ -34,16 +41,32 @@ func _on_dim_input(event: InputEvent) -> void:
 
 
 func open(title_text: String, mode: String = "") -> VBoxContainer:
-	if not visible:
+	var opening := not visible
+	if opening:
 		_previous_focus = get_viewport().gui_get_focus_owner()
 	_mode = mode
-	_panel.custom_minimum_size = DEFAULT_PANEL_SIZE
+	_requested_size = DEFAULT_PANEL_SIZE
+	_fit_panel()
 	_title.text = title_text
 	clear_body()
+	# 设置页签各自滚动。共享弹窗的滚动容器只用于规则等单页内容。
+	var use_outer_scroll := mode != "settings"
+	var body_parent: Control = _scroll if use_outer_scroll else _layout
+	if _body.get_parent() != body_parent:
+		_body.reparent(body_parent, false)
+	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL if not use_outer_scroll else Control.SIZE_FILL
+	_scroll.visible = use_outer_scroll
 	visible = true
+	if opening:
+		_reveal = UiMotion.reveal(self, _reveal)
 	%Scroll.set_deferred("scroll_vertical", 0)
 	_close_button.grab_focus()
 	return _body
+
+
+func _fit_panel() -> void:
+	var available := (size - Vector2(36, 36)).max(Vector2.ZERO)
+	_panel.custom_minimum_size = _requested_size.min(available)
 
 
 func close() -> void:
@@ -116,7 +139,8 @@ func show_scoreboard_loading() -> void:
 
 func show_bot_name(player: Dictionary, send_action: Callable) -> void:
 	open("修改 AI 名字", "renameBot")
-	_panel.custom_minimum_size = Vector2(426, 246)
+	_requested_size = Vector2(426, 246)
+	_fit_panel()
 	var form := preload("res://scenes/components/table/bot_name_modal.tscn").instantiate()
 	_body.add_child(form)
 	form.cancelled.connect(close)
@@ -154,7 +178,8 @@ func show_settings(
 	music_percent: int = -1
 ) -> Control:
 	open("设置", "settings")
-	_panel.custom_minimum_size = Vector2(520, 530)
+	_requested_size = Vector2(650, 510)
+	_fit_panel()
 	var settings := preload("res://scenes/components/table/settings_modal.tscn").instantiate()
 	_body.add_child(settings)
 	settings.render(volume_percent, effects_percent, latency_ms, room_state, auto_hint_enabled, music_percent)

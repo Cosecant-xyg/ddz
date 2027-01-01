@@ -8,6 +8,7 @@ const TableScene = preload("res://scenes/table.tscn")
 const Cards = preload("res://scripts/core/cards.gd")
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const TableExportModel = preload("res://scripts/ui/table_export_model.gd")
 const TableNumberFormat = preload("res://scripts/ui/table_number_format.gd")
 const UpdateChecker = preload("res://scripts/ui/update_checker.gd")
 const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
@@ -33,6 +34,8 @@ func _initialize() -> void:
 	await process_frame
 	_test_theme_fonts()
 	_test_out_of_match_resources()
+	_test_resource_label_contrast()
+	_test_score_format()
 	_test_update_checker()
 	await _test_main_scene()
 	await _test_replay_navigation()
@@ -65,6 +68,22 @@ func _initialize() -> void:
 	else:
 		printerr("UI TESTS FAILED: %d" % failures.size())
 		quit(1)
+
+
+func _test_score_format() -> void:
+	_check(TableNumberFormat.format_score(999_999) == "999999", "百万以下积分保持十进制")
+	_check(TableNumberFormat.format_score(1_000_000) == "1E6", "百万起积分缩写并省略整数尾零")
+	_check(TableNumberFormat.format_score(-3_400_000) == "-3.4E6", "大额负分保留符号")
+	_check(TableNumberFormat.format_score(9_950_000) == "1E7", "尾数进位时提高指数")
+	_check(TableNumberFormat.format_score(1.0e308) == "1E308", "极大有限浮点数也能缩写")
+	_check(TableNumberFormat.format_score(12.25) == "12.2", "小额积分保留一位小数")
+	_check(TableNumberFormat.format_score(INF) == "—", "非有限积分使用占位符")
+	var export_text := TableExportModel.build_export_text({
+		"settlement": {"poolScore": 3_400_000},
+		"players": [{"roundDelta": -3_400_000, "score": 9_007_199_254_740_993}],
+	}, [])
+	_check(export_text.contains("本局总分 3400000") and export_text.contains("= 9007199254740993"),
+		"对局导出使用完整十进制分数")
 
 
 func _test_advanced_job(level: String) -> void:
@@ -139,14 +158,33 @@ func _test_out_of_match_resources() -> void:
 	if FileAccess.file_exists(temp_path):
 		DirAccess.remove_absolute(temp_path)
 
+func _test_resource_label_contrast() -> void:
+	var previous_pack := ArtAssetStore.current_pack_id()
+	var resource_bar := preload("res://scenes/components/lobby_resource_bar.tscn").instantiate() as Control
+	root.add_child(resource_bar)
+	for pack_id in ["default", "winter-snowman"]:
+		if not ArtAssetStore.select_pack(pack_id):
+			_check(false, "无法加载资源标签测试主题 " + pack_id)
+			continue
+		resource_bar.theme = UiTheme.make_theme()
+		for resource_name in ["Beans", "Charm"]:
+			var label := resource_bar.get_node("%" + resource_name + "Name") as Label
+			var value := resource_bar.get_node("%" + resource_name + "Value") as Label
+			_check(label.get_theme_color("font_color") == Color.WHITE
+				and value.get_theme_color("font_color") == label.get_theme_color("font_color"),
+				"%s 的 %s 名称与数值均使用白色" % [pack_id, resource_name])
+	resource_bar.queue_free()
+	ArtAssetStore.select_pack(previous_pack)
+
+
 func _test_theme_fonts() -> void:
 	var previous := ArtAssetStore.font_mode()
 	ArtAssetStore.set_font_mode(ArtAssetStore.FontMode.READABLE)
 	var theme := UiTheme.make_theme()
 	_check(theme.get_color("font_shadow_color", "Label").a == 0.0, "普通标签无全局文字阴影")
-	_check(theme.get_color("font_unselected_color", "SettingsTabs") == Color.BLACK
-		and theme.get_color("font_selected_color", "SettingsTabs") == Color.BLACK,
-		"设置页签文字只使用黑色，底板使用主题控件色")
+	_check(theme.get_color("font_unselected_color", "SettingsTabs") in [Color.BLACK, Color.WHITE]
+		and theme.get_color("font_selected_color", "SettingsTabs") in [Color.BLACK, Color.WHITE],
+		"设置页签文字按主题背景选用黑白对比色")
 	var accent := theme.get_stylebox("normal", "TablePrimaryButton") as StyleBoxFlat
 	for style in ["pressed", "hover_pressed"]:
 		var selected := theme.get_stylebox(style, "TableToggleButton") as StyleBoxFlat
@@ -211,10 +249,19 @@ func _test_main_scene() -> void:
 		)
 		_check(resource_bar != null and resource_bar.get_resources() == expected_resources,
 			"大厅在设置左侧显示账号对应的欢乐豆与魅力资源")
-		var top_bar := lobby.get_node("PageMargin/Page/TopBar") as HBoxContainer
+		var top_bar := lobby.get_node("PageMargin/Page/Header/HeadingRow") as HBoxContainer
 		_check(top_bar != null and resource_bar.get_parent() == top_bar \
 			and resource_bar.get_index() < lobby.get_node("%SettingsButton").get_index(),
 			"局外资源条位于设置按钮左侧")
+		var home_scroll: ScrollContainer = lobby.get_node("%PageScroll")
+		var title: Label = lobby.get_node("%Title")
+		var advanced: Button = lobby.get_node("%AdvancedButton")
+		_check(not home_scroll.is_ancestor_of(title) and not home_scroll.is_ancestor_of(lobby.get_node("%ReplayButton")),
+			"大厅标题与牌谱入口位于固定页眉")
+		_check(not lobby.get_node("%HostButton").is_visible_in_tree(), "首页默认折叠本机开服和连接参数")
+		advanced.button_pressed = true
+		_check(lobby.get_node("%HostButton").is_visible_in_tree(), "展开连接选项可开启本机服务器")
+		advanced.button_pressed = false
 		var experimental: Button = lobby.get_node("%ExperimentalAI")
 		_check(not lobby.get_node("%ExperimentalOptions").visible and lobby._selected_experimental_ai().is_empty(), "默认关闭实验 AI")
 		experimental.button_pressed = true
@@ -228,6 +275,7 @@ func _test_main_scene() -> void:
 		_check(house_button != null and house_panel != null, "大厅提供牌室管理入口")
 		if house_button != null and house_panel != null:
 			house_button.pressed.emit()
+			_check(not lobby.get_node("%Form").visible and title.is_visible_in_tree(), "牌室占用独立内容区，保留大厅页眉")
 			var account_name := house_panel.get_node("%HouseAccountNameInput") as LineEdit
 			var house_password := house_panel.get_node("%HousePasswordInput") as LineEdit
 			var create_house := house_panel.get_node("%HouseCreateButton") as Button
@@ -258,6 +306,22 @@ func _test_main_scene() -> void:
 	_check(modal.is_open() and modal.get_title_label().text == "设置", "大厅设置按钮打开统一设置")
 	_check(lobby_settings.get_tabs().get_tab_count() == 4 and not lobby_settings.get_test_panel().visible,
 		"大厅设置包含系统、操作、美术资产和关于四个页签")
+	await process_frame
+	await process_frame
+	var sliders: Array[HSlider] = [
+		lobby_settings.get_volume_slider(), lobby_settings.get_effects_slider(), lobby_settings.get_music_slider(),
+	]
+	var system_scroll := lobby_settings.find_child("SystemScroll") as ScrollContainer
+	var sliders_inside := true
+	for index in sliders.size():
+		var slider := sliders[index]
+		var rect := slider.get_global_rect()
+		sliders_inside = sliders_inside and system_scroll.get_global_rect().encloses(rect)
+		sliders_inside = sliders_inside and slider.get_theme_icon("grabber").get_size() == Vector2(18, 18)
+		if index > 0:
+			sliders_inside = sliders_inside and rect.position.y >= sliders[index - 1].get_global_rect().end.y
+	_check(not modal.get_node("%Scroll").visible and sliders_inside,
+		"设置使用单层滚动，音量行尺寸独立且在页签范围内")
 	var voice = table_screen.get_play_voice()
 	var original_volume: int = voice.get_volume_percent()
 	lobby_settings.get_volume_slider().value = (original_volume + 1) % 101
@@ -335,6 +399,15 @@ func _test_main_scene() -> void:
 		"牌桌和大厅复用完整的设置场景")
 	_check(table_settings.get_auto_hint_check().button_pressed, "大厅操作设置带入牌桌")
 	var operation_settings = table_settings.get_node("%SettingsTabs").get_tab_control(1)
+	var experiment: Button = table_settings.get_node("%ExperimentalSeatLayoutCheck")
+	var previous_layout := ArtAssetStore.experimental_seat_layout()
+	_check(experiment.button_pressed == previous_layout, "操作设置读取本机座位布局偏好")
+	experiment.button_pressed = not previous_layout
+	_check(ArtAssetStore.experimental_seat_layout() == not previous_layout
+		and config.load(ArtAssetStore.CONFIG_PATH) == OK
+		and config.get_value("display", "experimentalSeatLayout") == not previous_layout,
+		"实验性座位布局切换保存到本机")
+	experiment.button_pressed = previous_layout
 	var hand_option: OptionButton = table_settings.get_node("%HandDisplayOption")
 	var previous_hand_mode := ArtAssetStore.hand_display_mode()
 	var hand_modes := {}
@@ -384,7 +457,6 @@ func _test_bidding_flow() -> void:
 	_check(_array_size(_ui_part(table, "_status_lines")) == 1, "顶栏关键状态行已渲染")
 	_check(_status_lines_are_single_line(table), "顶栏关键状态保持单行")
 	_check(_status_line_is_clean(table), "顶栏状态不包含旧冗余信息")
-	_check(str(_ui_part(table, "_hand_hint").text).contains("手牌 17"), "手牌提示文字正确")
 	_check(_hand_ranks_descending(table), "手牌按点数从大到小排列")
 	var hand_panel = table.get_hand_panel()
 	var hand_view_layout = hand_panel.get_hand_view()
@@ -394,7 +466,6 @@ func _test_bidding_flow() -> void:
 	_check(action_row.get_index() < hand_view_layout.get_index(), "操作按钮位于手牌上方")
 	_check(action_row.alignment == FlowContainer.ALIGNMENT_CENTER, "操作按钮在手牌上方居中")
 	_check(hand_view_layout.get_index() < footer.get_index(), "底部信息栏位于手牌下方")
-	_check(footer.is_ancestor_of(hand_panel.get_hint_label()), "HandHint 位于最底部信息栏")
 	_check(footer.is_ancestor_of(hand_panel.get_preview_bar()), "托管预览位于最底部信息栏")
 	_check(not tip_label.visible, "TipLabel 默认隐藏")
 	hand_panel.set_tip("", false)
@@ -614,7 +685,6 @@ func _test_bidding_flow() -> void:
 	var turn_id := str(room.seats[int(room.turnSeat)])
 	table.update_state(State.build_state(room, turn_id))
 	_check(_card_count(table) == 20, "地主手牌 20 张")
-	_check(str(_ui_part(table, "_hand_hint").text).contains("手牌"), "出牌阶段手牌信息正常")
 	_check(_landlord_seat_is_highlighted(table), "地主席位显示主题强调底板与徽章")
 	var turn_prompt: Label = _ui_part(table, "_turn_prompt")
 	var turn_seconds: Label = _ui_part(table, "_turn_seconds")
@@ -746,6 +816,7 @@ func _test_bidding_flow() -> void:
 	# 回归：托管按钮必须发送目标状态，不能只发动作名。
 	var emitted_actions: Array = []
 	table.action_requested.connect(func(body: Dictionary) -> void: emitted_actions.append(body))
+	room.phase = "playing"
 	table.update_state(State.build_state(room, turn_id))
 	var autoplay_button := _find_button(_ui_part(table, "_actions"), "AI 托管：关")
 	_check(autoplay_button != null, "托管关闭时显示可开启按钮")
@@ -1365,9 +1436,9 @@ func _test_feature_panel() -> void:
 			"占用席位 %d 仅房主使用 Demon Princess 头像" % seat_value)
 		if is_hero:
 			hero_avatar_count += 1
-		_check(score_label != null and score_label.get_global_rect().position.y \
-				>= avatar.get_global_rect().end.y - 1.0,
-			"占用席位 %d 积分显示在头像下方" % seat_value)
+		_check(score_label != null and score_label.get_global_rect().position.x \
+				>= avatar.get_global_rect().end.x - 1.0 and score_label.clip_text,
+			"占用席位 %d 积分使用头像右侧的单行数值区" % seat_value)
 	_check(occupied_panels.size() == (room.seats as Array).size(), "所有占用席位都生成了头像和积分列")
 	_check(hero_avatar_count == 1, "房间里只有一个房主头像使用 Demon Princess")
 
@@ -2052,9 +2123,9 @@ func _test_host_avatar_switching() -> void:
 	_check(default_avatar != null and not bool(default_avatar.call("is_hero_avatar")),
 		"房主切换默认头像后渲染普通线条头像")
 	_check(board.get_host_avatar() == null, "默认头像不再缓存为魔女头像节点")
-	_check(animation.is_idle(), "切换默认头像后头像动作回到 idle")
+	_check(animation == null, "默认头像没有魔女动画实例")
 	default_avatar.mouse_entered.emit()
-	_check(animation.is_idle(), "默认头像悬停不播放魔女动作")
+	_check(default_avatar.call("get_animation_clip") == "idle", "默认头像悬停不播放魔女动作")
 
 	var fx = board.get_combo_fx()
 	_check(fx != null and int(fx.trigger_count) == 0, "默认头像状态建立牌型特效基线")
@@ -2079,10 +2150,30 @@ func _test_host_avatar_switching() -> void:
 		await process_frame
 		_check(int(fx.trigger_count) == 0, "默认头像打出飞机和王炸都不触发魔女特效")
 
-	# 非房主仍无法通过动作接口更换头像。
-	var denied := Actions.handle(room, guest_id, { "action": "setAvatar", "isDemonPrincess": true })
-	_check(not bool(denied.get("ok", true)) and int(denied.get("statusCode", 0)) == 403,
-		"非房主发送 setAvatar 会被服务端拒绝")
+	table.update_state(State.build_state(room, guest_id))
+	await process_frame
+	table.call("_open_settings")
+	await process_frame
+	var settings = table.get_node("%ModalLayer").get_settings_component()
+	var avatar_option: OptionButton = settings.get_node("%AvatarModeOption")
+	var previous_mode := ArtAssetStore.avatar_mode()
+	avatar_requests.clear()
+	avatar_option.select(2)
+	avatar_option.item_selected.emit(2)
+	_check(ArtAssetStore.avatar_mode() == "witch" and avatar_requests.back() == {"action": "setAvatar", "avatarMode": "witch"},
+		"非房主可从操作设置选择魔女动效并保存偏好")
+	ArtAssetStore.set_avatar_mode(previous_mode)
+	table.close_modal()
+	var guest_switch := Actions.handle(room, guest_id, avatar_requests.back())
+	_check(bool(guest_switch.get("ok", false)), "服务器接受非房主的魔女偏好")
+	Actions.handle(room, host_id, {"action": "setAvatar", "avatarMode": "witch"})
+	var guest_state := State.build_state(room, guest_id)
+	table.update_state(_make_avatar_test_state(guest_state, 3, "pass", guest_seat))
+	await process_frame
+	var guest_avatar: Control = board.get_seat_panel(guest_seat).get_meta("avatar")
+	_check(guest_avatar.call("is_hero_avatar") and guest_avatar.call("get_animation_clip") == "no",
+		"非房主魔女头像独立播放不要动作")
+	_check(board.get_host_avatar().call("get_animation_clip") == "idle", "两位魔女同时入座时只播放行动者的动效")
 	table.queue_free()
 
 
@@ -2135,8 +2226,8 @@ func _test_combo_effects_and_badge() -> void:
 					and badge_rect.size.y >= 14.0 and badge_rect.size.y <= 30.0,
 				"地主徽章大小适合席位头像")
 		var host_style = host_panel.get_theme_stylebox("panel")
-		_check(host_style is StyleBoxFlat and host_panel.theme_type_variation == &"TableSeatPanel",
-			"地主徽章使用普通席位底板")
+		_check(host_style is StyleBoxFlat and host_panel.theme_type_variation in [&"TableSeatPanel", &"TableSeatActivePanel"],
+			"地主徽章与独立的当前行动样式可同时显示")
 
 	var fx = board.get_combo_fx()
 	_check(fx != null, "牌桌装配魔女牌型特效层")
@@ -2279,6 +2370,18 @@ func _test_ready_actions() -> void:
 		button.text = label
 		button.pressed.connect(func() -> void: pass)
 		return button
+	var auto_box := HFlowContainer.new()
+	root.add_child(auto_box)
+	var auto_state := {"phase": "playing", "canAutoPlay": true, "canKeepAutoPlay": true}
+	var noop_send := func(_body: Dictionary) -> void: pass
+	ActionsView.build(auto_box, auto_state, [], noop_seat, noop_send, noop_hint, noop_play, noop_clear, noop_toggle)
+	_check(_find_button(auto_box, "AI 托管") != null and _find_button(auto_box, "跨局托管") == null,
+		"默认仅显示本局托管")
+	auto_state["yourAutoPlay"] = true
+	ActionsView.build(auto_box, auto_state, [], noop_seat, noop_send, noop_hint, noop_play, noop_clear, noop_toggle)
+	_check(_find_button(auto_box, "跨局托管") != null, "开启本局托管后展开跨局托管")
+	auto_box.queue_free()
+
 	var host_box := HFlowContainer.new()
 	root.add_child(host_box)
 	ActionsView.build(host_box, {
@@ -2892,6 +2995,18 @@ func _test_spectator_ui() -> void:
 	var room = server.rooms[code]
 	room.spectatorIds["watch1"] = true
 	room.spectatorViews["watch1"] = 1
+	room.spectatorConnections["watch1"] = 1
+	room.spectatorProfiles["watch1"] = {"name": "正在测试的观众", "avatar": ""}
+	room.spectatorIds["watch2"] = true
+	room.spectatorConnections["watch2"] = 2
+	room.spectatorViews["watch2"] = 2
+	room.spectatorProfiles["watch2"] = {"name": "另一位观众", "avatar": ""}
+	for index in range(3, 6):
+		var id := "watch%d" % index
+		room.spectatorIds[id] = true
+		room.spectatorConnections[id] = index
+		room.spectatorViews[id] = 2
+		room.spectatorProfiles[id] = {"name": "观众%d" % index, "avatar": ""}
 	var table = TableScene.instantiate()
 	root.add_child(table)
 	var actions: Array = []
@@ -2907,6 +3022,20 @@ func _test_spectator_ui() -> void:
 	await process_frame
 	var spectator_bar = table.get_spectator_bar()
 	_check(spectator_bar.is_shown(), "已批准观众显示实时观战栏")
+	var top_bar = table.get_node("%TopBar")
+	var count_label: Label = top_bar.get_node("%SpectatorCount")
+	_check(count_label.visible and count_label.text == "观战 5 人", "牌桌顶栏显示在线观战总人数")
+	var spectator_board = table.get_table_board()
+	var tags: Control = spectator_board.get_node("%SeatSpectatorLayer")
+	var watched = spectator_board.get_seat_panel(2)
+	_check(tags.get_child_count() == 2, "观众按各自观看的席位分组")
+	if tags.get_child_count() == 2:
+		var tag: Control = tags.get_child(1)
+		var row: HBoxContainer = tag.get_node("Spectators")
+		_check(int(tag.get_meta("seat")) == 2 and not tag.get_global_rect().intersects(watched.get_global_rect()), "观战标签贴在被观看席位旁")
+		_check(row.get_child_count() == 3 and row.get_node("MoreSpectators").text == "+2", "席位仅显示两位观众，剩余人数折叠")
+		_check(row.get_child(0).get_child(0) is Control and row.get_child(0).get_child(1).text == "另一位观众", "标签显示观众头像和名字")
+		_check(tag.tooltip_text.contains("观众5"), "标签提示包含折叠的观众昵称")
 	var bar_rect: Rect2 = spectator_bar.get_global_rect()
 	var hand_view_rect: Rect2 = table.get_hand_panel().get_hand_view().get_global_rect()
 	var felt_rect: Rect2 = table.get_table_board().get_felt_panel().get_global_rect()
@@ -2953,6 +3082,7 @@ func _test_spectator_ui() -> void:
 	var host_actions_before := actions.size()
 	table.update_state(State.build_state(room, "spec-host"))
 	await process_frame
+	_check(count_label.visible and tags.get_child_count() == 0, "牌手只看到观战总人数")
 	var policy = table.get_spectator_policy_controls()
 	_check(policy.is_shown(), "房主等待阶段显示观战策略控制")
 	var policy_buttons: Dictionary = policy.get_policy_buttons()
@@ -3226,7 +3356,7 @@ func _test_gift_fx(table, room, turn_id: String, target: int) -> void:
 	_check(board.get_seat_panel(target) == before
 			and before.tooltip_text.contains("积分 %s" % TableNumberFormat.format_score(target_score_before)),
 		"送礼原地刷新信息且目标积分悬停文字保持不变")
-	_check(not table.get_hand_panel().get_hint_label().text.contains("积分"), "本家手牌区不再重复显示积分")
+	_check(table.get_hand_panel().get_node_or_null("%HandHint") == null, "本家手牌区不再显示重复摘要")
 	_check(table.get_hand_panel().get_selected_ids().has(first_id), "送礼保留已选手牌")
 	_check(layer._active.is_empty(), "快照及历史不补播礼物")
 	table.handle_event("gift", sent_gift)
@@ -3314,8 +3444,6 @@ func _ui_part(table, name: String):
 	match name:
 		"_actions":
 			return table.get_hand_panel().get_actions()
-		"_hand_hint":
-			return table.get_hand_panel().get_hint_label()
 		"_hand_view":
 			return table.get_hand_panel().get_hand_view()
 		"_play_button":

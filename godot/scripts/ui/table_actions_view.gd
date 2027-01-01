@@ -17,6 +17,7 @@ static func build(
 	experimental_ai: Array = []
 ) -> Button:
 	for child in actions.get_children():
+		actions.remove_child(child)
 		child.queue_free()
 	var phase := str(state.get("phase", ""))
 	var viewer_seat := int(state.get("viewerSeat", -1))
@@ -30,18 +31,18 @@ static func build(
 	if bool(state.get("isSpectator", false)):
 		return null
 
-	if bool(state.get("canAutoPlay", false)):
-		actions.add_child(toggle_autoplay.call(
-			"AI 托管",
-			bool(state.get("yourAutoPlay", false)),
-			"toggleAutoPlay"
-		))
-	if bool(state.get("canKeepAutoPlay", false)):
-		actions.add_child(toggle_autoplay.call(
-			"保持托管",
-			bool(state.get("yourKeepAutoPlay", false)),
-			"toggleKeepAutoPlay"
-		))
+	var can_auto_play := bool(state.get("canAutoPlay", false))
+	var can_keep := bool(state.get("canKeepAutoPlay", false))
+	var auto_play := bool(state.get("yourAutoPlay", false))
+	var keep_auto_play := bool(state.get("yourKeepAutoPlay", false))
+	if can_auto_play:
+		var auto_button: Button = toggle_autoplay.call("AI 托管", auto_play, "toggleAutoPlay")
+		auto_button.tooltip_text = "由 AI 代打本局。关闭会同时取消跨局托管。"
+		actions.add_child(auto_button)
+	if can_keep and (auto_play or keep_auto_play or not can_auto_play):
+		var keep_button: Button = toggle_autoplay.call("跨局托管", keep_auto_play, "toggleKeepAutoPlay")
+		keep_button.tooltip_text = "下一局继续由 AI 代打。房主开启时也可自动开始下一局。"
+		actions.add_child(keep_button)
 
 	if phase == "landlordAssignment" \
 			and state.get("pendingAssignmentSeat") != null \
@@ -124,11 +125,18 @@ static func build(
 			clear_selection.call()
 			send_action.call({ "action": "pass" }))
 		actions.add_child(pass_btn)
-		var hint_btn := UiTheme.make_table_button("提示")
+		var hint_btn := UiTheme.make_table_button("提示", "soft")
+		UiTheme.set_action_icon(hint_btn, [
+			"    #####", "   ##   ##", "  ##     ##", "  ##     ##", "  ##     ##",
+			"   ##   ##", "    ## ##", "    ## ##", "    #####", "     ###",
+		])
 		hint_btn.tooltip_text = "选择一组合法出牌；再次点击切换下一组"
 		hint_btn.pressed.connect(func() -> void: send_hint.call())
 		actions.add_child(hint_btn)
-		var clear_btn := UiTheme.make_table_button("清空选择", "text")
+		var clear_btn := UiTheme.make_table_button("清空选择", "soft")
+		UiTheme.set_action_icon(clear_btn, [
+			"   ##   ##", "    ## ##", "     ###", "      #", "     ###", "    ## ##", "   ##   ##",
+		])
 		clear_btn.pressed.connect(func() -> void: clear_selection.call())
 		actions.add_child(clear_btn)
 	elif phase == "playing":
@@ -188,7 +196,7 @@ static func build(
 		if phase == "waiting" and bool(state.get("canStart", false)):
 			var ai_level := "fourth" if experimental_ai.has("fourth") else ("third" if experimental_ai.has("third") else "advanced")
 			var ai_label := "V4 fix-1" if ai_level == "fourth" else ("V3" if ai_level == "third" else "战术")
-			var ai_match := UiTheme.make_table_button("开启纯 AI 对局（%s）" % ai_label, "primary")
+			var ai_match := UiTheme.make_table_button("开启纯 AI 对局（%s）" % ai_label, "outline")
 			ai_match.tooltip_text = "把房间内玩家转为对应 AI，当前玩家自动进入观战席"
 			ai_match.pressed.connect(func() -> void:
 				send_action.call({ "action": "enableAiMatch", "aiLevel": ai_level }))

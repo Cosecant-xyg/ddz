@@ -19,12 +19,14 @@ static func create_account(display_name: String, password: String) -> Dictionary
 
 
 static func save_account(account: Dictionary, path: String = CONFIG_PATH) -> Error:
-	var file := FileAccess.open(path, FileAccess.WRITE)
+	var temporary := path + ".tmp"
+	var file := FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
 	file.store_string(JSON.stringify(account))
 	file.close()
-	return OK
+	FileAccess.set_unix_permissions(temporary, 384) # 0600
+	return DirAccess.rename_absolute(temporary, path)
 
 
 static func save_server_endpoint(account: Dictionary, host: String, port: int, path: String = CONFIG_PATH) -> Error:

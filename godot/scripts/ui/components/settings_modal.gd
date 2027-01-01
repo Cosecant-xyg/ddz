@@ -8,12 +8,16 @@ signal auto_hint_changed(enabled: bool)
 signal show_hand_to_spectators_changed(enabled: bool)
 signal test_config_submitted(config: Dictionary)
 signal appearance_changed(refresh_assets: bool)
+signal avatar_mode_changed(mode: String)
 signal replay_limit_changed(limit: int)
+signal seat_layout_changed
 
+const AvatarPreference = preload("res://scripts/core/avatar_preference.gd")
 const Store = preload("res://scripts/ui/art_asset_store.gd")
 const TableTestConfigView = preload("res://scripts/ui/table_test_config_view.gd")
 const ReplayArchiveStore = preload("res://scripts/ui/replay_archive_store.gd")
 
+@onready var _avatar_mode_option: OptionButton = %AvatarModeOption
 @onready var _tabs: TabContainer = %SettingsTabs
 @onready var _volume_slider: HSlider = %VolumeSlider
 @onready var _volume_value_label: Label = %VolumeValueLabel
@@ -46,6 +50,8 @@ func _ready() -> void:
 	_auto_hint_check.toggled.connect(_on_auto_hint_toggled)
 	_show_hand_to_spectators_check.set_pressed_no_signal(false)
 	_show_hand_to_spectators_check.toggled.connect(_on_show_hand_to_spectators_toggled)
+	%ExperimentalSeatLayoutCheck.set_pressed_no_signal(Store.experimental_seat_layout())
+	%ExperimentalSeatLayoutCheck.toggled.connect(_on_experimental_seat_layout_toggled)
 	for limit in [10, 25, 50, 100, 200, 500]:
 		_replay_limit_option.add_item("%d 局" % limit)
 		_replay_limit_option.set_item_metadata(_replay_limit_option.item_count - 1, limit)
@@ -54,6 +60,8 @@ func _ready() -> void:
 	%InvertNameEmphasis.set_pressed_no_signal(Store.invert_name_emphasis())
 	%InvertNameEmphasis.toggled.connect(_on_invert_name_emphasis_toggled)
 	%AppearanceSettings.changed.connect(appearance_changed.emit)
+	_avatar_mode_option.item_selected.connect(_on_avatar_mode_selected)
+	_sync_avatar_mode()
 	var hand_option: OptionButton = %HandDisplayOption
 	hand_option.clear()
 	hand_option.add_item("普通排列")
@@ -66,6 +74,21 @@ func _ready() -> void:
 	hand_option.set_item_metadata(3, "grouped")
 	hand_option.item_selected.connect(_on_hand_display_selected)
 	_refresh_hand_display_option()
+
+
+func _on_experimental_seat_layout_toggled(enabled: bool) -> void:
+	Store.set_experimental_seat_layout(enabled)
+	seat_layout_changed.emit()
+
+
+func _sync_avatar_mode() -> void:
+	_avatar_mode_option.select(AvatarPreference.MODES.find(Store.avatar_mode()))
+
+
+func _on_avatar_mode_selected(index: int) -> void:
+	var mode: String = AvatarPreference.MODES[index]
+	Store.set_avatar_mode(mode)
+	avatar_mode_changed.emit(mode)
 
 
 func _refresh_hand_display_option() -> void:
@@ -100,6 +123,7 @@ func render(
 	_music_value_label.text = "%d%%" % int(_music_slider.value)
 	_auto_hint_check.set_pressed_no_signal(auto_hint_enabled)
 	_refresh_replay_limit_option()
+	_sync_avatar_mode()
 	%InvertNameEmphasis.set_pressed_no_signal(Store.invert_name_emphasis())
 	_rendering = false
 	set_latency(latency_ms)

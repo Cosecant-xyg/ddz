@@ -8,11 +8,9 @@ const HandView = preload("res://scripts/ui/hand_view.gd")
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const TableActionsView = preload("res://scripts/ui/table_actions_view.gd")
 const TableCountdownView = preload("res://scripts/ui/table_countdown_view.gd")
-const TableHandInfoView = preload("res://scripts/ui/table_hand_info_view.gd")
 
 @onready var _hand_view: HandView = %HandView
 @onready var _spectator_bar: Control = %SpectatorBar
-@onready var _hand_hint: Label = %HandHint
 @onready var _preview_bar: HBoxContainer = %PreviewBar
 @onready var _preview_label: Label = %PreviewLabel
 @onready var _cancel_preview_button: Button = %CancelPreviewButton
@@ -25,6 +23,7 @@ var _preview_deadline := 0
 var _preview_server_deadline := 0
 var _preview_base_text := ""
 var _spectator_mode := false
+var _tip_seconds := 0.0
 
 
 func _ready() -> void:
@@ -60,10 +59,6 @@ func clear_selection() -> void:
 
 func set_selection(ids: Array) -> void:
 	_hand_view.set_selection(ids)
-
-
-func render_hint(state: Dictionary, selected_count: int, format_score: Callable) -> void:
-	TableHandInfoView.render(_hand_hint, state, selected_count, format_score)
 
 
 func render_actions(
@@ -127,9 +122,22 @@ func update_preview_countdown() -> void:
 
 
 func set_tip(text: String, is_error: bool = false) -> void:
+	_tip_seconds = 6.0 if is_error else 3.5
 	_tip_label.text = text
-	_tip_label.visible = not text.is_empty()
+	_tip_label.visible = not text.strip_edges().is_empty()
 	_tip_label.theme_type_variation = &"TableAccentTag" if is_error else &"TableTag"
+
+
+func _process(delta: float) -> void:
+	if not _tip_label.visible:
+		return
+	_tip_seconds -= delta
+	_tip_label.visible = _tip_seconds > 0.0
+	var text_width := _tip_label.get_theme_font("font").get_string_size(_tip_label.text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, _tip_label.get_theme_font_size("font_size")).x
+	var width := minf(text_width + 28.0, minf(420.0, _hand_view.size.x))
+	_tip_label.size = Vector2(width, 0.0)
+	_tip_label.position = Vector2((_hand_view.size.x - width) * 0.5, _hand_view.size.y - _tip_label.size.y)
 
 
 func art_assets_changed() -> void:
@@ -142,10 +150,6 @@ func get_hand_view() -> HandView:
 
 func get_spectator_bar() -> Control:
 	return _spectator_bar
-
-
-func get_hint_label() -> Label:
-	return _hand_hint
 
 
 func get_tip_label() -> Label:

@@ -330,6 +330,8 @@ static func _spectator_server_actions(t) -> void:
 	}, scheduler, broadcast)
 	t.eq(view_outcome["response"]["ok"], true, "观众可以切换观看席位")
 	t.eq(view_outcome["response"]["state"]["spectatorViewSeat"], 1, "切换视角返回正确快照席位")
+	t.eq(broadcasts.size(), 1, "切换视角广播给同房观众")
+	broadcasts.clear()
 	var policy_outcome := ServerActionController.handle(rooms, {
 		"roomCode": "SPEC8", "playerId": "host", "action": "setSpectatorPolicy", "policy": "open",
 	}, scheduler, broadcast)

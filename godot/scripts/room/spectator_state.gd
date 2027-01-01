@@ -32,6 +32,21 @@ static func resolve_role(room, viewer_id, explicit_role: String = "") -> String:
 	return ROLE_UNKNOWN
 
 
+## 只统计在线、已获准的观众。视角与资料分开，切换视角时不重发头像。
+static func presence(room, include_profiles: bool) -> Dictionary:
+	var profiles: Array = []
+	var seats: Array = []
+	var count := 0
+	for id in room.spectatorConnections:
+		if not room.spectatorIds.has(id):
+			continue
+		count += 1
+		if include_profiles:
+			profiles.append(room.spectatorProfiles.get(id, {"name": "观众", "avatar": ""}).duplicate())
+			seats.append(room.spectator_view_seat(str(id)))
+	return {"count": count, "profiles": profiles, "seats": seats}
+
+
 static func find_request(room, spectator_id: String) -> Dictionary:
 	if room == null or spectator_id == "":
 		return {}

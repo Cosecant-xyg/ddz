@@ -3,6 +3,7 @@ extends RefCounted
 ## 只修改 Room 成员/配置字段，并返回结构化结果；状态快照和动作路由由 Actions 负责。
 
 const Modes = preload("res://scripts/core/modes.gd")
+const AvatarPreference = preload("res://scripts/core/avatar_preference.gd")
 const Room = preload("res://scripts/room/room.gd")
 const Seats = preload("res://scripts/core/seats.gd")
 const StateAbilities = preload("res://scripts/room/state_abilities.gd")
@@ -164,19 +165,25 @@ static func set_ready(room: Room, player_id: String, body: Dictionary) -> Dictio
 	return _ok({ "ready": ready, "clearAutoRestart": not ready })
 
 
-## 房主切换 Demon Princess / 默认头像；显式 false 会覆盖默认皮肤回退。
+## 入座的真人玩家可切换自己的头像显示方式。
 static func set_avatar(room: Room, player_id: String, body: Dictionary) -> Dictionary:
-	if room.hostId != player_id:
-		return _error("只有房主可以更换头像", 403)
 	var player = room.players.get(player_id)
-	if player == null:
-		return _error("玩家未在房间内", 403)
+	if player == null or bool(player.get("isBot", false)):
+		return _error("只有入座的真人玩家可以更换头像", 403)
+	if body.has("avatarMode"):
+		var mode = body["avatarMode"]
+		if mode not in AvatarPreference.MODES:
+			return _error("头像显示方式无效", 400)
+		var has_avatar := not str(player.get("avatar", "")).is_empty()
+		var use_witch := AvatarPreference.uses_witch(mode, room.hostId == player_id, has_avatar)
+		player["isDemonPrincess"] = use_witch
+		return _ok({"isDemonPrincess": use_witch})
 	if not body.has("isDemonPrincess") \
 			or typeof(body.get("isDemonPrincess")) != TYPE_BOOL:
 		return _error("头像设置必须是布尔值", 400)
 	var value := bool(body.get("isDemonPrincess"))
 	player["isDemonPrincess"] = value
-	room.push_history("房主更换为%s头像" % ("魔女" if value else "默认"))
+	room.push_history("%s 更换为%s头像" % [str(player.get("name", "玩家")), "魔女" if value else "普通"])
 	return _ok({ "isDemonPrincess": value })
 
 

@@ -8,12 +8,14 @@ signal house_scope_changed(enabled: bool, house_id: String)
 signal house_server_request(action: String, body: Dictionary)
 
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
+const UiMotion = preload("res://scripts/ui/ui_motion.gd")
+
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const ReplayArchiveStore = preload("res://scripts/ui/replay_archive_store.gd")
 const OutOfMatchResourceStore = preload("res://scripts/ui/out_of_match_resource_store.gd")
 const Modes = preload("res://scripts/core/modes.gd")
-const MAX_FORM_WIDTH := 760.0
-const FORM_SCROLL_MARGIN := 20.0
+const MAX_FORM_WIDTH := 620.0
+const FORM_SCROLL_MARGIN := 16.0
 
 @onready var _wallpaper: TextureRect = $Background
 @onready var _default_wallpaper: Texture2D = _wallpaper.texture
@@ -37,6 +39,8 @@ var _house_id := ""
 var _watch_mode := false
 var _join_button_text := ""
 var _resource_account := ""
+var _house_view_open := false
+var _reveal: Tween
 
 
 func _ready() -> void:
@@ -45,7 +49,8 @@ func _ready() -> void:
 	_experimental_ai.toggled.connect(_on_experimental_ai_toggled)
 	%PageScroll.resized.connect(_resize_form)
 	_resize_form.call_deferred()
-	_port_input.get_line_edit().add_theme_font_size_override("font_size", 20)
+	_port_input.get_line_edit().add_theme_font_size_override("font_size", 16)
+	%AdvancedButton.toggled.connect(_toggle_advanced)
 	apply_art_assets()
 	_mode_select.clear()
 	for mode_id in Modes.public_mode_ids():
@@ -70,14 +75,30 @@ func _ready() -> void:
 	_resource_bar.render(resources)
 
 
+func _toggle_advanced(expanded: bool) -> void:
+	%AdvancedOptions.visible = expanded
+	%AdvancedButton.text = "连接与本机开服  ▾" if expanded else "连接与本机开服  ▸"
+
+
 func _toggle_house_panel() -> void:
-	_house_panel.visible = not _house_panel.visible
-	if _house_panel.visible:
+	_house_view_open = not _house_view_open
+	_house_panel.visible = _house_view_open
+	%Form.visible = not _house_view_open
+	_reveal = UiMotion.reveal(_house_panel if _house_view_open else %Form, _reveal)
+	%PageScroll.scroll_vertical = 0
+	_update_house_button()
+	if _house_view_open:
 		_house_panel.set_display_name(_name_input.text.strip_edges())
 		# 已保存的牌室登录端点优先保留。只有没有持久化登录资料时，
 		# 才用大厅当前输入值初始化牌室面板。
 		if not _house_panel.has_saved_login():
 			_house_panel.set_server_endpoint(_host_input.text.strip_edges(), int(_port_input.value))
+
+
+func _update_house_button() -> void:
+	var endpoint := house_server_endpoint()
+	var logged_in := not house_profile_token_for(str(endpoint.host), int(endpoint.port)).is_empty()
+	_house_button.text = "返回大厅" if _house_view_open else ("牌室 · 已登录" if logged_in else "牌室")
 
 
 func _on_house_scope_changed(enabled: bool, house_id: String) -> void:
@@ -93,21 +114,27 @@ func set_house_scope(enabled: bool, house_id: String) -> void:
 
 func handle_house_result(action: String, result: Dictionary) -> void:
 	_house_panel.handle_server_result(action, result)
+	_update_house_button()
 
 
 func handle_house_error(action: String, message: String) -> void:
 	_house_panel.handle_server_error(action, message)
+	_update_house_button()
 
 
 func house_server_endpoint() -> Dictionary:
 	return {"host": _house_panel.server_host(), "port": _house_panel.server_port()}
 
 
+func house_profile_token_for(host: String, port: int) -> String:
+	return _house_panel.profile_token_for(host, port)
+
+
 func restore_saved_house_login() -> void:
 	if not _house_panel.has_saved_login():
 		return
-	if not _house_panel.visible:
-		_toggle_house_panel()
+	_house_panel.restore_saved_login()
+	_update_house_button()
 
 
 func _resize_form() -> void:
@@ -153,7 +180,7 @@ func set_status(text: String, is_error: bool = false) -> void:
 	if not is_node_ready():
 		return
 	_status.text = text
-	%PageScroll.ensure_control_visible.call_deferred(_status)
+	_status.visible = not text.is_empty()
 	_status.theme_type_variation = &"TableAccentTag" if is_error else &"TableTag"
 
 
@@ -206,7 +233,7 @@ func _submit(host_local: bool) -> void:
 func set_watch_mode(enabled: bool) -> void:
 	_watch_mode = enabled
 	_watch_ai.set_pressed_no_signal(enabled)
-	%ModeSelect.visible = not enabled
+	%ModeField.visible = not enabled
 	_mode_hint.visible = not enabled
 	_experimental_ai.visible = not enabled
 	%ExperimentalOptions.visible = not enabled and _experimental_ai.button_pressed
@@ -255,6 +282,7 @@ func _show_replay_browser() -> void:
 	margin.add_theme_constant_override("margin_right", 18)
 	margin.add_theme_constant_override("margin_bottom", 16)
 	popup.add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	margin.add_child(box)
@@ -295,8 +323,10 @@ func _make_replay_archive_page(archives: Array, popup: PopupPanel) -> Control:
 	page.add_theme_constant_override("separation", 8)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	page.add_child(scroll)
 	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list.add_theme_constant_override("separation", 8)
 	scroll.add_child(list)
 	if archives.is_empty():

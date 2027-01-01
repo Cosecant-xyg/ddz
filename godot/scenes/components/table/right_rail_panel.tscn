@@ -36,7 +36,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(28, 34)
 layout_mode = 2
 tooltip_text = "展开历史、聊天与计分榜"
-theme_type_variation = &"TableTextButton"
+theme_type_variation = &"TableOutlineButton"
 theme_override_font_sizes/font_size = 15
 text = "<"
 
@@ -71,7 +71,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 tooltip_text = "本局结束后可导出对局记录（Text）"
-theme_type_variation = &"TablePrimaryButton"
+theme_type_variation = &"TableOutlineButton"
 disabled = true
 text = "导出本局记录"
 
@@ -81,7 +81,7 @@ layout_mode = 2
 [node name="ScoreboardScroll" type="ScrollContainer" parent="RightRail/InfoTabs/ScoreboardTab/ScoreboardBox"]
 layout_mode = 2
 size_flags_vertical = 3
-horizontal_scroll_mode = 1
+horizontal_scroll_mode = 0
 
 [node name="ScoreboardPanel" parent="RightRail/InfoTabs/ScoreboardTab/ScoreboardBox/ScoreboardScroll" instance=ExtResource("4_score")]
 unique_name_in_owner = true

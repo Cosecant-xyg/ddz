@@ -10,6 +10,7 @@ signal replay_view_requested(seat: int)
 signal music_volume_changed(percent: int)
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
+const AvatarPreference = preload("res://scripts/core/avatar_preference.gd")
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const TableBoard = preload("res://scripts/ui/components/table_board.gd")
 const TableRailView = preload("res://scripts/ui/table_rail_view.gd")
@@ -98,6 +99,7 @@ func _ready() -> void:
 		_send({ "action": "claimLandlordGroup", "groupId": group_id }))
 	_table_board.combo_choice_requested.connect(_send_play_with_key)
 	_table_board.seat_right_clicked.connect(_on_seat_right_clicked)
+	_table_board.scoreboard_requested.connect(_right_rail.select_scoreboard_tab)
 	# 旧客户端仍可能发送 renameBot；服务端会拒绝，界面不再提供改名入口。
 	_gift_popup.gift_selected.connect(_on_gift_selected)
 	_gift_popup.avatar_change_requested.connect(_on_avatar_change_requested)
@@ -138,7 +140,6 @@ func update_state(new_state: Dictionary) -> void:
 	_right_rail.append_history(state.get("history", []))
 	if scores_only:
 		_table_board.refresh_scores(state)
-		_refresh_hand_hint()
 		_refresh_resources()
 		_gift_controller.refresh_open(state)
 		return
@@ -232,8 +233,6 @@ func handle_result(action: String, data: Dictionary) -> void:
 	if action == "recommend":
 		_apply_hint(data.get("recommendation"))
 
-	elif action == "addBots":
-		set_status_line("已添加 %d 个 AI" % int(data.get("added", 0)))
 	elif action == "setTestConfig":
 		set_status_line("测试配置已更新")
 		_modal_controller.invalidate_settings_test_config()
@@ -311,7 +310,7 @@ func _hide_open_hand() -> void:
 
 
 func _refresh_topbar() -> void:
-	_top_bar.render_state(state, _seat_name, _format_score)
+	_top_bar.render_state(state, _format_score)
 
 
 func _refresh_resources() -> void:
@@ -373,11 +372,6 @@ func _refresh_hand() -> void:
 		hand,
 		my_turn and str(state.get("phase", "")) == "playing" and not bool(state.get("isSpectator", false))
 	)
-	_refresh_hand_hint()
-
-
-func _refresh_hand_hint() -> void:
-	_hand_panel.render_hint(state, _selected_ids.size(), _format_score)
 
 
 func _refresh_chat() -> void:
@@ -444,8 +438,6 @@ func _on_chat_message_submitted(text: String) -> void:
 func _on_selection_changed(ids: Array) -> void:
 	_play_controller.replace_selection(ids)
 	_sync_play_mirror()
-	if state.has("yourHand"):
-		_refresh_hand_hint()
 	_hand_panel.refresh_play_button(_selected_ids)
 
 
@@ -484,10 +476,9 @@ func _on_avatar_change_requested(target_seat: int) -> void:
 		if viewer_id == "" or str(player.get("id", "")) != viewer_id \
 				or not bool(state.get("canChangeAvatar", false)):
 			return
-		_send({
-			"action": "setAvatar",
-			"isDemonPrincess": not ComboEffectModel.is_demon_princess(player),
-		})
+		var use_witch := not ComboEffectModel.is_demon_princess(player)
+		ArtAssetStore.set_avatar_mode(AvatarPreference.WITCH if use_witch else AvatarPreference.PROFILE)
+		_send({"action": "setAvatar", "isDemonPrincess": use_witch})
 		return
 
 
@@ -746,8 +737,15 @@ func _open_settings_for(layer: Control, room_state: Dictionary, latency_ms: int)
 		_on_test_config_submitted,
 		appearance_changed.emit,
 		_on_replay_limit_changed,
-		_on_show_hand_to_spectators_changed
+		_on_show_hand_to_spectators_changed,
+		_on_avatar_mode_changed.bind(not room_state.is_empty()),
+		_table_board.refresh_seat_layout
 	)
+
+
+func _on_avatar_mode_changed(mode: String, from_room: bool) -> void:
+	if from_room and str(state.get("viewerRole", "")) == "player" and not bool(state.get("isReplay", false)):
+		_send({"action": "setAvatar", "avatarMode": mode})
 
 
 func _on_replay_limit_changed(limit: int) -> void:

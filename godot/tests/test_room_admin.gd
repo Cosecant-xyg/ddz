@@ -154,8 +154,16 @@ static func _avatar_setting(t) -> void:
 	var room := _room()
 	room.phase = "playing"
 	room.players["p0"]["isDemonPrincess"] = true
-	t.eq(RoomAdmin.set_avatar(room, "p1", { "isDemonPrincess": false }).statusCode, 403,
-		"非房主不能更换头像")
+	room.players["p1"]["isBot"] = false
+	t.eq(RoomAdmin.set_avatar(room, "p1", { "avatarMode": "witch" }).ok, true,
+		"非房主可在设置中使用魔女头像")
+	t.eq(room.players.p1.isDemonPrincess, true, "非房主魔女偏好写回自己的席位")
+	t.eq(RoomAdmin.set_avatar(room, "p1", { "avatarMode": "invalid" }).statusCode, 400,
+		"拒绝未知头像显示方式")
+	t.eq(RoomAdmin.set_avatar(room, "p2", {"avatarMode": "witch"}).statusCode, 403,
+		"AI 座位不能提交玩家头像偏好")
+	t.eq(RoomAdmin.set_avatar(room, "missing", { "avatarMode": "witch" }).statusCode, 403,
+		"未入座者不能设置魔女头像")
 	t.eq(RoomAdmin.set_avatar(room, "p0", {}).statusCode, 400,
 		"更换头像必须显式提供布尔值")
 	t.eq(RoomAdmin.set_avatar(room, "p0", { "isDemonPrincess": "false" }).statusCode, 400,

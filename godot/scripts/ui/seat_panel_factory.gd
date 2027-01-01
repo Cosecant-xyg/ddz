@@ -3,6 +3,7 @@ extends RefCounted
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const AvatarView = preload("res://scripts/ui/avatar_view.gd")
+const ScoreFormat = preload("res://scripts/ui/table_number_format.gd")
 const Store = preload("res://scripts/ui/art_asset_store.gd")
 const LANDLORD_BADGE_TEXTURE: Texture2D = preload("res://art/asset/Sign/dizhu.png")
 
@@ -25,7 +26,7 @@ static func occupied(
 	var connected := bool(player.get("connected", true))
 	var is_landlord := bool(player.get("isLandlord", false))
 	var panel := UiTheme.make_panel()
-	panel.theme_type_variation = &"TableSeatPanel"
+	panel.theme_type_variation = &"TableSeatActivePanel" if is_active else &"TableSeatPanel"
 	panel.clip_contents = true
 
 	var layout := HBoxContainer.new()
@@ -34,26 +35,11 @@ static func occupied(
 
 	var avatar_size := 30.0 if compact else 50.0
 	var badge_size := 16.0 if compact else 24.0
-	var identity_panel := PanelContainer.new()
-	identity_panel.custom_minimum_size.x = avatar_size + badge_size + 1.0 if is_landlord else avatar_size
-	identity_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var identity_style := UiTheme.panel_style(
-		UiTheme.table_accent_color() if is_active else UiTheme.table_surface_color(),
-		UiTheme.table_accent_color() if is_active else UiTheme.table_surface_color(),
-		10,
-		1
-	)
-	identity_style.content_margin_left = 0.0
-	identity_style.content_margin_right = 0.0
-	identity_style.content_margin_top = 0.0
-	identity_style.content_margin_bottom = 0.0
-	identity_panel.add_theme_stylebox_override("panel", identity_style)
-	layout.add_child(identity_panel)
 	var identity := VBoxContainer.new()
-	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	identity.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	identity.add_theme_constant_override("separation", 1)
-	identity_panel.add_child(identity)
+	identity.custom_minimum_size.x = avatar_size + badge_size + 1.0 if is_landlord else avatar_size
+	identity.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	identity.add_theme_constant_override("separation", 2)
+	layout.add_child(identity)
 	var avatar_row := HBoxContainer.new()
 	avatar_row.name = "AvatarRow"
 	avatar_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -77,32 +63,28 @@ static func occupied(
 	avatar.configure(player, avatar_size)
 	avatar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	avatar_row.add_child(avatar)
-	var score_label := UiTheme.make_label("", 9 if compact else 10, UiTheme.TABLE_ACCENT)
-	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var score_label := UiTheme.make_label("", 10 if compact else 11, UiTheme.TABLE_TEXT)
+	score_label.theme_type_variation = &"TableScoreLabel"
+	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	score_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	score_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	score_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	identity.add_child(score_label)
+	score_label.clip_text = true
+	score_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	panel.set_meta("avatar", avatar)
 	panel.set_meta("avatar_row", avatar_row)
 	panel.set_meta("score_label", score_label)
-	panel.set_meta("compact_layout", compact)
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	info.add_theme_constant_override("separation", 1)
 	layout.add_child(info)
 
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 3)
-	var name_color := UiTheme.table_accent_color() if Store.should_emphasize_team(is_landlord, viewer_is_landlord) else Color.BLACK
-	var name_label := UiTheme.make_label(
-		str(player.get("name", "?")),
-		10 if compact else 12,
-		name_color
-	)
-	name_label.add_theme_color_override("font_color", name_color)
+	var name_label := UiTheme.make_label(str(player.get("name", "?")), 12 if compact else 14, UiTheme.TABLE_TEXT)
+	if Store.should_emphasize_team(is_landlord, viewer_is_landlord):
+		name_label.theme_type_variation = &"TableTeamLabel"
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.clip_text = true
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -123,11 +105,14 @@ static func occupied(
 	var role_color: Color = UiTheme.TABLE_TEXT
 	if compact:
 		# 窄席位卡只有约 84px 可用宽度，合并两个统计标签避免内容最小宽度超过卡片。
-		stats.add_child(UiTheme.make_label(
-			"%s·%d" % [role, int(player.get("cardCount", 0))],
-			8,
+		var compact_stats := UiTheme.make_label(
+			"%s · 剩%d" % [role, int(player.get("cardCount", 0))],
+			9,
 			UiTheme.TABLE_TEXT if connected else UiTheme.TABLE_DANGER
-		))
+		)
+		compact_stats.clip_text = true
+		compact_stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stats.add_child(compact_stats)
 	else:
 		stats.add_child(UiTheme.make_label(role, 10, role_color))
 		stats.add_child(UiTheme.make_label(
@@ -136,6 +121,7 @@ static func occupied(
 			UiTheme.TABLE_TEXT if connected else UiTheme.TABLE_DANGER
 		))
 	info.add_child(stats)
+	info.add_child(score_label)
 
 	var can_edit := phase == "waiting" or phase == "ended"
 	var manage_buttons: Array[Button] = []
@@ -166,7 +152,7 @@ static func occupied(
 			and bool(player.get("isReady", false)):
 		extras.append("已准备")
 	var bid_value = bids[seat] if seat < bids.size() else null
-	if bid_value != null:
+	if bid_value != null and phase == "bidding":
 		extras.append("叫 %s" % ("不叫" if int(bid_value) == 0 else "%d 分" % int(bid_value)))
 	if int(player.get("markerCount", 0)) > 0:
 		extras.append("标记 ×%d" % int(player.get("markerCount", 0)))
@@ -177,8 +163,11 @@ static func occupied(
 	if bool(player.get("isOpenHand", false)):
 		extras.append("已明牌")
 	if is_active:
-		extras.append("当前行动")
-	if not extras.is_empty():
+		var badge := UiTheme.make_label("当前行动", 10 if compact else 11, UiTheme.TABLE_ACCENT)
+		badge.theme_type_variation = &"TableAccentSeatLabel"
+		badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		info.add_child(badge)
+	elif not extras.is_empty():
 		var detail := UiTheme.make_label(
 			" · ".join(extras),
 			8 if compact else 9,
@@ -197,16 +186,14 @@ static func update_score(panel: Control, player: Dictionary, viewer_seat: int) -
 	var seat := int(player["seat"])
 	var role := "地主" if player.get("isLandlord", false) else "农民"
 	var label: Label = panel.get_meta("score_label")
-	if bool(panel.get_meta("compact_layout", false)):
-		label.text = "积分 %s" % _format_score(player.get("score", 0))
-	else:
-		label.text = "积分\n%s" % _format_score(player.get("score", 0))
+	var score = player.get("score", 0)
+	label.text = "积分 %s" % ScoreFormat.format_score(score)
 	var tooltip := "%d · %s\n%s · 剩余 %d 张 · 积分 %s" % [
 		seat + 1,
 		str(player.get("name", "?")),
 		role,
 		int(player.get("cardCount", 0)),
-		_format_score(player.get("score", 0)),
+		ScoreFormat.format_full_score(score),
 	]
 	if bool(player.get("isDoubleCard", false)):
 		tooltip += "\n已加倍 · 本局倍率 ×2"
@@ -266,14 +253,6 @@ static func empty(
 	_ignore_passive_mouse(panel)
 	return panel
 
-
-static func _format_score(value) -> String:
-	var number := 0.0
-	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
-		number = float(value)
-	if absf(number - roundf(number)) < 0.0001:
-		return str(int(roundf(number)))
-	return "%.1f" % number
 
 static func _ignore_passive_mouse(root: Control) -> void:
 	for child in root.get_children():

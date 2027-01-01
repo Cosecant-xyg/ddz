@@ -30,8 +30,8 @@ static func build_export_text(room_state: Dictionary, events: Array) -> String:
 		if not Util.is_number(pool):
 			pool = 0
 		lines.append("结算：本局总分 %s，倍率 x%s，%s" % [
-			ScoreFormat.format_score(pool),
-			ScoreFormat.format_score(settlement.get("multiplier", 1)),
+			ScoreFormat.format_full_score(pool),
+			ScoreFormat.format_full_score(settlement.get("multiplier", 1)),
 			"地主阵营获胜" if bool(settlement.get("landlordWon", false)) else "农民阵营获胜",
 		])
 		for player in room_state.get("players", []):
@@ -39,15 +39,15 @@ static func build_export_text(room_state: Dictionary, events: Array) -> String:
 				continue
 			if not Util.is_number(player.get("roundDelta")):
 				continue
-			var delta := float(player["roundDelta"])
+			var delta = player["roundDelta"]
 			lines.append("%s：%s %s%s = %s（打出 %d 张，出完奖励 %s）" % [
 				str(player.get("name", "")),
-				ScoreFormat.format_score(player.get("roundStartScore", 0)),
+				ScoreFormat.format_full_score(player.get("roundStartScore", 0)),
 				"+" if delta >= 0 else "",
-				ScoreFormat.format_score(delta),
-				ScoreFormat.format_score(player.get("score", 0)),
+				ScoreFormat.format_full_score(delta),
+				ScoreFormat.format_full_score(player.get("score", 0)),
 				int(player.get("cardsPlayed", 0)),
-				ScoreFormat.format_score(player.get("finishBonus", 0)),
+				ScoreFormat.format_full_score(player.get("finishBonus", 0)),
 			])
 	var remaining: Array = room_state.get("remainingHands", [])
 	if not remaining.is_empty():

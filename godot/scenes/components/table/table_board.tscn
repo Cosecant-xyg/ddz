@@ -14,15 +14,6 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 clip_contents = true
-[node name="TableRing" type="Control" parent="TableArea"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
 [node name="SeatLayer" type="Control" parent="TableArea"]
 unique_name_in_owner = true
 layout_mode = 1
@@ -49,7 +40,7 @@ grow_vertical = 2
 theme_type_variation = &"FeltPanel"
 [node name="Felt" type="VBoxContainer" parent="TableArea/FeltPanel"]
 layout_mode = 2
-theme_override_constants/separation = 7
+theme_override_constants/separation = 8
 [node name="TrickHeader" type="HBoxContainer" parent="TableArea/FeltPanel/Felt"]
 layout_mode = 2
 theme_override_constants/separation = 8
@@ -70,6 +61,16 @@ text = "出牌"
 [node name="TrickSpacer" type="Control" parent="TableArea/FeltPanel/Felt/TrickHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
+[node name="CurrentActor" type="Label" parent="TableArea/FeltPanel/Felt/TrickHeader"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"TableMutedLabel"
+theme_override_font_sizes/font_size = 14
+text_overrun_behavior = 3
+clip_text = true
+size_flags_horizontal = 3
+
 [node name="BottomToggleButton" type="Button" parent="TableArea/FeltPanel/Felt/TrickHeader"]
 unique_name_in_owner = true
 visible = false
@@ -83,7 +84,7 @@ text = "地主牌 ▸"
 [node name="TurnTimerPanel" type="PanelContainer" parent="TableArea/FeltPanel/Felt/TrickHeader"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(204, 42)
+custom_minimum_size = Vector2(194, 42)
 layout_mode = 2
 size_flags_horizontal = 0
 theme_type_variation = &"TablePillPanel"
@@ -99,6 +100,8 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"TableAccentLabel"
 theme_override_font_sizes/font_size = 13
+clip_text = true
+text_overrun_behavior = 3
 text = ""
 [node name="TurnSeconds" type="Label" parent="TableArea/FeltPanel/Felt/TrickHeader/TurnTimerPanel/TurnTimerBox/TurnTimerText"]
 unique_name_in_owner = true
@@ -152,6 +155,7 @@ size_flags_vertical = 3
 theme_override_constants/separation = 8
 alignment = 1
 [node name="PlayedScroll" type="ScrollContainer" parent="TableArea/FeltPanel/Felt/PlayedCenter"]
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 1
@@ -165,13 +169,22 @@ theme_override_constants/separation = -15
 [node name="PlayedCombo" type="Label" parent="TableArea/FeltPanel/Felt/PlayedCenter"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"TableLabel"
+theme_type_variation = &"TableMutedLabel"
+size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
 [node name="ComboBox" type="VBoxContainer" parent="TableArea/FeltPanel/Felt"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
+[node name="SeatSpectatorLayer" type="Control" parent="TableArea"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
 [node name="OpenHandPopup" type="PanelContainer" parent="TableArea"]
 unique_name_in_owner = true
 visible = false
@@ -244,6 +257,14 @@ size_flags_horizontal = 3
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 18
 text = "本局结算"
+
+[node name="SettlementDetailsButton" type="Button" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel/SettlementMargin/SettlementLayout/SettlementHeader"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 30)
+layout_mode = 2
+tooltip_text = "在计分榜查看所有玩家的分数明细"
+theme_type_variation = &"TableOutlineButton"
+text = "计分明细"
 
 [node name="SettlementCloseButton" type="Button" parent="TableArea/SettlementOverlay/SettlementCenter/SettlementPanel/SettlementMargin/SettlementLayout/SettlementHeader"]
 unique_name_in_owner = true

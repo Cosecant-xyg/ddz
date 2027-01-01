@@ -4,9 +4,9 @@
 [ext_resource type="PackedScene" path="res://scenes/components/lobby_resource_bar.tscn" id="2_resources"]
 
 [node name="TopBarPanel" type="PanelContainer"]
-custom_minimum_size = Vector2(0, 38)
-size_flags_horizontal = 4
-theme_type_variation = &"TableHeaderPanel"
+custom_minimum_size = Vector2(0, 60)
+size_flags_horizontal = 1
+theme_type_variation = &"TableReadoutPanel"
 script = ExtResource("1_top")
 
 [node name="TopBarContent" type="HBoxContainer" parent="."]
@@ -52,12 +52,12 @@ text_overrun_behavior = 3
 
 [node name="PhasePill" type="PanelContainer" parent="TopBarContent"]
 layout_mode = 2
-theme_type_variation = &"TablePillPanel"
+theme_type_variation = &"TableChromePanel"
 
 [node name="PhaseLabel" type="Label" parent="TopBarContent/PhasePill"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"TableAccentLabel"
+theme_type_variation = &"TableMutedLabel"
 theme_override_font_sizes/font_size = 14
 text = "等待加入"
 vertical_alignment = 1
@@ -65,6 +65,12 @@ vertical_alignment = 1
 [node name="TableResourceBar" parent="TopBarContent" instance=ExtResource("2_resources")]
 unique_name_in_owner = true
 layout_mode = 2
+[node name="SpectatorCount" type="Label" parent="TopBarContent"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+vertical_alignment = 1
 
 [node name="SettingsButton" type="Button" parent="TopBarContent"]
 unique_name_in_owner = true
@@ -78,5 +84,5 @@ text = "设置"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(92, 34)
 layout_mode = 2
-theme_type_variation = &"TableDangerButton"
+theme_type_variation = &"TableTextButton"
 text = "退出房间"

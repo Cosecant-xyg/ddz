@@ -241,6 +241,9 @@ func poll() -> void:
 						connection = null
 					_reconnect_attempt_failed()
 				else:
+					if _service_only and connection != null:
+						connection.destroy()
+						connection = null
 					connection_failed.emit("无法连接服务器")
 				return
 			ENetConnection.EVENT_RECEIVE:
@@ -376,7 +379,7 @@ func send_action(body: Dictionary) -> void:
 
 
 func send_house_request(action: String, body: Dictionary = {}) -> bool:
-	if server_peer == null or not server_peer.is_active():
+	if not _connected or server_peer == null or not server_peer.is_active():
 		return false
 	var request := body.duplicate(true)
 	request["t"] = "house"

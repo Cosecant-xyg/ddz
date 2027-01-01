@@ -35,6 +35,8 @@ static func build_state(
 	var mode: Dictionary = room.mode_of()
 	var settlement = room.settlement
 	var players: Array = StatePlayers.build(room, viewer_id)
+	var player_avatars := StatePlayers.avatars(room)
+	var spectator_presence := SpectatorState.presence(room, is_spectator)
 
 	room.prune_chat_messages()
 	var played_counts: Dictionary = {}
@@ -63,9 +65,7 @@ static func build_state(
 	var can_change_avatar := is_player \
 		and viewer_id != null \
 		and viewer_player != null \
-		and not bool(viewer_player.get("isBot", false)) \
-		and room.hostId != null \
-		and str(room.hostId) == str(viewer_id)
+		and not bool(viewer_player.get("isBot", false))
 	var can_leave_seat := SpectatorState.can_leave_seat_to_spectate(room, viewer_id) if is_player else false
 	var can_set_policy := SpectatorState.can_set_spectator_policy(room, viewer_id) if is_player else false
 	var landlord_view_seat := viewer_seat if is_player else -1
@@ -88,6 +88,9 @@ static func build_state(
 		"viewerRole": viewer_role,
 		"isSpectator": is_spectator,
 		"spectatorPending": false,
+		"spectatorCount": spectator_presence["count"],
+		"spectatorProfiles": spectator_presence["profiles"],
+		"spectatorViewSeats": spectator_presence["seats"],
 		"spectatorPolicy": SpectatorState.normalize_policy(room.spectatorPolicy),
 		"spectatorViewSeat": viewer_seat if is_spectator else -1,
 		"canStart": is_player and StateAbilities.can_start(room, viewer_id),
@@ -150,6 +153,7 @@ static func build_state(
 		"autoRestartAt": room.autoRestartAt,
 		"bids": room.bids.duplicate(),
 		"players": players,
+		"playerAvatars": player_avatars,
 		"yourHand": viewer_hand,
 		"bottomCards": _cards_to_public(room.public_bottom_cards(landlord_view_seat)),
 		"landlordGroups": _groups_to_public(room.public_landlord_groups(landlord_view_seat)),

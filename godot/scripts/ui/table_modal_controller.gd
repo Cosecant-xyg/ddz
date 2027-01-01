@@ -96,7 +96,9 @@ func open_settings(
 	on_test_config_submitted: Callable = Callable(),
 	on_appearance_changed: Callable = Callable(),
 	on_replay_limit_changed: Callable = Callable(),
-	on_show_hand_to_spectators_changed: Callable = Callable()
+	on_show_hand_to_spectators_changed: Callable = Callable(),
+	on_avatar_mode_changed: Callable = Callable(),
+	on_seat_layout_changed: Callable = Callable()
 ) -> void:
 	if layer == null:
 		return
@@ -121,6 +123,10 @@ func open_settings(
 		settings.replay_limit_changed.connect(on_replay_limit_changed)
 	if on_show_hand_to_spectators_changed.is_valid():
 		settings.show_hand_to_spectators_changed.connect(on_show_hand_to_spectators_changed)
+	if on_avatar_mode_changed.is_valid():
+		settings.avatar_mode_changed.connect(on_avatar_mode_changed)
+	if on_seat_layout_changed.is_valid():
+		settings.seat_layout_changed.connect(on_seat_layout_changed)
 
 
 func _on_volume_changed(percent: int) -> void:

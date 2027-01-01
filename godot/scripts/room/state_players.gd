@@ -64,3 +64,12 @@ static func _resource_value(value) -> int:
 	if not Util.is_number(value) or not is_finite(float(value)):
 		return 0
 	return maxi(0, int(value))
+
+static func avatars(room) -> Dictionary:
+	var result := {}
+	for id in room.seats:
+		var player: Dictionary = room.players.get(id, {})
+		var avatar := str(player.get("avatar", ""))
+		if not avatar.is_empty():
+			result[id] = avatar
+	return result

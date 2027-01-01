@@ -17,6 +17,7 @@ static func run(t) -> bool:
 	_seat_bounds(t)
 	_no_seat_overlap(t)
 	_felt_size_range(t)
+	_insets_and_spacing(t)
 	_shape_points(t)
 	_empty_table(t)
 	return true
@@ -50,11 +51,11 @@ static func _compact_seat_content(t) -> void:
 
 
 static func _card_sizes(t) -> void:
-	t.eq(RoundTableLayout.seat_card_size(3), Vector2(148, 108), "3~12 人统一席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(5), Vector2(148, 108), "5~6 人统一席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(8), Vector2(148, 108), "7~8 人统一席位尺寸")
-	t.eq(RoundTableLayout.seat_card_size(10), Vector2(148, 88), "9~10 人使用矮型席位卡")
-	t.eq(RoundTableLayout.seat_card_size(12), Vector2(148, 88), "12 人使用矮型席位卡")
+	t.eq(RoundTableLayout.seat_card_size(3), Vector2(154, 88), "3~12 人统一席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(5), Vector2(154, 88), "5~6 人统一席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(8), Vector2(154, 88), "7~8 人统一席位尺寸")
+	t.eq(RoundTableLayout.seat_card_size(10), Vector2(148, 76), "9~10 人使用矮型席位卡")
+	t.eq(RoundTableLayout.seat_card_size(12), Vector2(148, 76), "12 人使用矮型席位卡")
 	var layout := RoundTableLayout.calculate(Vector2(1600, 900), 12, 0)
 	var positions: Array = layout["seatPositions"]
 	var top_count := 0
@@ -62,9 +63,9 @@ static func _card_sizes(t) -> void:
 	var right_count := 0
 	for index in range(1, positions.size()):
 		var position: Vector2 = positions[index]
-		if position.x < 220.0:
+		if is_equal_approx(position.x, positions[1].x):
 			left_count += 1
-		elif position.x > 1380.0:
+		elif is_equal_approx(position.x, positions[11].x):
 			right_count += 1
 		else:
 			top_count += 1
@@ -137,6 +138,20 @@ static func _felt_size_range(t) -> void:
 
 	var tiny := RoundTableLayout.calculate(Vector2(100, 100), 12, 0)
 	t.eq(tiny["feltSize"], Vector2(230, 112), "极窄窗口公共区使用最小尺寸")
+
+
+static func _insets_and_spacing(t) -> void:
+	var layout := RoundTableLayout.calculate(Vector2(1280, 600), 12, 0, 42, 340)
+	var seats: Array = layout["seatPositions"]
+	var card: Vector2 = layout["cardSize"]
+	var center: Vector2 = layout["center"]
+	t.ok(center.x < 640.0 and is_equal_approx(seats[0].x, center.x), "侧栏展开后本家仍居可用区域中央")
+	for index in range(1, 6):
+		var mirror := Vector2(2.0 * center.x - seats[index].x, seats[index].y)
+		t.ok(mirror.is_equal_approx(seats[12 - index]), "12 人桌席位对称")
+	for index in range(4, 8):
+		t.ok(is_equal_approx(seats[index].y, seats[index + 1].y), "12 人桌保留顶部横排")
+		t.ok(seats[index + 1].x - seats[index].x >= card.x + 11.99, "顶排席位保留间隙")
 
 
 static func _shape_points(t) -> void:

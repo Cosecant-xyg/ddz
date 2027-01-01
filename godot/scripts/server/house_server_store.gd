@@ -3,6 +3,7 @@ extends RefCounted
 ## 采用版本化 JSON 快照和追加式事件记录，后续可以替换为 PostgreSQL 而不改上层服务接口。
 
 const HouseCrypto = preload("res://scripts/house/house_crypto.gd")
+const AccountAvatar = preload("res://scripts/house/account_avatar.gd")
 const HouseModel = preload("res://scripts/house/house_model.gd")
 const HouseAudit = preload("res://scripts/server/house_audit.gd")
 
@@ -189,7 +190,8 @@ func issue_auth_challenge(account_id: String, display_name: String = "") -> Dict
 		return _error("账号不存在。")
 	var nonce := HouseCrypto.random_id("nonce", 24)
 	auth_challenges[nonce] = {"accountId": selected_id, "expiresAt": Time.get_unix_time_from_system() + 60}
-	return {"ok": true, "nonce": nonce, "accountId": selected_id}
+	return {"ok": true, "nonce": nonce, "accountId": selected_id,
+		"salt": str(state.accounts[selected_id].get("password", {}).get("salt", ""))}
 
 
 func login_proof(account_id: String, nonce: String, proof: String, device_id: String = "", public_key: String = "") -> Dictionary:
@@ -251,7 +253,54 @@ func validate_session(token: String) -> Dictionary:
 	var account: Dictionary = state.get("accounts", {}).get(str(session.get("accountId", "")), {})
 	if account.is_empty() or bool(account.get("revoked", false)):
 		return {}
-	return {"accountId": session.accountId, "deviceId": session.deviceId, "account": account}
+	for device in account.get("devices", []):
+		if device.get("deviceId") == session.deviceId and not bool(device.get("revoked", false)):
+			return {"accountId": session.accountId, "deviceId": session.deviceId, "account": account}
+	return {}
+
+
+func resume_session(token: String) -> Dictionary:
+	var session := validate_session(token)
+	if session.is_empty():
+		return _error("登录状态已失效，请重新登录。")
+	return {"ok": true, "sessionToken": token, "account": _public_account(session.account),
+		"deviceId": session.deviceId}
+
+
+func logout_session(token: String) -> Dictionary:
+	if not state["sessions"].has(token):
+		return {"ok": true}
+	var previous: Dictionary = state["sessions"][token]
+	state["sessions"].erase(token)
+	if save() != OK:
+		state["sessions"][token] = previous
+		return _error("服务器暂时无法注销会话。")
+	return {"ok": true}
+
+
+func set_account_avatar(token: String, avatar: String) -> Dictionary:
+	var session := validate_session(token)
+	if session.is_empty():
+		return _error("请重新登录牌室后上传头像。")
+	if storage_load_error != "":
+		return _error(storage_load_error)
+	if not avatar.is_empty() and AccountAvatar.pixels(avatar).is_empty():
+		return _error("头像数据无效。")
+	var account: Dictionary = session["account"]
+	var previous := str(account.get("avatar", ""))
+	if previous == avatar:
+		return {"ok": true, "avatar": avatar}
+	if avatar.is_empty():
+		account.erase("avatar")
+	else:
+		account["avatar"] = avatar
+	if save() != OK:
+		if previous.is_empty():
+			account.erase("avatar")
+		else:
+			account["avatar"] = previous
+		return _error("服务器暂时无法保存头像。")
+	return {"ok": true, "avatar": avatar}
 
 
 func revoke_device(account_id: String, device_id: String) -> bool:
@@ -444,6 +493,7 @@ func _public_account(account: Dictionary) -> Dictionary:
 		"createdAt": account.get("createdAt", 0),
 		"revoked": account.get("revoked", false),
 		"devices": account.get("devices", []).duplicate(true),
+		"avatar": str(account.get("avatar", "")),
 	}
 
 

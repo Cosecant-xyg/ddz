@@ -43,9 +43,12 @@ func render(
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 5)
 	grid.add_child(_grid_cell("局", UiTheme.TABLE_MUTED))
-	grid.add_child(_grid_cell("本局总分", UiTheme.TABLE_MUTED))
+	var pool_heading := _grid_cell("本局总分", UiTheme.TABLE_MUTED)
+	pool_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	grid.add_child(pool_heading)
 	for player in players:
 		var head := _grid_cell(str(player["name"]), UiTheme.TABLE_TEXT)
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		head.tooltip_text = "AI" if bool(player["isBot"]) else ("在房间" if bool(player["current"]) else "已离开")
 		grid.add_child(head)
 	grid.add_child(_grid_cell("牌谱", UiTheme.TABLE_MUTED))
@@ -57,15 +60,15 @@ func render(
 		var pool = settlement.get("poolScore") if typeof(settlement) == TYPE_DICTIONARY else null
 		if not Util.is_number(pool) and typeof(settlement) == TYPE_DICTIONARY:
 			pool = settlement.get("unitScore")
-		grid.add_child(_grid_cell(ScoreFormat.format_score(pool) if Util.is_number(pool) else "—", UiTheme.TABLE_MUTED))
+		grid.add_child(_score_cell(pool, UiTheme.TABLE_MUTED))
 		for player in players:
 			var delta = ScoreboardModel.archive_delta_for(archive, player)
 			if Util.is_number(delta):
 				var value := float(delta)
 				var color: Color = UiTheme.TABLE_SUCCESS if value > 0 else (UiTheme.TABLE_DANGER if value < 0 else UiTheme.TABLE_MUTED)
-				grid.add_child(_grid_cell("%s%s" % ["+" if value >= 0 else "", ScoreFormat.format_score(value)], color))
+				grid.add_child(_score_cell(delta, color, "+" if value >= 0 else ""))
 			else:
-				grid.add_child(_grid_cell("—", UiTheme.TABLE_MUTED.darkened(0.25)))
+				grid.add_child(_score_cell(null, UiTheme.TABLE_MUTED))
 		var favorite_button := Button.new()
 		favorite_button.text = "取消收藏" if bool(archive.get("favorite", false)) else "收藏"
 		favorite_button.theme_type_variation = &"TableOutlineButton"
@@ -82,7 +85,12 @@ func render(
 			if replay_handler.is_valid():
 				replay_handler.call(archive.duplicate(true)))
 		grid.add_child(replay_button)
-	add_child(grid)
+	var round_scroll := ScrollContainer.new()
+	round_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	round_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	grid.size_flags_horizontal = SIZE_EXPAND_FILL
+	round_scroll.add_child(grid)
+	add_child(round_scroll)
 
 
 func _clear() -> void:
@@ -104,11 +112,31 @@ func _scoreboard_card(player: Dictionary) -> Control:
 	var rounds := int(player["rounds"])
 	var rate := roundf(float(player["wins"]) / float(rounds) * 1000.0) / 10.0 if rounds > 0 else 0.0
 	box.add_child(UiTheme.make_label(
-		"胜 %d / %d 局 · 胜率 %s%%" % [int(player["wins"]), rounds, ScoreFormat.format_score(rate)], 11, UiTheme.TABLE_MUTED))
+		"胜 %d / %d 局 · 胜率 %s%%" % [int(player["wins"]), rounds, ScoreFormat.format_full_score(rate)], 11, UiTheme.TABLE_MUTED))
 	var total := float(player["total"])
 	var total_color: Color = UiTheme.TABLE_SUCCESS if total > 0 else (UiTheme.TABLE_DANGER if total < 0 else UiTheme.TABLE_MUTED)
-	box.add_child(UiTheme.make_label("%s 分" % ScoreFormat.format_score(total), 14, total_color))
+	var total_label := UiTheme.make_label("%s 分" % ScoreFormat.format_score(total), 16, total_color)
+	total_label.theme_type_variation = &"TableScoreLabel"
+	_set_score_tooltip(total_label, total)
+	box.add_child(total_label)
 	return panel
+
+
+func _score_cell(value, color: Color, prefix: String = "") -> Label:
+	var numeric := Util.is_number(value)
+	var label := _grid_cell(prefix + ScoreFormat.format_score(value) if numeric else "—", color)
+	label.theme_type_variation = &"TableScoreLabel"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if numeric:
+		_set_score_tooltip(label, value, prefix)
+	return label
+
+
+func _set_score_tooltip(label: Label, value, prefix: String = "") -> void:
+	var full_text := ScoreFormat.format_full_score(value)
+	if full_text != ScoreFormat.format_score(value):
+		label.mouse_filter = Control.MOUSE_FILTER_PASS
+		label.tooltip_text = prefix + full_text
 
 
 func _grid_cell(text: String, color: Color) -> Label:

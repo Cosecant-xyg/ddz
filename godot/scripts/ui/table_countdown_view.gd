@@ -1,8 +1,6 @@
 extends RefCounted
 ## 回合与托管预览倒计时：只负责节点显示和本地时间换算，不提交动作。
 
-const UiTheme = preload("res://scripts/ui/ui_theme.gd")
-const Store = preload("res://scripts/ui/art_asset_store.gd")
 
 
 static func _active_deadline(state: Dictionary) -> Dictionary:
@@ -101,16 +99,8 @@ static func update_turn(
 		if state.get("turnSeat") != null:
 			name = str(seat_name.call(int(state["turnSeat"])))
 		prompt.text = "等待 %s" % name
-		var viewer_is_landlord := false
-		var active_is_landlord := false
-		for player in state.get("players", []):
-			if int(player.get("seat", -1)) == int(state.get("viewerSeat", -1)):
-				viewer_is_landlord = bool(player.get("isLandlord", false))
-			if state.get("turnSeat") != null and int(player.get("seat", -1)) == int(state.get("turnSeat", -1)):
-				active_is_landlord = bool(player.get("isLandlord", false))
-		prompt.add_theme_color_override("font_color",
-			UiTheme.TABLE_ACCENT if Store.should_emphasize_team(active_is_landlord, viewer_is_landlord) else UiTheme.TABLE_TEXT)
 		seconds_label.text = "剩余 %d 秒" % seconds
+	prompt.tooltip_text = prompt.text
 	if remaining > 0 and remaining <= int(effective_timeout / 3):
 		seconds_label.text = "即将超时 · %d 秒" % seconds
 

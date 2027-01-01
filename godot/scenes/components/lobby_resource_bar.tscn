@@ -25,7 +25,7 @@ alignment = 1
 [node name="BeansName" type="Label" parent="BeansPill/BeansContent"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"TableLabel"
+theme_type_variation = &"TableAccentLabel"
 theme_override_font_sizes/font_size = 14
 text = "欢乐豆"
 vertical_alignment = 1
@@ -56,7 +56,7 @@ alignment = 1
 [node name="CharmName" type="Label" parent="CharmPill/CharmContent"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"TableLabel"
+theme_type_variation = &"TableAccentLabel"
 theme_override_font_sizes/font_size = 14
 text = "魅力"
 vertical_alignment = 1

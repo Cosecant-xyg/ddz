@@ -201,11 +201,22 @@ static func _install_table_palette(theme: Theme, pack: Dictionary) -> void:
 	var accent := Manifest.palette_color(pack, "accent")
 	var ink := _table_ink(surface)
 	var accent_ink := _table_ink(accent)
-	var normal := panel_style(surface, Color(ink, 0.25), 10)
+	_install_range_styles(theme, surface, accent, ink)
+	var normal := panel_style(surface, Color(ink, 0.16), 10)
 	var strong := panel_style(accent, Color(accent_ink, 0.35), 10)
-	for variant in ["FeltPanel", "TableInfoPanel", "TableHeaderPanel"]:
+	var felt := normal.duplicate() as StyleBoxFlat
+	felt.bg_color = Color(surface, 1.0)
+	theme.set_type_variation("FeltPanel", "PanelContainer")
+	theme.set_stylebox("panel", "FeltPanel", felt)
+	for variant in ["TableInfoPanel", "TableHeaderPanel"]:
 		theme.set_type_variation(variant, "PanelContainer")
 		theme.set_stylebox("panel", variant, normal)
+	var readout := normal.duplicate() as StyleBoxFlat
+	readout.bg_color = Color(surface, 1.0)
+	readout.content_margin_top = 6.0
+	readout.content_margin_bottom = 6.0
+	theme.set_type_variation("TableReadoutPanel", "PanelContainer")
+	theme.set_stylebox("panel", "TableReadoutPanel", readout)
 	var lobby_panel := normal.duplicate() as StyleBoxFlat
 	lobby_panel.content_margin_left = 30
 	lobby_panel.content_margin_right = 30
@@ -232,8 +243,18 @@ static func _install_table_palette(theme: Theme, pack: Dictionary) -> void:
 	theme.set_color("font_accelerator_color", "PopupMenu", Color(ink, 0.75))
 	theme.set_constant("v_separation", "PopupMenu", 8)
 	theme.set_constant("modulate_arrow", "TableOptionButton", 1)
+	var name_ink := Color(accent, 1.0) if _contrast_ratio(accent, surface) >= 4.5 else ink
 	for variant in ["TableSeatPanel", "TableSeatActivePanel", "TableSeatLandlordPanel", "TablePillPanel"]:
-		var compact := (strong if variant != "TableSeatPanel" else normal).duplicate() as StyleBoxFlat
+		var compact := (strong if variant == "TablePillPanel" else normal).duplicate() as StyleBoxFlat
+		if variant in ["TableSeatPanel", "TableSeatLandlordPanel", "TableSeatActivePanel"]:
+			compact.bg_color = Color(surface, 1.0)
+			compact.border_color = Color(ink, 0.12)
+		if variant == "TableSeatActivePanel":
+			compact.bg_color = Color(surface, 1.0)
+			compact.border_color = Color(accent, 1.0)
+			compact.set_border_width_all(2)
+			compact.border_width_left = 7
+			compact.border_color = name_ink
 		compact.content_margin_left = 7
 		compact.content_margin_right = 7
 		compact.content_margin_top = 4
@@ -243,15 +264,29 @@ static func _install_table_palette(theme: Theme, pack: Dictionary) -> void:
 	var chrome := StyleBoxEmpty.new()
 	theme.set_type_variation("TableChromePanel", "PanelContainer")
 	theme.set_stylebox("panel", "TableChromePanel", chrome)
-	for variant in ["TableLabel", "TableMutedLabel", "TableAccentLabel", "TableTag", "TableAccentTag"]:
+	theme.set_type_variation("TableTeamLabel", "TableLabel")
+	theme.set_color("font_color", "TableTeamLabel", name_ink)
+	var team_font := FontVariation.new()
+	team_font.base_font = theme.default_font
+	team_font.variation_embolden = 0.32
+	theme.set_font("font", "TableTeamLabel", team_font)
+	for variant in ["TableLabel", "TableMutedLabel", "TableAccentLabel", "TableTag", "TableAccentTag", "TableAccentSeatLabel"]:
 		var highlighted: bool = variant.begins_with("TableAccent")
 		theme.set_type_variation(variant, "Label")
 		var text_color := accent_ink if highlighted else ink
 		if variant == "TableMutedLabel":
 			text_color = text_color.lerp(surface, 0.24)
 		theme.set_color("font_color", variant, text_color)
-		if variant.ends_with("Tag"):
+		if variant == "TableAccentSeatLabel":
+			var badge := panel_style(Color(accent, 1.0), Color.TRANSPARENT, 4, 0)
+			badge.content_margin_left = 4
+			badge.content_margin_right = 4
+			badge.content_margin_top = 0
+			badge.content_margin_bottom = 0
+			theme.set_stylebox("normal", variant, badge)
+		elif variant.ends_with("Tag"):
 			var tag := (strong if highlighted else normal).duplicate() as StyleBoxFlat
+			tag.bg_color = Color(tag.bg_color, 1.0)
 			tag.content_margin_top = 5
 			tag.content_margin_bottom = 5
 			theme.set_stylebox("normal", variant, tag)
@@ -266,6 +301,13 @@ static func _install_table_palette(theme: Theme, pack: Dictionary) -> void:
 		var primary: bool = variant.ends_with("PrimaryButton") or variant == "TableDangerButton"
 		var idle := (strong if primary else normal).duplicate() as StyleBoxFlat
 		var idle_ink := accent_ink if primary else ink
+		if variant in ["TableOutlineButton", "TableSoftButton"]:
+			idle.bg_color = Color(surface, 1.0)
+		if variant == "TableSoftButton":
+			idle.border_color = Color.TRANSPARENT
+		if variant == "TableTextButton":
+			idle.bg_color = Color.TRANSPARENT
+			idle.border_color = Color.TRANSPARENT
 		if variant.begins_with("TableSeat"):
 			idle.content_margin_left = 4
 			idle.content_margin_right = 4
@@ -275,8 +317,12 @@ static func _install_table_palette(theme: Theme, pack: Dictionary) -> void:
 			idle.content_margin_top = 5
 			idle.content_margin_bottom = 5
 		var hover := idle.duplicate() as StyleBoxFlat
+		if variant == "TableTextButton":
+			hover.bg_color = Color(accent, 0.10)
 		hover.border_color = Color(idle_ink, 0.8)
 		var pressed := idle.duplicate() as StyleBoxFlat
+		if variant == "TableTextButton":
+			pressed.bg_color = Color(accent, 0.18)
 		pressed.set_border_width_all(2)
 		pressed.border_color = idle_ink
 		if variant == "TableToggleButton":
@@ -325,21 +371,28 @@ static func _install_table_palette(theme: Theme, pack: Dictionary) -> void:
 	settings_tabs.content_margin_right = 24.0
 	settings_tabs.content_margin_top = 20.0
 	settings_tabs.content_margin_bottom = 16.0
-	var settings_tab_selected := normal.duplicate() as StyleBoxFlat
-	settings_tab_selected.bg_color = normal.bg_color
-	settings_tab_selected.border_color = accent
-	settings_tab_selected.set_border_width_all(1)
+	var settings_tab_selected := strong.duplicate() as StyleBoxFlat
+	var settings_tab_idle := panel_style(Color.TRANSPARENT, Color.TRANSPARENT, 8)
+	var settings_tab_hover := panel_style(Color(accent, 0.12), Color.TRANSPARENT, 8)
 	for state in ["panel", "tab_selected", "tab_unselected", "tab_hovered"]:
 		var style := settings_tabs if state == "panel" else theme.get_stylebox(state, "TableTabs")
-		if state == "tab_selected":
-			style = settings_tab_selected
+		match state:
+			"tab_selected": style = settings_tab_selected
+			"tab_unselected": style = settings_tab_idle
+			"tab_hovered": style = settings_tab_hover
 		theme.set_stylebox(state, "SettingsTabs", style)
 	theme.set_type_variation("SettingsTabs", "TabContainer")
-	theme.set_color("font_selected_color", "SettingsTabs", Color.BLACK)
-	theme.set_color("font_unselected_color", "SettingsTabs", Color.BLACK)
-	theme.set_color("font_hovered_color", "SettingsTabs", Color.BLACK)
+	theme.set_color("font_selected_color", "SettingsTabs", accent_ink)
+	theme.set_color("font_unselected_color", "SettingsTabs", ink)
+	theme.set_color("font_hovered_color", "SettingsTabs", ink)
 	theme.set_constant("side_margin", "SettingsTabs", 8)
 	theme.set_constant("tab_separation", "SettingsTabs", 8)
+	theme.set_type_variation("TableScoreLabel", "TableLabel")
+	var numeric_font := FontVariation.new()
+	numeric_font.base_font = theme.default_font
+	numeric_font.opentype_features = {"tnum": 1}
+	theme.set_font("font", "TableScoreLabel", numeric_font)
+
 	theme.set_type_variation("TableProgress", "ProgressBar")
 	var track := normal.duplicate() as StyleBoxFlat
 	var fill := strong.duplicate() as StyleBoxFlat
@@ -352,6 +405,55 @@ static func _install_table_palette(theme: Theme, pack: Dictionary) -> void:
 	theme.set_color("default_color", "TableHistory", ink)
 
 
+static func _install_range_styles(theme: Theme, surface: Color, accent: Color, ink: Color) -> void:
+	# Same theme entries are applied to explicit bars and the bars owned by ScrollContainer.
+	var scrollbar_track := _range_bar(Color(ink, 0.12), 8)
+	var scrollbar_thumb := _range_bar(Color(accent, 0.58), 8)
+	var scrollbar_active := _range_bar(Color(accent, 1.0), 8)
+	var arrow_space := ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
+	var scrollbar_focus := _range_bar(Color(ink, 0.20), 8)
+	for type_name in ["HScrollBar", "VScrollBar"]:
+		theme.set_stylebox("scroll", type_name, scrollbar_track)
+		theme.set_stylebox("scroll_focus", type_name, scrollbar_focus)
+		theme.set_stylebox("grabber", type_name, scrollbar_thumb)
+		theme.set_stylebox("grabber_highlight", type_name, scrollbar_active)
+		theme.set_stylebox("grabber_pressed", type_name, scrollbar_active)
+		for arrow in ["increment", "decrement"]:
+			for suffix in ["", "_highlight", "_pressed"]:
+				theme.set_icon(arrow + suffix, type_name, arrow_space)
+	var slider_track := _range_bar(Color(ink, 0.16), 6)
+	var slider_fill := _range_bar(Color(accent, 0.85), 6)
+	var slider_active := _range_bar(Color(accent, 1.0), 6)
+	var knob := _range_knob(accent, surface)
+	var knob_active := _range_knob(accent, _table_ink(accent))
+	var knob_disabled := _range_knob(Color(ink, 0.36), surface)
+	for type_name in ["HSlider", "VSlider"]:
+		theme.set_stylebox("slider", type_name, slider_track)
+		theme.set_stylebox("grabber_area", type_name, slider_fill)
+		theme.set_stylebox("grabber_area_highlight", type_name, slider_active)
+		theme.set_icon("grabber", type_name, knob)
+		theme.set_icon("grabber_highlight", type_name, knob_active)
+		theme.set_icon("grabber_disabled", type_name, knob_disabled)
+
+
+static func _range_bar(color: Color, thickness: float) -> StyleBoxFlat:
+	var bar := panel_style(color, Color.TRANSPARENT, 4, 0)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		bar.set_content_margin(side, thickness / 2.0)
+	return bar
+
+
+static func _range_knob(color: Color, ring: Color) -> ImageTexture:
+	var pixels := Image.create_empty(18, 18, false, Image.FORMAT_RGBA8)
+	for y in range(18):
+		for x in range(18):
+			var distance := Vector2(x - 8.5, y - 8.5).length()
+			var pixel := ring if distance > 6.5 else color
+			pixel.a *= clampf(9.0 - distance, 0.0, 1.0)
+			pixels.set_pixel(x, y, pixel)
+	return ImageTexture.create_from_image(pixels)
+
+
 static func table_surface_color() -> Color:
 	return Manifest.palette_color(ArtAssetStore.current_pack(), "surface")
 
@@ -359,6 +461,12 @@ static func table_surface_color() -> Color:
 static func table_accent_color() -> Color:
 	var color := Manifest.palette_color(ArtAssetStore.current_pack(), "accent")
 	return Color(color, 1.0)
+
+
+static func _contrast_ratio(first: Color, second: Color) -> float:
+	var a := first.srgb_to_linear().get_luminance()
+	var b := second.srgb_to_linear().get_luminance()
+	return (maxf(a, b) + 0.05) / (minf(a, b) + 0.05)
 
 
 static func _table_ink(background: Color) -> Color:
@@ -439,6 +547,20 @@ static func make_table_button(text: String, kind: String = "outline") -> Button:
 		_:
 			node.theme_type_variation = &"TableOutlineButton"
 	return node
+
+
+static func set_action_icon(button: Button, points: PackedStringArray) -> void:
+	var pixels := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+	for y in points.size():
+		for x in points[y].length():
+			if points[y][x] == "#":
+				pixels.set_pixel(x + 1, y + 1, Color.WHITE)
+	button.icon = ImageTexture.create_from_image(pixels)
+	button.ready.connect(func() -> void:
+		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var font_key := "font_color" if state == "normal" else "font_%s_color" % state
+			button.add_theme_color_override("icon_%s_color" % state, button.get_theme_color(font_key))
+	)
 
 
 static func make_panel(style: StyleBoxFlat = null) -> PanelContainer:

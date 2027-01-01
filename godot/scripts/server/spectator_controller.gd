@@ -69,6 +69,7 @@ static func resolve_request(room, request_id: String, actor_id: String, approved
 	if int(request.get("expiresAt", 0)) <= current:
 		var expired_id := str(request.get("spectatorId", ""))
 		room.spectatorRequests.erase(request_id)
+		room.spectatorProfiles.erase(expired_id)
 		return {
 			"ok": false, "statusCode": 410, "error": "观战申请已过期",
 			"expired": true, "requestId": request_id, "spectatorId": expired_id,
@@ -78,6 +79,7 @@ static func resolve_request(room, request_id: String, actor_id: String, approved
 	if not approved:
 		var denied_id := str(request.get("spectatorId", ""))
 		room.spectatorRequests.erase(request_id)
+		room.spectatorProfiles.erase(denied_id)
 		room.spectatorDeniedUntil[denied_id] = current + DENY_COOLDOWN_MS
 		return {
 			"ok": true, "denied": true, "requestId": request_id,
@@ -113,6 +115,7 @@ static func maintenance(room, now: int = -1) -> Array:
 				})
 			continue
 		room.spectatorRequests.erase(request_id)
+		room.spectatorProfiles.erase(spectator_id)
 		events.append({
 			"type": "expired", "requestId": str(request_id),
 			"spectatorId": spectator_id,
@@ -128,6 +131,7 @@ static func disconnect_spectator(room, spectator_id: String) -> Dictionary:
 		var request := SpectatorState.find_request(room, spectator_id)
 		var request_id := str(request.get("requestId", ""))
 		room.spectatorRequests.erase(request_id)
+		room.spectatorProfiles.erase(spectator_id)
 		return { "role": role, "requestId": request_id, "removedPending": true }
 	if role == SpectatorState.ROLE_SPECTATOR:
 		room.spectatorConnections.erase(spectator_id)
@@ -144,6 +148,7 @@ static func leave_spectator(room, spectator_id: String) -> Dictionary:
 	var request := SpectatorState.find_request(room, spectator_id)
 	var request_id := str(request.get("requestId", ""))
 	room.spectatorIds.erase(spectator_id)
+	room.spectatorProfiles.erase(spectator_id)
 	room.spectatorViews.erase(spectator_id)
 	room.spectatorConnections.erase(spectator_id)
 	room.spectatorRequests.erase(request_id)
@@ -187,6 +192,7 @@ static func leave_seat_to_spectate(room, viewer_id: String) -> Dictionary:
 	room.autoPlaySeats.erase(seat)
 	room.keepAutoPlaySeats.erase(seat)
 	room.spectatorIds[viewer_id] = true
+	_save_player_profile(room, viewer_id, player)
 	room.spectatorViews[viewer_id] = _default_seat(room, seat)
 	room.spectatorRequests.erase(SpectatorState.request_id_for(room, viewer_id))
 	room.push_history("%s 离座观战" % str(player.get("name", "玩家")))
@@ -213,9 +219,14 @@ static func set_policy(room, viewer_id: String, value) -> Dictionary:
 static func enable_ai_match(room, level: String) -> Dictionary:
 	if room == null:
 		return _error("房间不存在", 404)
-	var current_players: Array = room.players.keys()
-	for player_id in current_players:
+	var current_players: Array = []
+	for player_id in room.players:
 		var id := str(player_id)
+		var player: Dictionary = room.players[id]
+		if bool(player.get("isBot", false)):
+			continue
+		current_players.append(id)
+		_save_player_profile(room, id, player)
 		room.spectatorIds[id] = true
 		room.spectatorViews[id] = _default_seat(room)
 		room.spectatorConnections.erase(id)
@@ -228,6 +239,7 @@ static func prune_player_records(room, player_id: String) -> void:
 	if room == null or player_id == "":
 		return
 	room.spectatorIds.erase(player_id)
+	room.spectatorProfiles.erase(player_id)
 	room.spectatorViews.erase(player_id)
 	room.spectatorConnections.erase(player_id)
 	room.spectatorDeniedUntil.erase(player_id)
@@ -238,6 +250,7 @@ static func clear_all(room) -> void:
 	if room == null:
 		return
 	room.spectatorIds.clear()
+	room.spectatorProfiles.clear()
 	room.spectatorViews.clear()
 	room.spectatorRequests.clear()
 	room.spectatorDeniedUntil.clear()
@@ -313,6 +326,14 @@ static func _expire_request_if_needed(room, spectator_id: String, now: int) -> v
 	if request.is_empty() or int(request.get("expiresAt", 0)) > now:
 		return
 	room.spectatorRequests.erase(str(request.get("requestId", "")))
+	room.spectatorProfiles.erase(spectator_id)
+
+
+static func _save_player_profile(room, id: String, player: Dictionary) -> void:
+	room.spectatorProfiles[id] = {
+		"name": str(player.get("name", "观众")),
+		"avatar": str(player.get("avatar", "")),
+	}
 
 
 static func _now(room, now: int) -> int:

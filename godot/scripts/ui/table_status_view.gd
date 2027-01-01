@@ -34,7 +34,6 @@ static func render_topbar(
 static func render_overview(
 	lines: Array,
 	state: Dictionary,
-	seat_name: Callable,
 	format_score: Callable
 ) -> void:
 	if lines.is_empty() or not (lines[0] is Label):
@@ -61,9 +60,6 @@ static func render_overview(
 			if data.get("multiplier") != null:
 				summary_parts.append("倍率 ×%s" % str(format_score.call(data.get("multiplier"))))
 	else:
-		var current := _current_actor_text(state, seat_name)
-		if current != "":
-			summary_parts.append(current)
 		var landlord_need := int(state.get("landlordWinNeed", 0))
 		var farmer_need := int(state.get("farmerWinNeed", 0))
 		if landlord_need > 0:
@@ -79,22 +75,22 @@ static func render_overview(
 	var status_label: Label = lines[0]
 	status_label.text = " · ".join(summary_parts)
 	status_label.tooltip_text = status_label.text
-	status_label.custom_minimum_size.x = 86 if phase == "waiting" else 335
+	status_label.custom_minimum_size.x = 86
 
 
-static func _current_actor_text(state: Dictionary, seat_name: Callable) -> String:
+static func current_actor_text(state: Dictionary, seat_name: Callable) -> String:
 	if state.get("turnSeat") != null:
-		return "当前：%s 出牌" % str(seat_name.call(int(state["turnSeat"])))
+		return "%s 出牌" % str(seat_name.call(int(state["turnSeat"])))
 	if state.get("bidTurnSeat") != null:
-		return "当前：%s 叫分" % str(seat_name.call(int(state["bidTurnSeat"])))
+		return "%s 叫分" % str(seat_name.call(int(state["bidTurnSeat"])))
 	if state.get("pendingAssignmentSeat") != null:
-		return "当前：%s 指定地主" % str(seat_name.call(int(state["pendingAssignmentSeat"])))
+		return "%s 指定地主" % str(seat_name.call(int(state["pendingAssignmentSeat"])))
 	var phase := str(state.get("phase", ""))
 	match phase:
 		"landlordCardSelection":
-			return "当前：地主选牌"
+			return "地主选牌"
 		"postLandlordDecision":
-			return "当前：加倍/明牌询问"
+			return "加倍 / 明牌"
 		"firstPlayerSelection":
-			return "当前：决定先手"
+			return "决定先手"
 	return ""

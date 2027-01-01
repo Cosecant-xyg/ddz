@@ -4,6 +4,7 @@ extends RefCounted
 ## 本模块不依赖传输层、广播信号或服务器计时器。GameServer 门面负责根据返回的
 ## 效果标记刷新 runtime、广播状态，并在主机关房/空房时删除房间。
 
+const AvatarPreference = preload("res://scripts/core/avatar_preference.gd")
 const Room = preload("res://scripts/room/room.gd")
 const RoomMembership = preload("res://scripts/server/room_membership.gd")
 const AutoPlayController = preload("res://scripts/server/auto_play_controller.gd")
@@ -60,6 +61,15 @@ static func join(
 	)
 	if not bool(membership.get("ok", false)):
 		return membership
+	if body.has("avatar"):
+		var avatar := str(body["avatar"])
+		room.players[player_id]["avatar"] = avatar
+		if not avatar.is_empty() and not bool(membership.get("reconnected", false)):
+			room.players[player_id]["isDemonPrincess"] = false
+	var avatar_mode := str(body.get("avatarMode", ""))
+	if avatar_mode in AvatarPreference.MODES:
+		var has_avatar := not str(room.players[player_id].get("avatar", "")).is_empty()
+		room.players[player_id]["isDemonPrincess"] = AvatarPreference.uses_witch(avatar_mode, room.hostId == player_id, has_avatar)
 	return {
 		"ok": true,
 		"room": room,
@@ -103,6 +113,10 @@ static func watch_room(
 	if not bool(request.get("ok", false)):
 		return request
 	var pending := bool(request.get("spectatorPending", false))
+	room.spectatorProfiles[spectator_id] = {
+		"name": RoomMembership.normalize_name(body.get("name", "观众")),
+		"avatar": str(body.get("avatar", "")),
+	}
 	return {
 		"ok": true,
 		"room": room,

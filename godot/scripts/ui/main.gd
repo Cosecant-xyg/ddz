@@ -12,6 +12,7 @@ const TableMatchState = preload("res://scripts/ui/table_match_state.gd")
 const AudioSettingsStore = preload("res://scripts/ui/audio_settings_store.gd")
 const OutOfMatchResourceStore = preload("res://scripts/ui/out_of_match_resource_store.gd")
 
+const PAGE_TRANSITION_SECONDS := 0.24
 const DEFAULT_PORT := 27960
 const DEFAULT_HOST := "127.0.0.1"
 
@@ -41,6 +42,10 @@ var _replay_archive: Dictionary = {}
 var _live_state: Dictionary = {}
 var _replay_step := 0
 var _replay_viewer_seat := -1
+var _page_transition: Tween
+var _transition_resources: Control
+var _transition_target: Control
+var _transition_content: Control
 
 
 func _ready() -> void:
@@ -86,6 +91,10 @@ func _ready() -> void:
 	house_client = GameClient.new()
 	add_child(house_client)
 	house_client.connected_to_server.connect(_flush_house_requests)
+	house_client.connection_failed.connect(_on_house_connection_failed)
+	house_client.disconnected_from_server.connect(
+		func() -> void: _on_house_connection_failed("与牌室服务器的连接已断开。")
+	)
 	house_client.house_result.connect(func(action: String, result: Dictionary) -> void: lobby.handle_house_result(action, result))
 	house_client.house_error.connect(func(action: String, message: String) -> void: lobby.handle_house_error(action, message))
 	lobby.restore_saved_house_login()
@@ -136,8 +145,7 @@ func open_replay_archive(archive: Dictionary) -> void:
 	_replay_archive = TableMatchState.prepare_archive(archive)
 	_replay_step = 0
 	_replay_viewer_seat = _first_archive_seat(archive)
-	lobby.visible = false
-	table_screen.visible = true
+	_show_table(true)
 	var overlay := ReplayModal.new()
 	overlay.name = "ReplayControls"
 	overlay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -166,8 +174,7 @@ func close_replay_archive() -> void:
 	_replay_archive = {}
 	_replay_step = 0
 	_replay_viewer_seat = -1
-	table_screen.visible = not _live_state.is_empty()
-	lobby.visible = not table_screen.visible
+	_show_table(not _live_state.is_empty())
 	if table_screen.visible:
 		table_screen.update_state(_live_state)
 	else:
@@ -203,17 +210,27 @@ func _on_house_scope_changed(enabled: bool, house_id: String) -> void:
 
 func _on_house_server_request(action: String, body: Dictionary) -> void:
 	var endpoint: Dictionary = lobby.house_server_endpoint()
-	if house_client.server_peer != null and house_client.server_peer.is_active():
-		house_client.send_house_request(action, body)
+	if endpoint == _house_client_endpoint and house_client.connection != null:
+		if not house_client.send_house_request(action, body):
+			_house_request_queue.append({"action": action, "body": body})
 		return
+	_house_request_queue.clear()
 	var error: Error = house_client.connect_service(str(endpoint.get("host", DEFAULT_HOST)), int(endpoint.get("port", DEFAULT_PORT)))
 	if error != OK:
 		lobby.handle_house_error(action, "无法连接牌室服务器：%s" % error_string(error))
 		return
+	_house_client_endpoint = endpoint
 	_house_request_queue.append({"action": action, "body": body})
 
 
+var _house_client_endpoint: Dictionary = {}
 var _house_request_queue: Array[Dictionary] = []
+
+
+func _on_house_connection_failed(message: String) -> void:
+	_house_client_endpoint.clear()
+	_house_request_queue.clear()
+	lobby.handle_house_error("connection", message)
 
 
 func _flush_house_requests() -> void:
@@ -273,9 +290,9 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 		_last_host = "127.0.0.1"
 
 	table_screen.experimental_ai = body.get("experimentalAI", [])
-	table_screen.visible = false
-	lobby.visible = true
+	_show_table(false, false)
 	var connect_error: Error
+	var profile_token: String = lobby.house_profile_token_for(_last_host, _last_port)
 	if watch:
 		var watch_body := {
 			"roomCode": str(body.get("roomCode", "")),
@@ -284,6 +301,8 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 			"scope": str(body.get("scope", "standalone")),
 			"houseId": str(body.get("houseId", "")),
 		}
+		if not profile_token.is_empty():
+			watch_body["houseSessionToken"] = profile_token
 		connect_error = client.connect_watch(_last_host, _last_port, watch_body)
 	else:
 		var resources := OutOfMatchResourceStore.load_resources(
@@ -294,6 +313,7 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 			"name": _player_name,
 			"playerId": _player_id,
 			"sessionToken": _session_token,
+			"avatarMode": ArtAssetStore.avatar_mode(),
 			"mode": str(body.get("mode", "classic3")),
 			"testMode": bool(body.get("testMode", false)),
 			"debug": bool(body.get("debug", false)),
@@ -302,6 +322,8 @@ func _on_lobby_submit(body: Dictionary, host_local: bool) -> void:
 			"charm": int(resources.get("charm", 0)),
 			"beans": int(resources.get("beans", 0)),
 		}
+		if not profile_token.is_empty():
+			join_body["houseSessionToken"] = profile_token
 		connect_error = client.connect_to(_last_host, _last_port, join_body)
 	if connect_error != OK:
 		lobby.set_status("无法连接 %s:%d：%s" % [_last_host, _last_port, error_string(connect_error)], true)
@@ -437,18 +459,14 @@ func _on_joined(payload: Dictionary) -> void:
 		_session_token = str(payload.get("sessionToken", _session_token))
 		_save_identity()
 		_lobby_settings.close()
-		lobby.visible = false
-		table_screen.visible = true
+		_show_table(true)
 		table_screen.update_state(payload.get("state", {}))
-		table_screen.set_status_line("已进入房间 %s，座位 %d" % [
-			room_code, int(payload.get("seat", 0)) + 1,
-		])
+		table_screen.set_status_line("")
 		return
 	if pending:
 		_spectator_waiting = true
 		_live_state = {}
-		lobby.visible = true
-		table_screen.visible = false
+		_show_table(false)
 		lobby.set_status("已申请观战房间 %s，等待房内玩家同意" % room_code)
 		return
 	if approved_watch:
@@ -456,10 +474,9 @@ func _on_joined(payload: Dictionary) -> void:
 		_viewer_id = str(payload.get("viewerId", _viewer_id))
 		_live_state = {}
 		_lobby_settings.close()
-		lobby.visible = false
-		table_screen.visible = true
+		_show_table(true)
 		table_screen.update_state(payload.get("state", {}))
-		table_screen.set_status_line("已进入房间 %s，正在观战对局" % room_code)
+		table_screen.set_status_line("")
 
 
 func _on_state(state: Dictionary) -> void:
@@ -474,8 +491,7 @@ func _on_state(state: Dictionary) -> void:
 		if str(state.get("viewerRole", "")) == "spectator" or bool(state.get("isSpectator", false)):
 			_spectator_waiting = false
 			_lobby_settings.close()
-			lobby.visible = false
-			table_screen.visible = true
+			_show_table(true)
 			_live_state = {}
 		else:
 			return
@@ -531,13 +547,76 @@ func _back_to_lobby(message: String, is_error: bool) -> void:
 	_live_state = {}
 	close_replay_archive()
 	table_screen.close_modal()
-	table_screen.visible = false
+	_show_table(false)
 	table_screen.get_play_voice().reset_session()
-	lobby.visible = true
 	lobby.refresh_resources()
 	lobby.set_status(message, is_error)
 	if local_server != null:
 		local_server.stop()
+
+
+func _show_table(show_table: bool, animate: bool = true) -> void:
+	var incoming: Control = table_screen if show_table else lobby
+	var outgoing: Control = lobby if show_table else table_screen
+	if incoming.visible and not outgoing.visible and animate:
+		return
+	var source: Control = lobby.get_resource_bar() if show_table else table_screen.get_top_bar().get_resource_bar()
+	var target: Control = table_screen.get_top_bar().get_resource_bar() if show_table else lobby.get_resource_bar()
+	var previous_rect := source.get_global_rect()
+	if is_instance_valid(_transition_resources):
+		# A quick reversal starts from the animated position on screen.
+		previous_rect = Rect2(_transition_resources.global_position, _transition_resources.size * _transition_resources.scale)
+	_finish_page_transition()
+	var smooth := animate and DisplayServer.get_name() != "headless" and source.is_visible_in_tree() \
+		and previous_rect.has_area()
+	if smooth:
+		# Keep real pages and network state synchronous. Only the flying copy draws over them.
+		var copy := source.duplicate(0) as Control
+		copy.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		copy.theme = outgoing.theme
+		copy.z_index = 25
+		add_child(copy)
+		copy.size = source.size
+		copy.global_position = previous_rect.position
+		copy.scale = previous_rect.size / copy.size
+		_transition_resources = copy
+		_transition_target = target
+		_transition_target.modulate.a = 0.0
+		_transition_content = incoming.get_node("PageMargin")
+		_transition_content.modulate.a = 0.38
+	outgoing.hide()
+	incoming.show()
+	if not smooth:
+		return
+	_page_transition = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_page_transition.tween_method(_advance_page_transition.bind(previous_rect), 0.0, 1.0, PAGE_TRANSITION_SECONDS)
+	_page_transition.finished.connect(_finish_page_transition)
+
+
+func _advance_page_transition(progress: float, start: Rect2) -> void:
+	var destination := _transition_target.get_global_rect()
+	_transition_resources.global_position = start.position.lerp(destination.position, progress)
+	_transition_resources.scale = start.size.lerp(destination.size, progress) / _transition_resources.size
+	_transition_content.modulate.a = lerpf(0.38, 1.0, progress)
+	var settle := smoothstep(0.72, 1.0, progress)
+	_transition_resources.modulate.a = 1.0 - settle
+	_transition_target.modulate.a = settle
+
+
+func _finish_page_transition() -> void:
+	if _page_transition != null and _page_transition.is_running():
+		_page_transition.kill()
+	_page_transition = null
+	if is_instance_valid(_transition_resources):
+		_transition_resources.hide()
+		_transition_resources.queue_free()
+	if is_instance_valid(_transition_target):
+		_transition_target.modulate.a = 1.0
+	if is_instance_valid(_transition_content):
+		_transition_content.modulate.a = 1.0
+	_transition_resources = null
+	_transition_target = null
+	_transition_content = null
 
 
 func _ping_if_connected() -> void:

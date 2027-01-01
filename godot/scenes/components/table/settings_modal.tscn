@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/components/settings_modal.gd" id="1_settings"]
 
@@ -6,22 +6,15 @@
 
 [ext_resource type="PackedScene" path="res://scenes/components/table/about_settings.tscn" id="3_about"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_system_page"]
-bg_color = Color(0, 0, 0, 0)
-content_margin_left = 14.0
-content_margin_right = 14.0
-content_margin_top = 14.0
-content_margin_bottom = 14.0
-
 [node name="SettingsModal" type="VBoxContainer"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 12
+size_flags_vertical = 3
+theme_override_constants/separation = 8
 script = ExtResource("1_settings")
 
 [node name="SettingsTabs" type="TabContainer" parent="."]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 390)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
@@ -31,7 +24,7 @@ theme_type_variation = &"SettingsTabs"
 layout_mode = 2
 theme_override_constants/margin_left = 14
 theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 14
+theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 14
 
 [node name="SystemScroll" type="ScrollContainer" parent="SettingsTabs/SystemSettings"]
@@ -40,27 +33,32 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="SystemBox" type="VBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll"]
+[node name="ContentMargin" type="MarginContainer" parent="SettingsTabs/SystemSettings/SystemScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 12
+theme_override_constants/margin_right = 16
 
-[node name="LatencyRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox"]
+[node name="SystemBox" type="VBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
-[node name="LatencyHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox/LatencyRow"]
+[node name="LatencyRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="LatencyHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/LatencyRow"]
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 15
 text = "当前网络延迟"
 
-[node name="LatencySpacer" type="Control" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox/LatencyRow"]
+[node name="LatencySpacer" type="Control" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/LatencyRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="LatencyValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox/LatencyRow"]
+[node name="LatencyValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/LatencyRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
@@ -69,23 +67,24 @@ theme_override_font_sizes/font_size = 15
 text = "延迟 --"
 horizontal_alignment = 2
 
-[node name="LatencySeparator" type="HSeparator" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox"]
+[node name="LatencySeparator" type="HSeparator" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox"]
 layout_mode = 2
 
-[node name="VolumeHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox"]
-layout_mode = 2
-theme_type_variation = &"TableLabel"
-theme_override_font_sizes/font_size = 16
-text = "叫分和出牌语音"
-
-[node name="VolumeRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox"]
+[node name="VolumeRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
-[node name="VolumeSlider" type="HSlider" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox/VolumeRow"]
+[node name="VolumeHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/VolumeRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 15
+text = "叫分和出牌语音"
+
+[node name="VolumeSlider" type="HSlider" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/VolumeRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -95,29 +94,30 @@ step = 1.0
 value = 80.0
 scrollable = false
 
-[node name="VolumeValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox/VolumeRow"]
+[node name="VolumeValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/VolumeRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 0)
+custom_minimum_size = Vector2(50, 0)
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 16
 text = "80%"
 horizontal_alignment = 2
 
-[node name="EffectsHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox"]
-layout_mode = 2
-theme_type_variation = &"TableLabel"
-theme_override_font_sizes/font_size = 16
-text = "落牌和礼物音效"
-
-[node name="EffectsRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox"]
+[node name="EffectsRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
-[node name="EffectsSlider" type="HSlider" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox/EffectsRow"]
+[node name="EffectsHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/EffectsRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 15
+text = "落牌和礼物音效"
+
+[node name="EffectsSlider" type="HSlider" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/EffectsRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -127,29 +127,30 @@ step = 1.0
 value = 55.0
 scrollable = false
 
-[node name="EffectsValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox/EffectsRow"]
+[node name="EffectsValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/EffectsRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 0)
+custom_minimum_size = Vector2(50, 0)
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 16
 text = "55%"
 horizontal_alignment = 2
 
-[node name="MusicHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox"]
-layout_mode = 2
-theme_type_variation = &"TableLabel"
-theme_override_font_sizes/font_size = 16
-text = "背景音乐音量"
-
-[node name="MusicRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox"]
+[node name="MusicRow" type="HBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
-[node name="MusicVolumeSlider" type="HSlider" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox/MusicRow"]
+[node name="MusicHeading" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/MusicRow"]
+custom_minimum_size = Vector2(140, 0)
+layout_mode = 2
+theme_type_variation = &"TableLabel"
+theme_override_font_sizes/font_size = 15
+text = "背景音乐音量"
+
+[node name="MusicVolumeSlider" type="HSlider" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/MusicRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 4
@@ -159,29 +160,29 @@ step = 1.0
 value = 20.0
 scrollable = false
 
-[node name="MusicVolumeValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox/MusicRow"]
+[node name="MusicVolumeValueLabel" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/MusicRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(56, 0)
+custom_minimum_size = Vector2(50, 0)
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 16
 text = "20%"
 horizontal_alignment = 2
 
-[node name="VolumeHint" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox"]
+[node name="VolumeHint" type="Label" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox"]
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 12
-text = "三项音量分别调节并自动保存，调至 0% 可静音。"
+text = "音量自动保存，0% 为静音。"
 autowrap_mode = 3
 
-[node name="TestPanel" type="PanelContainer" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox"]
+[node name="TestPanel" type="PanelContainer" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 theme_type_variation = &"TableInfoPanel"
 
-[node name="TestBox" type="VBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll/SystemBox/TestPanel"]
+[node name="TestBox" type="VBoxContainer" parent="SettingsTabs/SystemSettings/SystemScroll/ContentMargin/SystemBox/TestPanel"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
@@ -191,7 +192,7 @@ visible = false
 layout_mode = 2
 theme_override_constants/margin_left = 14
 theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 14
+theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 14
 
 [node name="OperationScroll" type="ScrollContainer" parent="SettingsTabs/OperationSettings"]
@@ -200,27 +201,25 @@ size_flags_horizontal = 3
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="OperationBox" type="VBoxContainer" parent="SettingsTabs/OperationSettings/OperationScroll"]
+[node name="ContentMargin" type="MarginContainer" parent="SettingsTabs/OperationSettings/OperationScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 14
+theme_override_constants/margin_right = 16
 
-[node name="AutoHintCheck" type="Button" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="OperationBox" type="VBoxContainer" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="AutoHintCheck" type="Button" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
 unique_name_in_owner = true
 layout_mode = 2
 toggle_mode = true
 theme_type_variation = &"TableToggleButton"
 tooltip_text = "轮到你出牌时自动选中推荐牌（不会自动出牌）"
-text = "出牌时自动选中推荐牌（不会自动出牌）"
+text = "自动选中推荐牌"
 
-[node name="AutoHintHint" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
-layout_mode = 2
-theme_type_variation = &"TableLabel"
-theme_override_font_sizes/font_size = 12
-text = "开启后，每次轮到你出牌时自动请求并选中推荐牌；只会选牌，不会替你出牌。"
-autowrap_mode = 3
-
-[node name="ShowHandToSpectatorsCheck" type="Button" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="ShowHandToSpectatorsCheck" type="Button" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
 unique_name_in_owner = true
 layout_mode = 2
 toggle_mode = true
@@ -228,48 +227,82 @@ theme_type_variation = &"TableToggleButton"
 text = "允许观战者查看我的手牌"
 tooltip_text = "开启后，观战者悬停你的头像或切换到你的视角时可以看到牌面"
 
-[node name="ShowHandToSpectatorsHint" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="ExperimentalSeatLayoutCheck" type="Button" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"TableLabel"
-theme_override_font_sizes/font_size = 12
-text = "AI 默认向观战者展示手牌；真人默认隐藏，开启后观战可查看。"
-autowrap_mode = 3
+toggle_mode = true
+theme_type_variation = &"TableToggleButton"
+text = "实验性座位布局"
+tooltip_text = "只影响本机的牌桌和观战视角，切换后立即生效"
 
-[node name="ReplayHeading" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="AvatarModeRow" type="HBoxContainer" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
 layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="AvatarModeHeading" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox/AvatarModeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"TableLabel"
+text = "我的头像"
+
+[node name="AvatarModeOption" type="OptionButton" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox/AvatarModeRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableOptionButton"
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.25
+tooltip_text = "选择其他玩家在牌桌上看到的头像。普通头像优先使用已上传的图片。"
+item_count = 3
+selected = 0
+popup/item_0/text = "自动"
+popup/item_0/id = 0
+popup/item_1/text = "普通头像"
+popup/item_1/id = 1
+popup/item_2/text = "魔女动效"
+popup/item_2/id = 2
+
+[node name="ReplayRow" type="HBoxContainer" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ReplayHeading" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox/ReplayRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 16
 text = "本地牌谱保留"
 
-[node name="ReplayLimitOption" type="OptionButton" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="ReplayLimitOption" type="OptionButton" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox/ReplayRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"TableOptionButton"
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.25
 
-[node name="ReplayHint" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="ReplayHint" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 12
 text = "设置客户端按房间保留的最近牌谱数量，收藏局不会被裁剪。"
 autowrap_mode = 3
 
-[node name="Separator" type="HSeparator" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="Separator" type="HSeparator" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
 layout_mode = 2
 
-[node name="DragHeading" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="DragHeading" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 16
 text = "滑过选牌"
 
-[node name="DragHint" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="DragHint" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 13
 text = "按住鼠标左键滑过手牌，可连续选择多张牌；从已选中的牌开始滑动时会连续取消选择。"
 autowrap_mode = 3
 
-[node name="InvertNameEmphasis" type="Button" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="InvertNameEmphasis" type="Button" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
 unique_name_in_owner = true
 layout_mode = 2
 toggle_mode = true
@@ -277,17 +310,24 @@ theme_type_variation = &"TableToggleButton"
 text = "反转友敌名字强调色"
 tooltip_text = "默认强调队友名字，勾选后改为强调对手名字"
 
-[node name="HandDisplayHeading" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="HandDisplayRow" type="HBoxContainer" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
 layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HandDisplayHeading" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox/HandDisplayRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 16
 text = "手牌显示方式"
 
-[node name="HandDisplayOption" type="OptionButton" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="HandDisplayOption" type="OptionButton" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox/HandDisplayRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 theme_type_variation = &"TableOptionButton"
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.25
 text = "普通排列"
 item_count = 4
 popup/item_0/text = "普通排列"
@@ -300,7 +340,7 @@ popup/item_2/text = "按点数合并（xN）"
 popup/item_2/id = 2
 popup/item_2/metadata = "grouped"
 
-[node name="HandDisplayHint" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/OperationBox"]
+[node name="HandDisplayHint" type="Label" parent="SettingsTabs/OperationSettings/OperationScroll/ContentMargin/OperationBox"]
 layout_mode = 2
 theme_type_variation = &"TableLabel"
 theme_override_font_sizes/font_size = 12
@@ -312,20 +352,40 @@ visible = false
 layout_mode = 2
 theme_override_constants/margin_left = 14
 theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 14
+theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 14
 
-[node name="AppearanceSettings" parent="SettingsTabs/ArtSettings" instance=ExtResource("2_appearance")]
+[node name="ArtScroll" type="ScrollContainer" parent="SettingsTabs/ArtSettings"]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="ContentMargin" type="MarginContainer" parent="SettingsTabs/ArtSettings/ArtScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_right = 16
+
+[node name="AppearanceSettings" parent="SettingsTabs/ArtSettings/ArtScroll/ContentMargin" instance=ExtResource("2_appearance")]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="AboutSettings" type="MarginContainer" parent="SettingsTabs"]
 visible = false
 layout_mode = 2
 theme_override_constants/margin_left = 14
 theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 14
+theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 14
 
-[node name="AboutContent" parent="SettingsTabs/AboutSettings" instance=ExtResource("3_about")]
+[node name="AboutScroll" type="ScrollContainer" parent="SettingsTabs/AboutSettings"]
 layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="ContentMargin" type="MarginContainer" parent="SettingsTabs/AboutSettings/AboutScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_right = 16
+
+[node name="AboutContent" parent="SettingsTabs/AboutSettings/AboutScroll/ContentMargin" instance=ExtResource("3_about")]
+layout_mode = 2
+size_flags_horizontal = 3

@@ -8,7 +8,26 @@
 
 **控件强调色** 专指当前美术包的 `table_ui.accent` 与 `table_ui.accent_opacity` 合成的背景色。通过 `ArtManifest.palette_color(pack, "accent")` 读取。普通控件底色对应 `table_ui.surface` 与 `table_ui.surface_opacity`。开关选项统一使用 `Button` 的 `toggle_mode` 和 `TableToggleButton`。选中及选中悬停时以控件强调色填充，文字按底色选取对比色。切换主题时跟随主题刷新。用户名等文字专用的 `UiTheme.table_accent_color()` 会强制不透明，控件背景应保留美术包透明度。
 
-## 当前版本 0.3.0-alpha
+## 当前版本 v0.4.0-alpha
+
+- 欢乐豆和魅力名称与数值使用强调底色的对比文字，桃花和冬日主题均显示为白色。大厅与牌桌统一顶栏最低高度，页面切换时资源条平滑移动和缩放。 核心、UI、ENet 均通过。包内 PCK 的 1366×768 图形验收覆盖两套主题、进出房、快速切换、侧栏和设置弹窗。三端发布包通过 SHA-256 校验。
+
+- 进房不再重复显示房号提示。可在「设置 → 操作设置」中开启实验性座位布局，默认关闭，即时应用于本机的牌桌与观战视角。
+- 牌室启动时对保存的服务器端点尝试恢复账号会话，登出清理本机账号状态并请求服务端注销。账号切换时用服务器返回的 salt 通过现有登录证明流程验证密码。
+
+- 出牌区共用底板显示出牌者、牌面、牌型与倒计时。行动席位使用主题粗色带和实底状态标记。取消底部重复手牌摘要，提示和错误改为手牌上方短时消息。默认只显示本局 AI 托管，开启后显示跨局托管。
+
+- 设置页正文右侧留出 16px 滚动条间距。牌桌文字从实际底板取黑白对比色，阵营强调色不足时用加粗区分。3～12 人桌沿用顶部横排和两侧席位，调整间距和留白。展开侧栏后仍以剩余空间为中心。移除叠在主题桌布上的固定装饰边框。
+
+- 大厅固定标题和导航，牌谱独立弹窗，牌室独立内容页，服务器参数和本机开服收在展开区。设置按项对齐，页签内各自滚动，音量滑块和滚动条复用主题样式。牌桌用行动席位边框和中央倒计时标明轮次，结算摘要可打开计分明细。 核心、UI、ENet 均通过。Linux 发布包通过图形点击启动，并用包内 PCK 验证长牌谱、音量拖动、计分榜，以及 1280×800、1366×768、1600×900 的 3 人与 12 人桌。三端产物通过 SHA-256 校验。
+- 牌桌、结算、计分榜及礼物浮层的数值标签从绝对值 100 万起用科学计数法。席位和计分榜可悬停看完整十进制积分，导出沿用完整十进制格式。
+
+- 设置的「操作设置 → 我的头像」提供自动、普通头像与魔女动效三种模式。所有真人可切换并保存本机偏好，同桌实时同步选择。普通头像优先显示账号图片，每个魔女席位独立播放头像动作。核心、UI、ENet 回归通过。使用最终 AppImage 内的 PCK 在 1366×768 图形窗口验收非房主设置、两位魔女同桌及恢复账号头像。三端产物通过 SHA-256 校验。
+
+- 登录牌室后可上传或清除账号头像。客户端把 PNG、JPEG 或 WebP 居中裁剪为 48×48，服务端校验定长像素数据并持久化到当前账号。加入同一服务器的牌桌或进入观战时读取该资料。
+- 房内顶栏显示在线观战人数。实时观战界面在被观看的席位旁显示观众头像和昵称，每个席位最多展示两位，其余以「+人数」折叠，悬停可查看完整名单。申请获批、切换视角、离开及断线后同步名单。
+- 核心、UI、ENet 三套无头回归通过。新增覆盖头像上传校验、清除、持久化、席位与观众头像下发、待审批隔离和观战切换/退出同步。
+- Linux AppImage 图形启动通过。使用最终 AppImage 内的 PCK 在 1366×768 图形窗口点击连接牌室和上传按钮，验证头像保存及预览，并验证观战人数、席位旁的视角标签和超量折叠。最终 PCK 的 12 人桌在 1280×800、1366×768、1600×900 下模拟 20 位观众，标签与席位及中央牌区均无重叠。Linux、Windows、Android 产物均通过 SHA-256 校验。
 
 最近修复（2026-12-30）
 
@@ -82,7 +101,7 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 - 对局中可右键其他玩家或 AI，选择臭鸡蛋、烂番茄、鲜花、白银、黄金或钻石。服务器校验并转移积分后，全房可见礼物沿弧线飞到对应席位。鸡蛋溅出蛋黄，番茄溅出果汁和籽，鲜花绽放，金银元宝弹起散出硬币，钻石闪光并散出碎晶。沿用原有价格和积分规则。
 - 房主可选经典、战术或在大厅启用的 V3、V4 补齐空位。经典AI 保留原出牌策略与权重。战术AI 结合下家阵营、公开余牌及接完概率拦截或让牌，并规划短手、推演三人和六人残局。空位卡片、托管、提示和超时保持原策略。
 - 参考 [PerfectDou](https://proceedings.neurips.cc/paper_files/paper/2022/file/e26f31de8b13ec569bf507e6ae2cd952-Paper-Conference.pdf) 的剩余手数和阵营协作、[DeltaDou](https://www.ijcai.org/Proceedings/2019/0176.pdf) 的未知手牌推断与前瞻、[DouZero+](https://arxiv.org/abs/2204.02558) 的对手建模。以项目原有候选、评分和采样推演实现，未下载模型或复现论文训练。
-- AI 昵称加入时随机分配，同一房间内不重复。旧客户端发出的手动改名请求会被服务端拒绝。房主左键点击自己的头像，可在魔女与默认头像之间切换，重连保留选择。
+- AI 昵称加入时随机分配，同一房间内不重复。旧客户端发出的手动改名请求会被服务端拒绝。真人可在设置或自己的头像信息中切换魔女与普通头像，自动重连保留当前显示方式。
 - 多人局有人出完但尚未分胜负时，其他人可以接最后一手。全过后，出完者之后第一位仍有手牌的人先出。战术AI 优先自己接完。六人双地主、农民须走两家时，首个农民走完，紧接的地主一般过牌等领出。若先手会交给另一名农民，地主优先用普通牌抢回，临近输牌才考虑交炸或拆炸。农民会让有利的先手留在己方，也可接已走队友的牌阻止地主先出。胜利门槛按本局名额判断。
 - AI 机器人、AI 托管、出牌提示和跨局保留托管；提示按正常斗地主语义判断当前手牌能否压过桌面牌，能压时自动选出一组合法牌，要不起时清空选牌并显示“提示：要不起”，不会被 AI 的战略性过牌影响。连续点击“提示”会在服务端排好序的全部合法候选间循环，文案显示“提示 1/N”并提示可继续切换。三张领出时优先带最小的附件，按附件点数从小到大轮换；同一点数可成对时优先三带对，否则提示三带一，只有没有可带牌时才提示三不带。领出时优先完整牌组和自然结构，拆三张、拆炸弹会被显著惩罚。托管开关会发送明确的目标状态。机器人每手动作默认间隔 1.5 秒，且一次 tick 不会连续推进多手，便于玩家看清出牌。
 - 服务端权威 30 秒出牌限时：真人进入出牌回合后开始计时；跟牌超时自动“不要”，首家超时自动打出一手合法牌，并复用提示候选的同套排序，避免超时自动拆掉完整三张或炸弹。聊天、广播、提示、托管预览和重连都不会重置当前回合倒计时；只有实际行动座位变化才重新获得完整 30 秒。AI 机器人仍按 1.5 秒节奏行动，不占用真人超时窗口。
@@ -113,9 +132,9 @@ MFL 是一款面向桌面端的多人数斗地主，在经典三人规则骨架�
 
 - `scenes/main.tscn` 是入口场景，直接实例化大厅与牌桌。
 - `scenes/lobby.tscn` 是大厅：左侧品牌与说明，右侧昵称、房间、模式、测试/调试和网络配置。
-- `scenes/table.tscn` 是牌桌：全屏 `TextureRect` 使用 `art/background/background.png` 粉色云朵圆角桌布（保持比例铺满），其上方、界面下方叠加鼠标穿透的 `BackgroundPetals` 随机花絮层；顶栏按内容定宽并居中，保留房间+局号、可点击模式入口（点击打开规则）、阶段徽标、一行关键状态、设置和退出，正常状态不再显示网络延迟；左右侧栏开局默认折叠为 34px 宽的把手，展开后以覆盖式抽屉浮在牌桌之上、不挤压牌桌并显示轻量 `RailScrim`，左右抽屉互斥，可用遮罩或 Escape 收起。左栏只含记牌器；右栏 `InfoTabs` 为历史记录/聊天/计分榜三页，计分榜内置“导出本局记录”按钮且仅在本局结束后启用。底部手牌区自上而下是居中操作按钮（房主在等待/结束时为“开始游戏/开始下一局”，非房主为“准备/取消准备”）、水平居中的手牌、最底部 `HandHint`/托管预览信息栏与按需显示的 `TipLabel`。中央牌桌按当前模式人数把席位沿“左侧上升 → 顶部横排 → 右侧下降”的圆角矩形 U 形路径均匀排布，本家固定在下方中央；非本家座位按本家视角沿 U 形展开。每个已入座席位卡片左侧显示模块化方形线描默认头像，头像下方显示当前积分，右侧就地显示昵称、地主/农民、AI/离线、剩余牌数和状态，地主席位和当前行动席位使用强调底色，地主保留徽章，当前行动席位显示对应状态文字。右键头像打开紧凑个人信息浮层和横向滚动送礼栏。`TableRing` 只绘制柔和的圆角矩形内边框，不再用深绿色椭圆遮盖背景；U 形路径优先使用 `TableArea` 的可用宽高并受席位卡片尺寸约束，本家位于底部中央、其余席位留在牌桌范围内。中央 `FeltPanel` 采用奶白浅粉半透明圆角面板，宽高设有上限，公共长牌型通过缩小牌面并使用负间距紧凑重叠，不能无限撑宽遮挡席位。本局结算独立为 `TableArea/SettlementOverlay`，通过 `CenterContainer + ElevatedPanel` 在牌桌内紧凑居中显示，标题栏关闭按钮使用高对比深玫瑰文字，面板出现 10 秒后自动关闭，手动关闭或自动关闭后同一局不会重复弹出，多人数分数按网格换行，不使用全屏遮罩。右键头像打开的个人信息浮层可用左键点击面板外或 Escape 关闭，内部按钮和滚动送礼栏保持正常点击。
+- `scenes/table.tscn` 是牌桌：全屏 `TextureRect` 使用 `art/background/background.png` 粉色云朵圆角桌布（保持比例铺满），其上方、界面下方叠加鼠标穿透的 `BackgroundPetals` 随机花絮层；顶栏按内容定宽并居中，保留房间+局号、可点击模式入口（点击打开规则）、阶段徽标、一行关键状态、设置和退出，正常状态不再显示网络延迟；左右侧栏开局默认折叠为 34px 宽的把手，展开后以覆盖式抽屉浮在牌桌之上、不挤压牌桌并显示轻量 `RailScrim`，左右抽屉互斥，可用遮罩或 Escape 收起。左栏只含记牌器；右栏 `InfoTabs` 为历史记录/聊天/计分榜三页，计分榜内置“导出本局记录”按钮且仅在本局结束后启用。底部手牌区自上而下是居中操作按钮（房主在等待/结束时为“开始游戏/开始下一局”，非房主为“准备/取消准备”）、水平居中的手牌、最底部 `HandHint`/托管预览信息栏与按需显示的 `TipLabel`。中央牌桌按人数分配顶部和两翼席位，本家固定在可用区域下方中央，其他席位随视角旋转。每个已入座席位卡片左侧显示模块化方形线描默认头像，右侧显示昵称、地主/农民、AI/离线、剩余牌数、积分和状态，地主席位和当前行动席位使用强调底色，地主保留徽章，当前行动席位显示对应状态文字。右键头像打开紧凑个人信息浮层和横向滚动送礼栏。出牌区以主题实色状态栏承载出牌玩家和倒计时，公共牌使用透明底区，长牌型通过缩小牌面和负间距控制宽度。本局结算独立为 `TableArea/SettlementOverlay`，通过 `CenterContainer + ElevatedPanel` 在牌桌内紧凑居中显示，标题栏关闭按钮使用高对比深玫瑰文字，面板出现 10 秒后自动关闭，手动关闭或自动关闭后同一局不会重复弹出，多人数分数按网格换行，不使用全屏遮罩。右键头像打开的个人信息浮层可用左键点击面板外或 Escape 关闭，内部按钮和滚动送礼栏保持正常点击。
 - `scenes/components/table/history_panel.tscn`、`chat_panel.tscn`、`counter_panel.tscn`，第二阶段的 `top_bar_panel.tscn`、`table_board.tscn`、`left_rail_panel.tscn`、`right_rail_panel.tscn`、`hand_panel.tscn`，以及第三阶段的 `modal_layer.tscn`、`rules_modal.tscn`、`scoreboard_modal.tscn`、`export_dialog.tscn`、`gift_popup.tscn`、`play_voice.tscn`、`settings_modal.tscn`、`spectator_bar.tscn`、`spectator_policy_controls.tscn` 都是牌桌的独立组件子场景，已在 `table.tscn` 中以实例组合。`table.gd` 只持有组合根节点 `%TopBar`、`%TableBoard`、`%RailScrim`、`%LeftRail`、`%RightRail`、`%HandPanel`、`%ModalLayer`、`%GiftPopup`、`%ExportDialog`、`%PlayVoice`（以及组件 getter），不穿透访问其内部子节点；顶栏、侧栏、牌桌和手牌区分别通过事件信号向父场景提交意图，历史/聊天/记牌器状态封装在各自组件内。
-- 固定布局、尺寸、间距和视觉样式已经迁移到场景和 `ui_theme.gd`；脚本不再从空白节点开始拼整页。牌桌的动态区域进一步按职责拆分：`round_table_layout.gd` 负责纯几何计算，`seat_panel_factory.gd` 负责席位卡片，`avatar_view.gd` 负责可替换的默认头像绘制，`table_actions_view.gd`、`table_counter_view.gd`、`table_status_view.gd`、`table_countdown_view.gd`、`table_center_view.gd`、`table_rail_view.gd`、`table_chat_view.gd`、`table_combo_choice_view.gd`、`table_test_config_view.gd`、`table_hand_info_view.gd` 和 `table_history_view.gd` 分别负责对应组合视图；`scripts/ui/components/history_panel.gd`、`chat_panel.gd`、`counter_panel.gd` 是独立子场景根脚本，分别封装历史游标与导出事件、聊天输入信号和记牌器折叠。 第三阶段进一步加入 `rules_modal_model.gd`、`scoreboard_model.gd`、`table_export_model.gd` 和 `table_number_format.gd`，规则分组、计分汇总、导出文本与分数格式化均不再留在 `table.gd`；`modal_layer.gd` 统一管理遮罩、标题、滚动正文、ESC/遮罩关闭，规则和计分榜内容分别由 `rules_modal.gd`、`scoreboard_modal.gd` 渲染，`export_dialog.gd` 封装原生文件保存窗口；`play_voice_model.gd` 把出牌状态映射为有序语音片段与去重签名，`components/play_voice.gd` 只负责缓存本地 WAV、顺序播放与状态同步；`components/settings_modal.gd` 负责系统/操作双页签设置内容、延迟只读显示、音量滑块（含背景音乐）、自动提示与测试配置事件，`audio_settings_store.gd` 负责 BGM/语音/音效设置持久化与分贝换算。
+- 固定布局、尺寸、间距和视觉样式已经迁移到场景和 `ui_theme.gd`；脚本不再从空白节点开始拼整页。牌桌的动态区域进一步按职责拆分：`round_table_layout.gd` 负责纯几何计算，`seat_panel_factory.gd` 负责席位卡片，`avatar_view.gd` 负责可替换的默认头像绘制，`table_actions_view.gd`、`table_counter_view.gd`、`table_status_view.gd`、`table_countdown_view.gd`、`table_center_view.gd`、`table_rail_view.gd`、`table_chat_view.gd`、`table_combo_choice_view.gd`、`table_test_config_view.gd` 和 `table_history_view.gd` 分别负责对应组合视图；`scripts/ui/components/history_panel.gd`、`chat_panel.gd`、`counter_panel.gd` 是独立子场景根脚本，分别封装历史游标与导出事件、聊天输入信号和记牌器折叠。 第三阶段进一步加入 `rules_modal_model.gd`、`scoreboard_model.gd`、`table_export_model.gd` 和 `table_number_format.gd`，规则分组、计分汇总、导出文本与分数格式化均不再留在 `table.gd`；`modal_layer.gd` 统一管理遮罩、标题、滚动正文、ESC/遮罩关闭，规则和计分榜内容分别由 `rules_modal.gd`、`scoreboard_modal.gd` 渲染，`export_dialog.gd` 封装原生文件保存窗口；`play_voice_model.gd` 把出牌状态映射为有序语音片段与去重签名，`components/play_voice.gd` 只负责缓存本地 WAV、顺序播放与状态同步；`components/settings_modal.gd` 负责系统/操作双页签设置内容、延迟只读显示、音量滑块（含背景音乐）、自动提示与测试配置事件，`audio_settings_store.gd` 负责 BGM/语音/音效设置持久化与分贝换算。
 - 弹窗绘制层高于手牌与牌桌特效，打开时停止滑过选牌并把焦点移到弹窗。游戏默认以最大化窗口启动并允许自由缩放；固定场景根节点使用全屏锚点，配合 `canvas_items + expand` 跟随实际可用窗口尺寸，而不是固定显示在 1280×800 的中央区域。
 - 牌桌已接入规则说明、计分榜、本局导出、自动提示、滑过选牌、背景花絮、炸弹动画与发牌动画；其中规则说明、计分榜与导出已由第三阶段子场景及纯模型承载，沿用场景节点与模块化组合根，不回退为单体式重建。
 - 目前是桌面首版；圆桌席位数量、本家下方定位、席位积分和两种折叠逻辑均已由 UI 回归覆盖，但仍待真实画面与不同分辨率验收。大小王已接入 `art/king.png` 与 `art/small king.png` 并按普通牌相同尺寸显示；其他美术资源尚未完成。3～12 人牌局逻辑与无头测试已覆盖，实际画面仍待按分辨率验收。
@@ -160,8 +179,10 @@ ddz-main/
 │  │  ├─ room/                      # 房间、状态快照、玩家动作
 │  │  ├─ server/                    # 房间调度、AI 回合与托管
 │  │  ├─ net/                       # ENet 传输、协议、客户端
+│  │  ├─ house/                     # 牌室账号、身份和头像像素数据
 │  │  ├─ ai/                        # 经典 AI、高级战术与领出规划、PIMC、价值模型
 │  │  └─ ui/                        # 场景绑定、组合视图、默认头像模块、主题、牌面、手牌与局外资源配置
+│  │     ├─ ui_motion.gd           # 短透明度过渡
 │  │     ├─ out_of_match_resource_store.gd # 欢乐豆/魅力本地持久化、旧存档迁移与安全增减
 │  │     └─ components/lobby_resource_bar.gd # 大厅与牌桌共用资源条展示组件
 │  ├─ art/                          # 粉色云朵背景、字体与牌面图片资源
@@ -265,7 +286,7 @@ ddz-main/
 - `scripts/ui/background_petal_model.gd`：背景花絮纯模型；随机选择长条花絮、黑桃、红桃、梅花、方片五种形状，分别为每类生成独立随机轮廓参数，颜色只取淡粉/白色调色板；计算每条花絮任意时刻的位置、角度、透明度、漂移、旋转和淡出进度，不依赖节点。
 - `scripts/ui/background_petal_field.gd`：背景花絮轻量自绘层；负责随机生成调度、寿命清理、数量上限、统一几何绘制、去重顶点与安全三角化；顶部 `@export` 可调 `max_petals`、随机生成间隔、初始数量、`opacity_scale`、轮廓细分和固定调试种子；调观感优先改这里的调度参数和 `background_petal_model.gd` 的形状/颜色/运动规则。
 - `scripts/ui/table_hint_controller.gd`：提示交互状态机；只维护候选游标、局面变化重置和提示结果规范化，不访问节点、不发网络请求；`table.gd` 仅应用选牌与文案。
-- `scripts/ui/round_table_layout.gd`：纯牌桌几何计算；输出席位尺寸/位置、视角旋转、圆角矩形 U 形路径、桌面边框、圆角矩形采样和中央公共区尺寸，不依赖节点。`scripts/ui/table_round_view.gd` 只绘制圆角桌面边框，不再填充深绿色椭圆。
+- `scripts/ui/round_table_layout.gd`：纯牌桌几何计算，输出席位尺寸、相对顺序、位置及中央公共区尺寸。`scripts/ui/table_round_view.gd` 将布局应用于席位和牌区。
 - `scripts/ui/avatar_view.gd`：默认头像模块；在方形区域内绘制贴合暖粉主题的线描小人，按玩家身份微调强调色并保留加倍标记，后续替换为正式头像图片时只需替换该模块。
 - `scripts/ui/seat_panel_factory.gd`：构建真人、AI、空位和地主席位卡片，已入座席位左侧为 `AvatarView` 方形头像、头像下方显示当前积分，右侧显示身份、行动、叫分、离线和管理状态；按状态快照显示席位操作，其他已入座席位显示“换位”及房主“踢出”，空位卡片显示“去此座”及房主“添加经典AI”；头像提示“右键头像查看信息与送礼”，卡片被动子控件忽略鼠标，使牌桌根节点可直接按坐标命中席位/头像。`scripts/ui/table_round_view.gd`：只负责席位工厂节点的生成与圆桌布局，把席位动作 Callable 接到 `moveSeat` / `adminKick` / `addBots`，不再重复连接席位右键事件。
 - `scripts/ui/table_actions_view.gd`：按阶段构建叫分、明牌、出牌、不要、提示、托管、地主指定、先手和房间操作按钮；等待/结束阶段房主看到开始/下一局或等待准备提示，非房主看到“准备/取消准备”；送礼不再占用底部操作区。
@@ -277,7 +298,6 @@ ddz-main/
 - `scripts/ui/table_chat_view.gd`：只把聊天消息渲染为气泡，不负责输入、发送或网络动作。
 - `scripts/ui/table_combo_choice_view.gd`：构建多种牌型解释的选择按钮，具体动作通过 Callable 注入。
 - `scripts/ui/table_test_config_view.gd`：构建测试配置控件并把控件状态整理为动作载荷。
-- `scripts/ui/table_hand_info_view.gd`：渲染底部手牌身份、数量、积分、托管和选牌状态。
 - `scripts/ui/table_history_view.gd`：按序号增量合并历史文本并维护显示内容。
 - `scripts/ui/ui_theme.gd`：统一颜色、字体、按钮、输入框、面板和标签样式；通过 `FontVariation` 将英文 `art/word/Romance-Frances-2.ttf` 与中文回落字体 `art/word/YeZiGongChangYouLongXingKai-2.ttf` 组成全局默认字体。
 - `scripts/ui/card_view.gd`、`hand_view.gd`：绘制牌面并处理手牌排列、重叠、点击选择和按住左键滑过连续选择/取消。
@@ -300,7 +320,7 @@ ddz-main/
 - 第 8 步（已完成）：抽出 `scripts/server/server_action_controller.gd`，房间/玩家校验、特殊动作、普通动作执行、计时同步、状态快照、广播和机器人补排均集中到无传输依赖的动作控制器；`GameServer.handle_action()` 只转发结果与房间事件。
 - 第 9 步（已完成）：抽出 `scripts/server/server_tick_controller.gd`，按真人超时、机器人逐手、托管预览和自动重开的原顺序接管全局 tick，并通过注入广播回调保持应用边界清晰。
 - 第 10 步（已完成）：抽出 `round_table_layout.gd`、`seat_panel_factory.gd`、`table_actions_view.gd` 和 `table_counter_view.gd`。圆桌布局成为可单测的纯计算；席位卡片与操作区通过显式参数和 Callable 注入构建，不反向访问牌桌。
-- 第 11 步（已完成）：抽出 `table_status_view.gd`、`table_countdown_view.gd`、`table_center_view.gd`、`table_rail_view.gd`、`table_chat_view.gd`、`table_combo_choice_view.gd`、`table_test_config_view.gd` 和 `table_hand_info_view.gd`。顶栏/概览、回合计时、公共牌区、侧栏/聊天/候选牌型/测试配置与手牌提示不再堆叠在 `table.gd`。
+- 第 11 步（已完成）：抽出 `table_status_view.gd`、`table_countdown_view.gd`、`table_center_view.gd`、`table_rail_view.gd`、`table_chat_view.gd`、`table_combo_choice_view.gd`、`table_test_config_view.gd`。顶栏/概览、回合计时、公共牌区、侧栏/聊天/候选牌型/测试配置与手牌提示不再堆叠在 `table.gd`。
 - 第 12 步（已完成）：抽出 `table_history_view.gd`，历史增量合并可独立测试；`table.gd` 收敛为状态绑定、节点接线、动作转发与视图组合根。
 - 第 13 步（已完成）：新增 `scripts/room/state_abilities.gd`，把单玩家视角的权限判定从状态快照中拆成无副作用模块；新增 `scripts/ui/table_hint_controller.gd`，把提示候选游标与提示结果解释从 `table.gd` 拆出。两个模块均有独立单元测试并接入核心/UI 回归。
 - 第 14 步（已完成）：完成牌桌 tscn 第一阶段组件化：新增 `history_panel.tscn`、`chat_panel.tscn`、`counter_panel.tscn` 及对应组件根脚本，将三棵内部节点树从 `table.tscn` 拆出为实例；`table.gd` 只连接组件根节点，聊天通过 `message_submitted` 信号提交，历史事件流与记牌器折叠状态分别封装在组件内。
@@ -327,11 +347,23 @@ ddz-main/
 - 询问动作：客户端提交 `{ "action": "useDoubleCard" }` 或 `{ "action": "declareOpenHand" }`。服务端仅接受真人在 `postLandlordDecision` 阶段发出的首次请求；广播后的快照包含 `phaseDeadline`、`phaseRemainingMs`、`phaseTimeoutMs`、`canUseDoubleCard`、`canDeclareOpenHand`、`doubleCardSeats`、`yourDoubleCard`、`yourOpenHand`、`openHandSeats`、`openHands` 与玩家 `isDoubleCard`、`isOpenHand` 字段。`openHands` 只包含其他明牌者的实时手牌，不重复下发查看者自己的手牌。
 - 牌室服务：ENet 管理报文支持 `house` 的账号注册、挑战 nonce、HMAC-SHA256 登录证明、牌室创建/读取/邀请/加入和对局提交；服务端持久化保存版本化 JSON 快照，事件以哈希链追加。`compute` 报文支持志愿节点注册、任务领取、状态哈希校验和结果提交。`--compute=server` 是默认模式，`assisted` 只作为可选加速，服务器本地计算仍是回退路径。当前经济系统只保留 `ledgerEntries` 和审计事件扩展字段，不定义货币规则。
 
+- 牌室服务动作 `setAvatar` 使用现有账号会话令牌，由服务端写账号快照。进入同一服务器时附带牌室令牌以读取头像，公共快照仅投影头像资料。座位头像单列为 `playerAvatars`。观战按批准身份和在线连接计数，牌手快照只显示 `spectatorCount`，获准观众另收到 `spectatorProfiles` 和 `spectatorViewSeats`，切换视角只需更新席位数组。待审批视图沿用轻量快照。
+
 未来若加入跨公网联机，应优先在现有多人房间与 ENet 架构上扩展。
 
 ## 6. UI 开发约定
 
+- main.gd 在大厅、牌桌及跨页面牌谱切换时，用资源条的无交互副本连接新旧位置，新页面同步完成切换。ui_motion.gd 为牌室内容、弹窗和抽屉提供短透明度过渡，点击区域和游戏时序保持实时。
+
+- `ui_theme.gd` 统一横向和纵向滚动条、音量滑块、页签和数值标签的样式。设置的滚动范围在各页签内部。牌桌只突出行动席位，头像、名字、身份和分数分区对齐。计分榜分数右对齐，逐局明细独立横向滚动。
+
+- 积分标签通过 `table_number_format.gd` 格式化。百万起显示如 `3.4E6`，尾数最多一位小数，负号保留，尾数进位时调整指数。悬停详情与导出调用 `format_full_score`。 核心、UI 与 ENet 三套回归通过。使用最终 Linux AppImage 内的 PCK 在 1366×768 图形窗口点击展开计分榜，核对正负大额分数和完整值提示。
+
 - 牌桌主题清单可用 `table_ui.surface` 和 `table_ui.accent` 声明两种 `#RRGGBB` 底色。普通面板、按钮、提示使用普通底色，阶段徽标、主操作与关键席位使用强调底色。主题统一加半透明效果并按底色选取前景色。未配置时使用默认暖白与深玫瑰。
+- 牌室面板的上传按钮仅在成功登录后显示，原生文件对话框选图后展示已保存的头像预览。真人可通过「我的头像」选择魔女动效，已上传图片仍保存在账号资料中。
+- `table_spectator_view.gd` 按观看席位分组，并给席位旁的标签定位。
+- 顶栏在有人在线观战时显示人数。仅实时观众可看到桌面上的视角标签，标签使用现有头像组件，优先贴在对应席位的空闲一侧。每个标签显示最多两人，余数显示为「+N」，悬停显示全部昵称。牌谱回放隐藏观战人数和标签。
+- `avatar_preference.gd` 定义选项及自动模式规则。入房报文携带本机偏好，房间动作 `setAvatar` 只更新请求者的头像。
 - `avatar_animation.gd` 管理魔女头像播放时序，`combo_effect_model.gd` 判定应播特效，`table_combo_fx.gd` 绘制飞机和王炸动画。切回默认头像时，同一资源包的默认头像仍可使用。
 
 - 固定层级、容器、尺寸、间距、静态文案和样式优先放到 `.tscn`。
@@ -341,16 +373,16 @@ ddz-main/
 - 颜色、字体、按钮变体、面板样式和输入框样式集中放在 `ui_theme.gd`，不要在场景里散落大量临时颜色。字体通过全局主题应用，预设、包内字体或单独导入的字体均由 `ui_theme.gd` 组合。普通标签的文字阴影默认透明。
 - 后续大改 UI 时保留“大厅 → 牌桌”的场景边界；不要在 `main.gd` 里重新用代码创建整个页面。
 - 弹窗和系统对话框同样按场景拆分：`modal_layer.tscn` 固定遮罩/面板/标题/滚动区，规则与计分榜使用独立内容 `.tscn`（`rules_modal.tscn` / `scoreboard_modal.tscn`），导出使用 `export_dialog.tscn`；头像信息使用独立的 `gift_popup.tscn` 紧凑浮层，由右键玩家头像触发，上半部显示魅力值/欢乐豆/当前积分/段位/胜率占位，底部是同宽较矮的横向滚动礼物栏，禁止放回底部操作区或改为全屏大弹窗，面板位置需按头像锚点避让并 clamp 到视口内。`gift_popup` 根节点必须 `MOUSE_FILTER_IGNORE`，仅内部 `Panel` 接收鼠标，关闭/送出后再次右键必须能重新打开，浮层打开时右键另一玩家头像必须直接切换目标；查看自己信息时允许打开但禁用礼物按钮。头像右键统一由 `table.gd` 的 `_input()` 命中，不能依赖席位子按钮事件冒泡或席位本地 `gui_input`；浮层打开时右键空白处收起，右键另一头像直接切换目标；状态刷新仅在目标离开/换人时关闭浮层，正常刷新不得误关。新增弹窗不得在 `table.gd` 中重新拼节点，纯展示数据放对应模型脚本。
-- 游戏默认以最大化窗口启动，缩放模式为 `canvas_items` + `expand`，所有页面根节点保持全屏锚点。大厅背景锚定四边，内容随滚动区横向扩展，高度不足时可滚动。修改左右栏宽度和手牌区高度后，至少检查 1280×800、1366×768、1600×900 和最大化窗口。
+- 游戏默认以最大化窗口启动，缩放模式为 `canvas_items` + `expand`，所有页面根节点保持全屏锚点。大厅背景锚定四边，标题和导航固定在内容区上方。只有独立房间表单或牌室内容超出可用高度时滚动，牌谱在独立弹窗内滚动。修改左右栏宽度和手牌区高度后，至少检查 1280×800、1366×768、1600×900 和最大化窗口。
 - 聊天面板的 `ChatScroll` 必须保留为 `ScrollContainer`，`ChatLog` 全量渲染房间消息（`limit <= 0`），状态未变化时不重建节点；消息更新后等待布局并自动滚到底部。
-- 右键头像信息浮层继续使用同宽较矮的横向滚动礼物栏，确认事件对应的六种礼物飞行/落点动画均在 `FxLayer/GiftFx` 内绘制，未知类型与重复事件直接忽略。仅礼物积分变化时原地刷新历史、席位和本家手牌区积分，不重建手牌与席位。礼物按钮后续可直接改成图片，当前保留 `id/name/price` 文本接口；记牌器通过 `yourHand` 与 `playedCounts` 重算各点数余量。房主在底部选择经典AI或战术AI。左键点击房主自己的头像打开头像切换，右键头像打开信息与送礼。等待和结算时 AI 管理按钮放在卡片下方。
+- 右键头像信息浮层继续使用同宽较矮的横向滚动礼物栏，确认事件对应的六种礼物飞行/落点动画均在 `FxLayer/GiftFx` 内绘制，未知类型与重复事件直接忽略。仅礼物积分变化时原地刷新历史、席位和本家手牌区积分，不重建手牌与席位。礼物按钮后续可直接改成图片，当前保留 `id/name/price` 文本接口；记牌器通过 `yourHand` 与 `playedCounts` 重算各点数余量。房主在底部选择经典AI或战术AI。左键点击自己的头像打开头像切换，右键头像打开信息与送礼。等待和结算时 AI 管理按钮放在卡片下方。
 - 明牌席位使用“明”徽标和“已明牌”状态文案；悬停浮层只读、不接收鼠标事件，避免鼠标移入浮层后触发席位 `mouse_exited` 造成闪烁。地主通过徽章与主题强调底色标识，明牌后继续保留。
 - 手牌悬停/选中上浮使用 `hand_view.gd` 的目标高度 + 逐帧指数插值，不要用 `Tween` 重建整排牌；任何阶段悬停均可上浮（点击选牌仍受 `selectable` 限制），悬停牌的 `z_index` 临时置顶，鼠标离开时用原位与上浮位的命中矩形并集避免底边抖动。出牌或“不要”后必须立即调用 `clear_selection()`，不可让选中牌保持上浮；不可选牌阶段刷新手牌必须清掉旧选牌；多牌型错误返回时若选牌已清空，用 `_pending_play_ids` 恢复选择后再展示牌型按钮。
 - 出牌语音素材放在 `res://audio/voice/`，以 `<片段 key>_<正整数>.wav` 命名默认语音变体；不要从欢乐斗地主等商业游戏直接提取原版音频。牌型到语音只由纯模型 `scripts/ui/play_voice_model.gd` 决定，`scripts/ui/components/play_voice.gd` 只缓存、顺序播放和去重；单张使用 `single_rank_<rank>.wav`（3～17，内容只读点数本身，例如 `single_rank_13.wav` = “K”、`single_rank_15.wav` = “2”），对子使用 `pair_rank_<rank>.wav`（3～15，例如 `pair_rank_3.wav` = “对三”），不要使用 `pass.wav`（“不要”），所有飞机使用 `plane.wav`（“飞机”）；叫分/加倍/明牌使用 `bid_pass.wav`、`bid_1.wav`～`bid_3.wav`、`double_card.wav`、`open_hand.wav`。
 - 出牌语音同步约定：`table.gd` 在每次权威快照刷新末尾调用 `_play_voice.sync_state(state)`；首次快照只建立基线不补播，同一动作签名不重播。Room 的 `lastAction`（`type=play/pass/bid/doubleCard/openHand` + `seq` + `seat` + `round`，叫分额外携带 `score`）是统一语音事件源：出牌按牌型映射，不要固定映射 `pass.wav`；叫分按 `score` 映射 0/1/2/3，`doubleCard`/`openHand` 各自使用独立签名；新局/结算只清空 `lastAction` 不触发“不要”。离开或切换房间调用 `reset_session()`。新增牌型先扩展纯模型和 `test_play_voice_model.gd`，再接入对应语音资源。
 - 顶栏 `SettingsButton` 打开 `settings_modal.tscn`。设置分为系统设置与操作设置两个页签：系统页保留延迟、背景音乐音量、语音/音效音量和测试配置，操作页保留自动提示与滑过选牌说明。大厅和牌桌复用同一设置组件、壁纸与主题配色。提示气泡与下拉菜单都读取当前主题；主题与字体导入使用 Godot 原生文件对话框，背景音乐开关显示“开启”或“关闭”。弹窗通过 `LatencyValueLabel` 实时显示 `Table.set_latency()` 接收到的当前连接延迟，打开期间也持续刷新；`volume_changed` 连接 `PlayVoice.set_volume_percent()`，`music_volume_changed` 实时应用并自动保存背景音乐音量，`effects_changed` 连接 `TableSounds.set_volume_percent()`；自动提示开关只在勾选时请求一次 `recommend`。`audio_settings_store.gd` 分别读写 `musicVolumePercent`、`voiceVolumePercent` 与 `effectsVolumePercent`，音乐默认 20%、范围 0～100%，并保留同一配置文件的其他字段。
 - 局内名字使用主题强调色区分阵营，默认强调与自己同阵营的用户名、等待提示和“某某出牌”，操作设置可反转为强调对手。地主和当前行动席位使用不同边框变体，减少状态误读。
-- 局内席位卡统一为 148×84，头像统一为 50×50。12 人桌的非本家席位按左右两侧和顶部重新分布，避免全部挤在顶部。中央公共牌区的空状态字号放大，出牌状态切换使用 0.24 秒的平滑缩放过渡。
+- 席位卡按人数及可用宽高调整，9 人以上用紧凑尺寸。12 人桌顶部五席横向等距，左右各三席纵向等距，本家留在下方。中央公共牌区的空状态字号放大，出牌状态切换使用 0.24 秒的平滑缩放过渡。
 - 操作设置新增普通排列、重叠排列、扇形排列和按点数合并（xN）。重叠排列按连续点数让同点牌部分覆盖，不同点数之间保留间距。扇形排列使用部分重叠的弧形卡组。两种排列仍逐张可点击。合并牌左键增加一张，右键减少一张，Shift+左键全选该点数，Shift+右键清空该点数，左右键拖动经过时分别逐组增减，按住 Shift 的拖动分别整组全选或清空，且每个牌组每次手势只处理一次。合并牌保存组内原始牌 ID，服务器仍收到原来的单牌 ID 列表。
 - 局外资源条由大厅和牌桌顶栏共用：大厅固定位于设置按钮左侧，牌桌使用紧凑样式；显示欢乐豆与魅力，默认欢乐豆 10000、魅力 1000，数字使用千位分隔。资源由 out_of_match_resource_store.gd 独立持久化，传入 `--account` 时使用对应账号独立存档，启动、加入房间、状态刷新和返回大厅时刷新；v1 旧存档的零魅力迁移为 1000，v2 明确保存的 0 保留。lobby_resource_bar.gd 只负责渲染，送礼只扣发送者魅力，积分与欢乐豆固定 1:1 双向兑换；后续奖励/消费应调用资源存储接口而不是把逻辑写进场景。
 - 大厅的房间表单居中，宽度随窗口收缩，上限为 760 个界面像素。昵称与房间码并排，网络地址和加入按钮保留在同一张随主题着色的卡片中。两类控件使用 `table_ui.surface` 和 `table_ui.accent`，可分别设置 `surface_opacity` 与 `accent_opacity`（0～1，旧主题默认 0.92）。规则弹窗、提示气泡和下拉菜单用相同配色的实底保持可读。

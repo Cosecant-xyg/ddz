@@ -1,6 +1,7 @@
 extends RefCounted
 ## 牌桌视图：负责席位节点、U 形布局和圆角桌面边框绘制，复用纯布局与席位工厂模块。
 
+const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
 const RoundTableLayout = preload("res://scripts/ui/round_table_layout.gd")
 const SeatPanelFactory = preload("res://scripts/ui/seat_panel_factory.gd")
 
@@ -23,6 +24,7 @@ static func render(
 	var phase := str(state.get("phase", ""))
 	var active_seat = active_action_seat(state)
 	var players: Array = state.get("players", [])
+	var player_avatars: Dictionary = state.get("playerAvatars", {})
 	var compact := players.size() >= 9
 	var viewer_seat := int(state.get("viewerSeat", -1))
 	var live_spectator := bool(state.get("isSpectator", false)) \
@@ -50,8 +52,10 @@ static func render(
 					send_action.call({ "action": "moveSeat", "targetSeat": target_seat })
 			)
 		else:
+			var profile := data.duplicate()
+			profile["avatar"] = player_avatars.get(data.get("id"), "")
 			panel = SeatPanelFactory.occupied(
-				data,
+				profile,
 				seat,
 				active_seat,
 				can_manage,
@@ -126,7 +130,7 @@ static func layout(
 	# 延迟布局期间保留上一帧位置，避免把所有席位暂时压到同一点。
 	var viewer_seat := int(state.get("viewerSeat", -1))
 	var metrics := RoundTableLayout.calculate(
-		table_size, total, viewer_seat, left_inset, right_inset
+		table_size, total, viewer_seat, left_inset, right_inset, ArtAssetStore.experimental_seat_layout()
 	)
 	var card_size: Vector2 = metrics["cardSize"]
 	var seat_positions: Array = metrics["seatPositions"]
@@ -143,38 +147,11 @@ static func layout(
 	var felt_size: Vector2 = metrics["feltSize"]
 	if state.get("phase", "waiting") == "waiting":
 		felt_size = felt_panel.get_combined_minimum_size()
+	elif state.get("phase") == "playing":
+		felt_size.y = maxf(128.0, felt_panel.get_combined_minimum_size().y)
 	felt_panel.position = center - felt_size * 0.5
 	felt_panel.size = felt_size
 
-
-static func draw(
-	table_ring: Control,
-	seat_layer: Control,
-	table_area: Control,
-	state: Dictionary,
-	left_inset: float = RoundTableLayout.COLLAPSED_RAIL_INSET,
-	right_inset: float = RoundTableLayout.COLLAPSED_RAIL_INSET
-) -> void:
-	if table_ring == null or seat_layer == null or table_area == null or seat_layer.get_child_count() == 0:
-		return
-	var metrics := RoundTableLayout.calculate(
-		table_area.size,
-		seat_layer.get_child_count(),
-		int(state.get("viewerSeat", -1)),
-		left_inset,
-		right_inset
-	)
-	var frame: Rect2 = metrics["tableFrame"]
-	if frame.size.x <= 0.0 or frame.size.y <= 0.0:
-		return
-	var outer := RoundTableLayout.rounded_rect_points(frame, 30.0, 8)
-	if outer.size() >= 2:
-		outer.append(outer[0])
-		table_ring.draw_polyline(outer, Color(0.56, 0.27, 0.27, 0.30), 2.2, true)
-	var inner := RoundTableLayout.rounded_rect_points(frame.grow(-7.0), 24.0, 8)
-	if inner.size() >= 2:
-		inner.append(inner[0])
-		table_ring.draw_polyline(inner, Color(1.0, 0.94, 0.89, 0.48), 1.4, true)
 
 static func clear(container: Node) -> void:
 	for child in container.get_children():

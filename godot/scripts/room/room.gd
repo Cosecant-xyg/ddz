@@ -101,6 +101,7 @@ var replayFavorites: Dictionary = {}
 var replayRevision := 0
 var aiOnlyMode := false
 var spectatorIds: Dictionary = {}
+var spectatorProfiles: Dictionary = {}
 var spectatorViews: Dictionary = {}
 var spectatorRequests: Dictionary = {}
 var spectatorDeniedUntil: Dictionary = {}
@@ -352,12 +353,13 @@ func enable_ai_match(level: String) -> Dictionary:
 		return {"ok": false, "statusCode": 409, "error": "只能在开局前开启纯 AI 对局"}
 	if player_count() != int(mode_of().get("playerCount", seats.size())):
 		return {"ok": false, "statusCode": 409, "error": "请先补齐全部 AI 座位"}
+	var spectators := SpectatorController.enable_ai_match(self, level)
 	for player_id in players.keys():
 		var player: Dictionary = players[player_id]
 		player["isBot"] = true
 		player["aiLevel"] = level
 		player["ready"] = true
-	return SpectatorController.enable_ai_match(self, level)
+	return spectators
 
 
 func pending_group_picks(seat: int) -> int:

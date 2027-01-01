@@ -38,14 +38,6 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
-[node name="HandHint" type="Label" parent="HandBox/Footer"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_type_variation = &"TableTag"
-theme_override_font_sizes/font_size = 14
-text = "正在加入房间……"
-size_flags_horizontal = 0
-
 [node name="PreviewBar" type="HBoxContainer" parent="HandBox/Footer"]
 unique_name_in_owner = true
 visible = false
@@ -69,13 +61,15 @@ layout_mode = 2
 theme_type_variation = &"TableTextButton"
 text = "取消托管"
 
-[node name="TipLabel" type="Label" parent="HandBox"]
+[node name="TipLabel" type="Label" parent="HandBox/HandView"]
 unique_name_in_owner = true
 visible = false
-layout_mode = 2
+layout_mode = 0
+mouse_filter = 2
+z_index = 10
 theme_type_variation = &"TableTag"
 theme_override_font_sizes/font_size = 12
 text = ""
-custom_minimum_size = Vector2(320, 0)
-size_flags_horizontal = 0
-autowrap_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+text_overrun_behavior = 3

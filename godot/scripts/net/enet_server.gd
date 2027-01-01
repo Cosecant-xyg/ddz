@@ -128,6 +128,13 @@ func _handle_house_request(peer: ENetPacketPeer, message: Dictionary) -> void:
 			result = house_store.register_account_record(str(message.get("displayName", "成员")), message.get("passwordRecord", {}), str(message.get("publicKey", "")), str(message.get("inviteCode", "")))
 		"login":
 			result = house_store.login_proof(str(message.get("accountId", "")), str(message.get("nonce", "")), str(message.get("proof", "")), str(message.get("deviceId", "")), str(message.get("publicKey", "")))
+		"resume":
+			result = house_store.resume_session(str(message.get("sessionToken", "")))
+		"logout":
+			result = house_store.logout_session(str(message.get("sessionToken", "")))
+		"setAvatar":
+			var avatar = message.get("avatar")
+			result = house_store.set_account_avatar(str(message.get("sessionToken", "")), avatar) if avatar is String else {"ok": false, "error": "头像数据无效。"}
 		"createHouse":
 			result = {"ok": false, "error": "服务器本身就是固定牌室，客户端不能创建新的服务器牌室。"}
 		"getHouse":
@@ -183,6 +190,8 @@ func _handle_join(peer: ENetPacketPeer, message: Dictionary) -> void:
 		"sessionToken": message.get("sessionToken", ""),
 		"charm": message.get("charm", 0),
 		"beans": message.get("beans", 0),
+		"avatarMode": message.get("avatarMode", "") if not bool(message.get("reconnect", false)) else "",
+		"avatar": _account_avatar(message),
 	}, true)
 	if not bool(result.get("ok", false)):
 		_send(peer, {
@@ -224,6 +233,7 @@ func _handle_watch(peer: ENetPacketPeer, message: Dictionary) -> void:
 		"playerId": message.get("playerId", ""),
 		"scope": message.get("scope", "standalone"),
 		"houseId": message.get("houseId", ""),
+		"avatar": _account_avatar(message),
 	}, false)
 	if not bool(result.get("ok", false)):
 		_send(peer, {
@@ -239,6 +249,8 @@ func _handle_watch(peer: ENetPacketPeer, message: Dictionary) -> void:
 	var room: Room = game.rooms.get(str(result["roomCode"]))
 	if room != null and role == SpectatorState.ROLE_SPECTATOR:
 		room.spectatorConnections[watcher_id] = _session_key(peer)
+		result["state"] = State.build_state(room, watcher_id, false)
+		session["lastState"] = result["state"]
 	_send(peer, {
 		"t": "joined",
 		"roomCode": result["roomCode"],
@@ -255,7 +267,17 @@ func _handle_watch(peer: ENetPacketPeer, message: Dictionary) -> void:
 	})
 	if role == SpectatorState.ROLE_PENDING_SPECTATOR and room != null:
 		_broadcast_spectate_request(room, str(result.get("requestId", "")), str(message.get("name", "观众")))
+	if room != null and role == SpectatorState.ROLE_SPECTATOR:
+		game.broadcast(room)
 	peer_joined.emit(peer.get_instance_id(), watcher_id)
+
+
+func _account_avatar(message: Dictionary) -> String:
+	var token := str(message.get("houseSessionToken", ""))
+	if token.is_empty():
+		return ""
+	var session := house_store.validate_session(token)
+	return str(session.get("account", {}).get("avatar", ""))
 
 
 func _new_session(peer: ENetPacketPeer, result: Dictionary, role: String) -> Dictionary:
@@ -321,8 +343,6 @@ func _handle_action(peer: ENetPacketPeer, message: Dictionary) -> void:
 		_refresh_session_role(current_session, room)
 		if str(current_session.get("viewerRole", "")) == SpectatorState.ROLE_SPECTATOR:
 			room.spectatorConnections[viewer_id(current_session)] = _session_key(peer)
-	if action == "setSpectatorView" and bool(result.get("ok", false)) and room != null and not current_session.is_empty():
-		_send_full_state(current_session, State.build_state(room, viewer_id(current_session)))
 	# 动作回执不重发旧全量快照；真正状态已由 room_changed 的增量广播发送。
 	var extras := _extras(result)
 	if not extras.is_empty():
@@ -398,6 +418,8 @@ func _on_peer_disconnected(peer: ENetPacketPeer) -> void:
 				game.broadcast(room)
 		elif role == SpectatorState.ROLE_SPECTATOR or role == SpectatorState.ROLE_PENDING_SPECTATOR:
 			SpectatorController.disconnect_spectator(room, player_id)
+			if role == SpectatorState.ROLE_SPECTATOR:
+				game.broadcast(room)
 	peer_left.emit(peer.get_instance_id(), player_id)
 
 
@@ -412,6 +434,7 @@ func _notify_kicked(room_code: String, player_id: String) -> void:
 
 
 func _on_room_changed(room: Room) -> void:
+	var recipients: Array = []
 	for session in sessions.values():
 		if str(session["roomCode"]) != room.code:
 			continue
@@ -420,6 +443,8 @@ func _on_room_changed(room: Room) -> void:
 			continue
 		if role == SpectatorState.ROLE_SPECTATOR:
 			room.spectatorConnections[viewer_id(session)] = _session_key(session["peer"])
+		recipients.append(session)
+	for session in recipients:
 		_send_delta_state(session, room)
 
 
@@ -465,6 +490,7 @@ func _resolve_spectator_result(room_code: String, result: Dictionary) -> void:
 					},
 				})
 				_send_full_state(session, State.build_state(room, spectator_id))
+			game.broadcast(room)
 		else:
 			session["viewerRole"] = SpectatorState.ROLE_UNKNOWN
 			session["spectator"] = false

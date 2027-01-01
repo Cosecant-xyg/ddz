@@ -2,13 +2,19 @@
 
 3~12 人多人斗地主，公开模式从 `classic3`（3 人 1 副）到 `twelve6`（12 人 6 副 4 地主）。项目使用 **Godot 4.8** 开发，主工程位于 `godot/`。
 
-本次版本变化见 [更新说明](CHANGELOG.md)。
+当前版本为 **v0.4.0-alpha**。本次更新见 [更新说明](CHANGELOG.md) 和 [英文 Release 说明](RELEASE_NOTES_v0.4.0-alpha-en.md)。
+
+- 牌室在启动后尝试恢复上次有效的会话，可登出切换账号或服务器。登录后可上传头像，所有玩家都可在操作设置选择普通头像或魔女动效。
+- 房间顶栏显示观战人数。观众能在对应席位旁看到其他观众的头像、昵称和正在观看的视角。
+- 大厅和牌桌显示欢乐豆与魅力。礼物消耗送礼者的魅力，房间积分可与欢乐豆双向兑换。
+- 大厅固定页眉，进出房间时资源条平滑移动。牌桌突出当前行动席，百万级积分以科学计数法显示。实验性座位布局可在客户端自行选择。
 
 ## 运行发行版
 
 - Windows x86_64：解压后打开 `MFL-DDZ.exe`，保留同目录的 `MFL-DDZ.pck`。
 - Linux x86_64：在文件属性中允许执行 `MFL-DDZ-linux-x86_64.AppImage`，然后双击运行。缺少 FUSE 时可用 `./MFL-DDZ-linux-x86_64.AppImage --appimage-extract-and-run`。
-- 房主在大厅点击「本机开服并加入」，再把房间码和服务器地址发给朋友。
+- Android：安装 MFL-DDZ-android.apk，同一个安装包支持 ARM64、ARMv7 和 x86_64。
+- 房主在大厅展开「连接与本机开服」，点击「本机开服并加入」，再把房间码和服务器地址发给朋友。
 
 ## 构建发行版
 
@@ -41,7 +47,7 @@ Windows 和 Linux 构建共用 `godot/export_presets.cfg`。请安装 [Godot 4.8
 
 两种脚本均生成 `MFL-DDZ-windows-x86_64/`（内含 EXE、PCK 和声明文件）或 `MFL-DDZ-linux-x86_64.AppImage`，目标均为 x86_64。使用 `./scripts/package-godot.sh --help` 或 `Get-Help .\scripts\package-godot.ps1` 查看参数。
 
-准备 GitHub Release 时使用 `./scripts/package-release.sh /tmp/mfl-release`。它会生成 `MFL-DDZ-linux-x86_64.AppImage`、`MFL-DDZ-windows-x86_64.zip` 和 `SHA256SUMS.txt`，三个文件都应作为同一 Release 的资产上传。游戏设置中的“关于”页会读取 Release 列表，正式版不存在时也能识别最新预发布版，下载当前平台包并校验 `SHA256SUMS.txt` 或 GitHub 资产自带的 SHA-256 digest。校验通过的文件会暂存到 `user://mfl_updates/`，需要关闭当前程序后再替换并重启，程序不会在运行期间覆盖自身。
+准备 GitHub Release 时使用 `./scripts/package-release.sh /tmp/mfl-release`。它会生成 `MFL-DDZ-linux-x86_64.AppImage`、`MFL-DDZ-windows-x86_64.zip` 、`MFL-DDZ-android.apk` 和 `SHA256SUMS.txt`，四个文件都应作为同一 Release 的资产上传。游戏设置中的“关于”页会读取 Release 列表，正式版不存在时也能识别最新预发布版，下载当前平台包并校验 `SHA256SUMS.txt` 或 GitHub 资产自带的 SHA-256 digest。校验通过的文件会暂存到 `user://mfl_updates/`，需要关闭当前程序后再替换并重启，程序不会在运行期间覆盖自身。
 
 ## 美术主题配色
 
@@ -116,8 +122,8 @@ godot --headless --path . --script res://tests/run_net_tests.gd
 
 ## 牌室与专用服务器
 
-牌室基础层已经加入 Godot 主工程，并接入大厅中的“牌室”面板。专用服务器对应一个固定牌室，客户端先连接服务器并显示服务端返回的牌室名称，再登录或注册账号。注册需要二次确认密码和服务端发行的邀请码，客户端不能创建云端牌室或发行邀请码。牌室支持动态成员、一次性邀请、账号与设备身份、独立/匿名/牌室房间作用域，以及多人对局的待确认记录。
+牌室基础层已经加入 Godot 主工程，并接入大厅中的“牌室”面板。专用服务器对应一个固定牌室，客户端先连接服务器并显示服务端返回的牌室名称，再登录或注册账号。注册需要二次确认密码和服务端发行的邀请码。后续启动会向原服务器验证保存的会话，「登出」会清除本机登录状态和服务端会话。相关功能需要服务端同步更新。牌室支持动态成员、一次性邀请、账号与设备身份、独立/匿名/牌室房间作用域，以及多人对局的待确认记录。
 
-专用服务器支持 `--server=27960 --compute=server`。`--compute=assisted` 开启可选志愿计算节点，服务器仍保留本地 AI 兜底。`--data=/var/lib/mfl-ddz/house-server.json` 可指定服务器持久化文件。服务器管理协议提供账号挑战登录、牌室邀请、对局事件审计、计算任务租约、健康检查和备份基础接口。经济系统暂未定义具体规则，服务器已经保留不可变账本扩展字段与审计事件。
+专用服务器支持 `--server=27960 --compute=server`。`--compute=assisted` 开启可选志愿计算节点，服务器仍保留本地 AI 兜底。`--data=/var/lib/mfl-ddz/house-server.json` 可指定服务器持久化文件。服务器管理协议提供账号挑战登录、牌室邀请、对局事件审计、计算任务租约、健康检查和备份基础接口。欢乐豆与魅力在本机持久化，当前房间中的兑换和消费由服务端校验。牌室服务保留账本和审计扩展字段。
 
 固定牌室的管理员可以运行 `mfl-house-admin` 进入交互式终端菜单，管理本服务器唯一牌室的账号与成员、发行邀请码，以及创建数据备份。选择账号或邀请码的序号后，可撤销或删除该条记录。删除账号会同步移除会话和成员关系。脚本也保留命令行形式，例如 `mfl-house-admin create-invites --count 3 --uses 1`。命令行可用 `mfl-house-admin delete-invite <邀请码或ID> --yes` 删除单条邀请码。邀请码由服务器管理员发行，客户端不能发行。管理员工具以原子方式写入 JSON 快照，并在生产环境自动恢复 `deploy` 服务用户的 0600 权限。服务端会在下一次牌室请求时重载变化，因此不需要为了新邀请码重启服务。若牌室数据读取失败，服务会拒绝注册而不会覆盖数据或创建意外的默认牌室。

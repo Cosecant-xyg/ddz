@@ -3,6 +3,8 @@ extends PanelContainer
 
 signal expanded_changed(expanded: bool)
 
+const UiMotion = preload("res://scripts/ui/ui_motion.gd")
+
 const TableCounterPanel = preload("res://scripts/ui/components/counter_panel.gd")
 const TableRailView = preload("res://scripts/ui/table_rail_view.gd")
 
@@ -14,6 +16,7 @@ const TableRailView = preload("res://scripts/ui/table_rail_view.gd")
 @onready var _counter_panel: TableCounterPanel = %CounterPanel
 
 var _expanded := false
+var _reveal: Tween
 
 
 func _ready() -> void:
@@ -22,6 +25,7 @@ func _ready() -> void:
 
 
 func set_expanded(expanded: bool) -> void:
+	var opening := expanded and not _expanded
 	_expanded = expanded
 	TableRailView.set_left_expanded(
 		_left_rail_wrapper,
@@ -30,6 +34,8 @@ func set_expanded(expanded: bool) -> void:
 		_left_rail_collapse,
 		expanded
 	)
+	if opening:
+		_reveal = UiMotion.reveal(_left_rail_body, _reveal)
 	expanded_changed.emit(expanded)
 
 

@@ -4,6 +4,7 @@ extends SceneTree
 
 const EnetServer = preload("res://scripts/net/enet_server.gd")
 const GameClient = preload("res://scripts/net/game_client.gd")
+const AccountAvatar = preload("res://scripts/house/account_avatar.gd")
 const RoundArchive = preload("res://scripts/game/round_archive.gd")
 
 var server = null
@@ -229,6 +230,7 @@ func _initialize() -> void:
 	_run_callback_disconnect_test()
 	_run_archives_test()
 	_run_spectator_test()
+	_run_account_avatar_test()
 	_finish()
 
 
@@ -599,7 +601,100 @@ func _run_spectator_test() -> void:
 	_check(_pump([host, guest], 3000, func(): return guest.state.get("isSpectator", false)), "房外观众直接加入纯 AI 对局")
 	guest.send_action({"action": "setSpectatorView", "seat": 2})
 	_check(_pump([host, guest], 3000, func(): return guest.state.get("spectatorViewSeat") == 2), "房外观众切换视角")
+	_check(_pump([host, guest], 3000, func():
+		var profiles: Array = host.state.get("spectatorProfiles", [])
+		var seats: Array = host.state.get("spectatorViewSeats", [])
+		return host.state.get("spectatorCount") == 2 and profiles.size() == 2 \
+			and seats.size() == 2 and profiles[1].get("name") == "观众" and seats[1] == 2
+	), "另一观众实时收到新视角与在线人数")
+	guest.leave()
+	_check(_pump([host, guest], 3000, func(): return host.state.get("spectatorCount") == 1), "退出观战后在线人数即时回落")
 	guest.disconnect_from()
 	_check(errors.is_empty(), "观战动作无错误 %s" % [errors])
 	host.disconnect_from()
 	server.stop()
+
+
+func _run_account_avatar_test() -> void:
+	server = EnetServer.new()
+	root.add_child(server)
+	var port := _start_random_port()
+	var storage := "user://avatar-net-%d.json" % Time.get_ticks_usec()
+	server.configure_storage(storage)
+	var registered: Dictionary = server.house_store.register_account("头像账号", "test-avatar-password")
+	var account_id := str(registered.get("account", {}).get("accountId", ""))
+	var device_id := str(registered.get("deviceId", ""))
+	var login: Dictionary = server.house_store.login(account_id, "test-avatar-password", device_id)
+	var token := str(login.get("sessionToken", ""))
+	_check(not token.is_empty(), "创建头像测试账号并登录")
+	var pixels := PackedByteArray()
+	pixels.resize(AccountAvatar.PIXEL_BYTES)
+	pixels.fill(255)
+	var avatar := Marshalls.raw_to_base64(pixels)
+	var profile_client = _make_client()
+	var connected := [false]
+	profile_client.connected_to_server.connect(func() -> void: connected[0] = true)
+	var results: Array = []
+	var session_results: Dictionary = {}
+	profile_client.house_result.connect(func(action: String, result: Dictionary) -> void:
+		if action == "setAvatar":
+			results.append(result)
+		elif action in ["resume", "logout"]:
+			session_results[action] = result
+	)
+	profile_client.connect_service("127.0.0.1", port)
+	_check(_pump([profile_client], 3000, func(): return connected[0]), "连接头像服务")
+	profile_client.send_house_request("resume", {"sessionToken": token})
+	_check(_pump([profile_client], 3000, func(): return session_results.has("resume"))
+		and session_results["resume"].get("account", {}).get("accountId") == account_id, "ENet 恢复已保存的账号会话")
+	profile_client.send_house_request("setAvatar", {"avatar": avatar})
+	_check(_pump([profile_client], 3000, func(): return results.size() == 1) \
+		and not bool(results[0].get("ok", false)), "拒绝未登录上传头像")
+	profile_client.send_house_request("setAvatar", {"sessionToken": token, "avatar": "invalid"})
+	_check(_pump([profile_client], 3000, func(): return results.size() == 2) \
+		and not bool(results[1].get("ok", false)), "拒绝无效头像数据")
+	profile_client.send_house_request("setAvatar", {"sessionToken": token, "avatar": avatar})
+	_check(_pump([profile_client], 3000, func(): return results.size() == 3) \
+		and results[2].get("avatar", "") == avatar, "登录账号上传头像")
+	server.house_store.load_state()
+	var restored: Dictionary = server.house_store.validate_session(token)
+	_check(restored.get("account", {}).get("avatar", "") == avatar, "头像随账号持久化并重新载入")
+
+	var host = _make_client()
+	host.connect_to("127.0.0.1", port, {"name": "房主", "houseSessionToken": token})
+	_check(_pump([host], 3000, func(): return not host.room_code.is_empty()), "头像账号进房")
+	_check(host.state.get("playerAvatars", {}).get(host.player_id, "") == avatar, "席位公开账号头像")
+	var seated = _make_client()
+	seated.connect_to("127.0.0.1", port, {"name": "魔女客人", "roomCode": host.room_code, "avatarMode": "witch"})
+	_check(_pump([host, seated], 3000, func():
+		return seated.seat >= 0 and bool(host.state.get("players", [])[seated.seat].get("isDemonPrincess", false))
+	), "非房主入座时同桌看到魔女头像选择")
+	seated.send_action({"action": "setAvatar", "avatarMode": "profile"})
+	_check(_pump([host, seated], 3000, func():
+		return not bool(host.state.get("players", [])[seated.seat].get("isDemonPrincess", false))
+	), "非房主切回普通头像后同桌实时更新")
+	var guest = _make_client()
+	guest.connect_watch("127.0.0.1", port, {"name": "有头像的观众", "roomCode": host.room_code, "houseSessionToken": token})
+	_check(_pump([host, guest], 3000, func(): return guest.spectator_pending), "进入待审批观战")
+	_check(not guest.state.has("spectatorProfiles") and host.state.get("spectatorCount") == 0, "待审批观众不计入在线人数且不可读取名单")
+	host.send_action({"action": "approveSpectate", "requestId": guest.request_id})
+	_check(_pump([host, guest], 3000, func():
+		var profiles: Array = guest.state.get("spectatorProfiles", [])
+		return host.state.get("spectatorCount") == 1 and profiles.size() == 1 \
+			and profiles[0].get("avatar") == avatar and profiles[0].get("name") == "有头像的观众"
+	), "批准后房主看到人数，观众收到昵称和账号头像")
+	_check(host.state.get("spectatorProfiles", []).is_empty(), "牌手快照只显示观战人数")
+
+	profile_client.send_house_request("setAvatar", {"sessionToken": token, "avatar": ""})
+	_check(_pump([profile_client], 3000, func(): return results.size() == 4) \
+		and bool(results[3].get("ok", false)), "账号可以恢复默认头像")
+	host.disconnect_from()
+	guest.disconnect_from()
+	seated.disconnect_from()
+	profile_client.send_house_request("logout", {"sessionToken": token})
+	_check(_pump([profile_client], 3000, func(): return session_results.has("logout"))
+		and session_results["logout"].get("ok") == true and server.house_store.validate_session(token).is_empty(),
+		"ENet 登出后旧会话在服务端失效")
+	profile_client.disconnect_from()
+	server.stop()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(storage))

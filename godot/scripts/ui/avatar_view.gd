@@ -4,14 +4,16 @@ extends Control
 
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const ArtAssetStore = preload("res://scripts/ui/art_asset_store.gd")
+const AccountAvatar = preload("res://scripts/house/account_avatar.gd")
 const AvatarAnimation = preload("res://scripts/ui/avatar_animation.gd")
 const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
 
 var _player: Dictionary = {}
 var _display_size := 30.0
 var _accent := UiTheme.TABLE_ACCENT
-var _is_host := false
+var _is_witch := false
 var _hero_textures: Dictionary = {}
+var _account_texture: Texture2D = null
 var _animation_clip := "idle"
 var _animation_frame := 0
 
@@ -26,8 +28,9 @@ func _ready() -> void:
 
 func configure(player: Dictionary, display_size: float) -> void:
 	_player = player.duplicate(true)
+	_account_texture = AccountAvatar.texture(str(player.get("avatar", "")))
 	_display_size = maxf(12.0, display_size)
-	_is_host = ComboEffectModel.is_demon_princess(_player)
+	_is_witch = ComboEffectModel.is_demon_princess(_player)
 	name = "AvatarView"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(_display_size, _display_size)
@@ -35,13 +38,13 @@ func configure(player: Dictionary, display_size: float) -> void:
 	var identity := str(player.get("id", "")) + str(player.get("name", "")) + str(player.get("seat", 0))
 	var palette := [UiTheme.TABLE_ACCENT, Color("#c86b7a"), Color("#a95b73"), Color("#b86575")]
 	_accent = palette[posmod(identity.hash(), palette.size())]
-	if _is_host:
+	if _is_witch:
 		_ensure_texture("idle")
 	queue_redraw()
 
 
 func is_hero_avatar() -> bool:
-	return _is_host
+	return _is_witch
 
 
 func get_animation_clip() -> String:
@@ -53,7 +56,7 @@ func get_animation_frame() -> int:
 
 
 func apply_animation_state(clip: String, frame: int) -> void:
-	if not _is_host:
+	if not _is_witch:
 		return
 	var target_clip := clip if AvatarAnimation.has_clip(clip) else "idle"
 	_ensure_texture(target_clip)
@@ -71,7 +74,11 @@ func _draw() -> void:
 	if side <= 1.0:
 		return
 	var box := Rect2(Vector2.ZERO, Vector2(side, side))
-	if _is_host and _draw_hero_avatar(side):
+	if _is_witch and _draw_hero_avatar(side):
+		_draw_double_marker(side)
+		return
+	if _account_texture != null:
+		draw_texture_rect(_account_texture, box, false)
 		_draw_double_marker(side)
 		return
 	var avatar_kind := "bot" if bool(_player.get("isLandlord", false)) else "farmer"
@@ -104,7 +111,7 @@ func _draw_hero_avatar(side: float) -> bool:
 
 
 func _ensure_texture(clip: String) -> Texture2D:
-	if not _is_host:
+	if not _is_witch:
 		return null
 	var normalized := clip if AvatarAnimation.has_clip(clip) else "idle"
 	if _hero_textures.has(normalized):

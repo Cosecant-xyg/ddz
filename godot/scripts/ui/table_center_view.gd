@@ -115,9 +115,13 @@ static func render_played(
 	var last_seat = state.get("lastPlaySeat")
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	if cards.is_empty():
-		name_label.text = "本轮未开牌"
+		name_label.text = "等待开局" if state.get("phase") == "waiting" else "本轮未开牌"
+		if state.get("phase") == "landlordCardSelection":
+			name_label.text = "选择地主牌"
+		name_label.theme_type_variation = &"TableLabel"
 		verb_label.visible = false
 		combo_label.text = ""
+		combo_label.hide()
 		return
 	name_label.text = str(seat_name.call(int(last_seat))) if last_seat != null else ""
 	verb_label.text = "出牌"
@@ -129,13 +133,13 @@ static func render_played(
 			viewer_is_landlord = bool(player.get("isLandlord", false))
 		if last_seat != null and int(player.get("seat", -1)) == int(last_seat):
 			last_is_landlord = bool(player.get("isLandlord", false))
-	var name_color := UiTheme.table_accent_color() 		if Store.should_emphasize_team(last_is_landlord, viewer_is_landlord) else Color.BLACK
-	name_label.add_theme_color_override("font_color", name_color)
-	verb_label.add_theme_color_override("font_color", Color.BLACK)
+	name_label.theme_type_variation = &"TableTeamLabel" \
+		if Store.should_emphasize_team(last_is_landlord, viewer_is_landlord) else &"TableLabel"
 	for card in cards:
 		row.add_child(mini_card(card))
 	var combo: Dictionary = state.get("currentCombo", {}) 		if state.get("currentCombo") != null else {}
 	combo_label.text = str(combo.get("label", ""))
+	combo_label.visible = not combo_label.text.is_empty()
 
 static func mini_card(card) -> Control:
 	if typeof(card) != TYPE_DICTIONARY:
@@ -165,8 +169,8 @@ static func render_settlement(
 	var landlord_won := bool(data.get("landlordWon", false))
 	box.add_child(UiTheme.make_label(
 		"%s阵营获胜" % ("地主" if landlord_won else "农民"),
-		16,
-		UiTheme.TABLE_ACCENT
+		24,
+		UiTheme.TABLE_TEXT
 	))
 	box.add_child(UiTheme.make_label(
 		"本局总分 %s ｜ 倍率 x%s" % [
@@ -179,28 +183,24 @@ static func render_settlement(
 	var player_ids: Array = data.get("playerIds", [])
 	var deltas: Array = data.get("deltas", [])
 	var scores: Array = data.get("endScores", [])
-	var grid_center := CenterContainer.new()
-	grid_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var grid := GridContainer.new()
-	grid.columns = player_ids.size() if player_ids.size() <= 4 else 3
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 6)
-	for index in player_ids.size():
-		var name := str(player_name_by_id.call(str(player_ids[index])))
-		var delta := float(deltas[index]) if index < deltas.size() else 0.0
-		var score := float(scores[index]) if index < scores.size() else 0.0
-		var entry := UiTheme.make_label(
-			"%s %s%s（%s）" % [
-				name,
-				"+" if delta >= 0 else "",
-				str(format_score.call(delta)),
-				str(format_score.call(score)),
-			],
-			13,
-			UiTheme.TABLE_SUCCESS if delta >= 0 else UiTheme.TABLE_DANGER
-		)
-		entry.custom_minimum_size = Vector2(116, 0)
-		entry.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		grid.add_child(entry)
-	grid_center.add_child(grid)
-	box.add_child(grid_center)
+	var player_index := -1 if bool(state.get("isReplay", false)) else player_ids.find(state.get("viewerId", ""))
+	if player_index < 0:
+		# 观战和旧牌谱保留可见的全桌结算明细。
+		var entries := HFlowContainer.new()
+		entries.add_theme_constant_override("h_separation", 8)
+		entries.add_theme_constant_override("v_separation", 4)
+		for index in player_ids.size():
+			var name := str(player_name_by_id.call(str(player_ids[index])))
+			var change := float(deltas[index]) if index < deltas.size() else 0.0
+			entries.add_child(UiTheme.make_label("%s %s%s" % [
+				name, "+" if change >= 0 else "", str(format_score.call(change)),
+			], 13, UiTheme.TABLE_TEXT))
+		box.add_child(entries)
+		return
+	var delta := float(deltas[player_index]) if player_index < deltas.size() else 0.0
+	var score := float(scores[player_index]) if player_index < scores.size() else 0.0
+	var change_label := UiTheme.make_label("本局积分 %s%s   ·   当前积分 %s" % [
+		"+" if delta >= 0 else "", str(format_score.call(delta)), str(format_score.call(score)),
+	], 17, UiTheme.TABLE_TEXT)
+	change_label.theme_type_variation = &"TableScoreLabel"
+	box.add_child(change_label)

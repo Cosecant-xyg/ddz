@@ -1,8 +1,8 @@
 extends RefCounted
 ## 牌桌纯布局计算：圆角矩形 U 形席位排列、背景框与公共区尺寸，不依赖场景节点。
 
-const SIDE_ANCHOR_RATIO := 0.68
-const SEAT_GAP := 8.0
+const SIDE_ANCHOR_RATIO := 0.76
+const SEAT_GAP := 12.0
 const MIN_SEAT_SCALE := 0.20
 ## 折叠后的左右侧栏各占 34px，再留 8px 间距，避免最外侧席位卡被侧栏盖住。
 const COLLAPSED_RAIL_INSET := 42.0
@@ -13,7 +13,8 @@ static func calculate(
 	total: int,
 	viewer_seat: int = -1,
 	left_inset: float = COLLAPSED_RAIL_INSET,
-	right_inset: float = COLLAPSED_RAIL_INSET
+	right_inset: float = COLLAPSED_RAIL_INSET,
+	experimental: bool = true
 ) -> Dictionary:
 	if total <= 0:
 		return {
@@ -27,19 +28,27 @@ static func calculate(
 			"tableFrame": Rect2(),
 			"uPath": PackedVector2Array(),
 		}
-	var safe_left_inset := maxf(0.0, left_inset)
-	var safe_right_inset := maxf(0.0, right_inset)
-	var card_size := seat_card_size_for_table(
-		table_size, total, safe_left_inset, safe_right_inset
-	)
+	var edge_padding := minf(table_size.x * 0.035, 42.0) if experimental else 0.0
+	var safe_left_inset := minf(table_size.x * 0.4, maxf(0.0, left_inset) + edge_padding)
+	var safe_right_inset := minf(table_size.x * 0.4, maxf(0.0, right_inset) + edge_padding)
+	var card_size := seat_card_size_for_table(table_size, total, safe_left_inset, safe_right_inset)
 	var half_card := card_size * 0.5
-	var left := minf(table_size.x * 0.5, half_card.x + safe_left_inset)
-	var right := maxf(left, table_size.x - half_card.x - safe_right_inset)
-	var top := minf(table_size.y * 0.5, half_card.y + 6.0)
-	var bottom := maxf(top, table_size.y - half_card.y - 6.0)
-	var center := table_size * 0.5
-	# 除本家外，其他席位沿“左侧上升 -> 顶部横排 -> 右侧下降”的 U 形路径均匀分布。
-	var side_bottom := lerpf(top, bottom, SIDE_ANCHOR_RATIO)
+	var center_x := (safe_left_inset + table_size.x - safe_right_inset) * 0.5
+	var others := total - int(viewer_seat >= 0)
+	var side_count := _side_seat_count(others)
+	var top_count := others - side_count * 2
+	var minimum_span := card_size.x * float(top_count + 1) + SEAT_GAP * float(top_count + 1)
+	var space := maxf(0.0, table_size.x - safe_left_inset - safe_right_inset - card_size.x)
+	var preferred_span := table_size.x * (0.54 if total <= 4 else 0.71)
+	var span := minf(space, maxf(minimum_span, preferred_span)) if experimental else space
+	var left := center_x - span * 0.5
+	var right := center_x + span * 0.5
+	var top := minf(table_size.y * 0.5, half_card.y + (minf(20.0, table_size.y * 0.038) if experimental else 6.0))
+	var bottom := maxf(top, table_size.y - half_card.y - (9.0 if experimental else 6.0))
+	var center := Vector2(center_x, table_size.y * (0.55 if experimental and total <= 4 else 0.5))
+	# 多人桌保留左右侧列与顶部横排，宽屏下限制两翼张开的距离。
+	var side_bottom := lerpf(top, bottom, SIDE_ANCHOR_RATIO if experimental else 0.68)
+	var gap := SEAT_GAP if experimental else 8.0
 	var u_rect := Rect2(left, top, maxf(0.0, right - left), maxf(0.0, side_bottom - top))
 	var corner := minf(minf(card_size.x * 0.38, u_rect.size.x * 0.24), maxf(8.0, u_rect.size.y * 0.45))
 	var u_path := u_shape_points(u_rect, corner, 6)
@@ -56,14 +65,14 @@ static func calculate(
 			order_index = posmod(seat - viewer_seat, total)
 		var position := bottom_center
 		if viewer_seat < 0:
-			position = _spectator_position(u_rect, order_index, total, card_size, SEAT_GAP)
+			position = _spectator_position(u_rect, order_index, total, card_size, gap)
 		elif total > 1:
 			if viewer_seat >= 0 and order_index == 0:
 				position = bottom_center
 			else:
 				var t := 0.5
 				if viewer_seat >= 0 and total > 2:
-					position = _multi_side_position(u_rect, order_index, total, card_size, SEAT_GAP)
+					position = _multi_side_position(u_rect, order_index, total, card_size, gap)
 				else:
 					t = float(order_index) / float(total - 1)
 					position = point_on_polyline(u_path, t)
@@ -92,8 +101,8 @@ static func calculate(
 
 static func seat_card_size(_total: int) -> Vector2:
 	if _total >= 9:
-		return Vector2(148, 88)
-	return Vector2(148, 108)
+		return Vector2(148, 76)
+	return Vector2(154, 88)
 
 
 static func seat_card_size_for_table(
@@ -104,7 +113,7 @@ static func seat_card_size_for_table(
 ) -> Vector2:
 	var base := seat_card_size(total)
 	if total <= 3:
-		return base
+		return base * minf(1.0, minf(table_size.x / 300.0, table_size.y / 220.0))
 	var side_count := _side_seat_count(total)
 	var spectator_top_count := total - side_count * 2
 	var other_seats := total - 1
@@ -112,7 +121,7 @@ static func seat_card_size_for_table(
 	var viewer_top_count := other_seats - viewer_side_count * 2
 	var top_count := maxi(1, maxi(spectator_top_count, viewer_top_count))
 	var vertical_limit := (
-		table_size.y * SIDE_ANCHOR_RATIO - 6.0 - float(side_count) * SEAT_GAP
+		table_size.y * SIDE_ANCHOR_RATIO - 20.0 - float(side_count) * SEAT_GAP
 	) / (float(side_count) + SIDE_ANCHOR_RATIO)
 	var horizontal_limit := (
 		table_size.x - maxf(0.0, left_inset) - maxf(0.0, right_inset)
@@ -148,7 +157,7 @@ static func _spectator_position(
 		var fraction := float(top_index) / float(maxi(1, top_count - 1))
 		var left := rect.position.x + card_size.x + gap
 		var right := rect.end.x - card_size.x - gap
-		return Vector2(lerpf(left, right, fraction), rect.position.y)
+		return Vector2(rect.get_center().x if top_count == 1 else lerpf(left, right, fraction), rect.position.y)
 	var right_index := order_index - side_count - top_count
 	if side_count == 1:
 		return Vector2(rect.end.x, rect.position.y + rect.size.y * 0.52)
@@ -177,7 +186,7 @@ static func _multi_side_position(
 		var fraction := float(top_index) / float(maxi(1, top_count - 1))
 		var left := rect.position.x + card_size.x + gap
 		var right := rect.end.x - card_size.x - gap
-		return Vector2(lerpf(left, right, fraction), rect.position.y)
+		return Vector2(rect.get_center().x if top_count == 1 else lerpf(left, right, fraction), rect.position.y)
 	var right_index := order_index - side_count - top_count - 1
 	if side_count == 1:
 		return Vector2(rect.end.x, rect.position.y + rect.size.y * 0.52)

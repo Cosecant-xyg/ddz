@@ -106,6 +106,14 @@ context_menu_enabled = false
 shortcut_keys_enabled = false
 visible = false
 
+[node name="HouseLogoutButton" type="Button" parent="Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"TableOutlineButton"
+text = "登出"
+tooltip_text = "退出当前账号，可切换账号或牌室服务器"
+
 [node name="AccountActions" type="HBoxContainer" parent="Content"]
 unique_name_in_owner = true
 visible = false
@@ -133,6 +141,32 @@ size_flags_horizontal = 3
 theme_type_variation = &"TableOutlineButton"
 text = "读取本地牌室"
 visible = false
+
+[node name="AvatarActions" type="HBoxContainer" parent="Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AccountAvatarPreview" type="TextureRect" parent="Content/AvatarActions"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="UploadAvatarButton" type="Button" parent="Content/AvatarActions"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableOutlineButton"
+text = "上传头像"
+
+[node name="ClearAvatarButton" type="Button" parent="Content/AvatarActions"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"TableOutlineButton"
+text = "恢复默认头像"
 
 [node name="MembersHeading" type="Label" parent="Content"]
 unique_name_in_owner = true
@@ -235,3 +269,15 @@ theme_type_variation = &"TableMutedLabel"
 text = "独立模式和匿名房间不会写入牌室数据。"
 autowrap_mode = 3
 visible = false
+
+
+[node name="AvatarPicker" type="FileDialog" parent="."]
+unique_name_in_owner = true
+title = "选择账号头像"
+initial_position = 2
+size = Vector2i(680, 460)
+ok_button_text = "上传"
+file_mode = 0
+access = 2
+filters = PackedStringArray("*.png, *.jpg, *.jpeg, *.webp ; 头像图片")
+use_native_dialog = true

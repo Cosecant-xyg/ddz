@@ -110,6 +110,7 @@ static func handle(rooms: Dictionary, body: Dictionary, scheduler, broadcast: Ca
 			var view_result := SpectatorController.set_view(room, player_id, int(body.get("seat", -1)))
 			if bool(view_result.get("ok", false)):
 				view_result["state"] = State.build_state(room, player_id, false)
+				broadcast.call(room)
 			return _outcome(view_result, room)
 		ActionEntry.ROUTE_SPECTATOR_POLICY:
 			var policy_result := SpectatorController.set_policy(room, player_id, body.get("policy", body.get("spectatorPolicy", "")))

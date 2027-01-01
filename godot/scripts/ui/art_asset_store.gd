@@ -10,6 +10,7 @@ const UI_SCALE_OPTIONS := [90, 100, 110, 120]
 const HAND_DISPLAY_MODES := ["normal", "overlap", "fan", "grouped"]
 const CUSTOM_FONT_PATH := "user://mfl_ui_font.ttf"
 const MAX_FONT_BYTES := 32 * 1024 * 1024
+const AvatarPreference = preload("res://scripts/core/avatar_preference.gd")
 const CONFIG_PATH := "user://mfl_art_pack.cfg"
 const PACKS_PATH := "user://mfl_art_packs"
 const EDITS_PATH := "user://mfl_theme_edits"
@@ -46,7 +47,9 @@ static var _music_stream: AudioStream
 static var _font_mode := FontMode.READABLE
 static var _ui_scale := 100
 static var _hand_display_mode := "normal"
+static var _experimental_seat_layout := false
 static var _invert_name_emphasis := false
+static var _avatar_mode := AvatarPreference.AUTO
 static var _custom_font: FontFile
 
 
@@ -641,6 +644,17 @@ static func hand_display_mode() -> String:
 	return _hand_display_mode
 
 
+static func experimental_seat_layout() -> bool:
+	initialize()
+	return _experimental_seat_layout
+
+
+static func set_experimental_seat_layout(enabled: bool) -> void:
+	initialize()
+	_experimental_seat_layout = enabled
+	_save_config()
+
+
 static func invert_name_emphasis() -> bool:
 	initialize()
 	return _invert_name_emphasis
@@ -663,6 +677,18 @@ static func set_hand_display_mode(mode: String) -> void:
 		return
 	_hand_display_mode = mode
 	_save_config()
+
+
+static func avatar_mode() -> String:
+	initialize()
+	return _avatar_mode
+
+
+static func set_avatar_mode(mode: String) -> void:
+	initialize()
+	if mode in AvatarPreference.MODES:
+		_avatar_mode = mode
+		_save_config()
 
 
 static func ui_scale_percent() -> int:
@@ -790,7 +816,10 @@ static func _load_config() -> void:
 	_ui_scale = scale if scale in UI_SCALE_OPTIONS else 100
 	var display_mode := str(_read_config_value("display", "handDisplayMode", "normal"))
 	_hand_display_mode = display_mode if display_mode in HAND_DISPLAY_MODES else "normal"
+	_experimental_seat_layout = bool(_read_config_value("display", "experimentalSeatLayout", false))
 	_invert_name_emphasis = bool(_read_config_value("display", "invertNameEmphasis", false))
+	var preferred_avatar := str(_read_config_value("display", "avatarMode", AvatarPreference.AUTO))
+	_avatar_mode = preferred_avatar if preferred_avatar in AvatarPreference.MODES else AvatarPreference.AUTO
 
 
 static func _read_config_value(section: String, key: String, fallback):
@@ -808,7 +837,9 @@ static func _save_config() -> Error:
 	config.set_value("display", "fontMode", _font_mode)
 	config.set_value("display", "uiScalePercent", _ui_scale)
 	config.set_value("display", "handDisplayMode", _hand_display_mode)
+	config.set_value("display", "experimentalSeatLayout", _experimental_seat_layout)
 	config.set_value("display", "invertNameEmphasis", _invert_name_emphasis)
+	config.set_value("display", "avatarMode", _avatar_mode)
 	return config.save(CONFIG_PATH)
 
 

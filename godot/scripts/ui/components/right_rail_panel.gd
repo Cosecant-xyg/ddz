@@ -6,6 +6,8 @@ signal chat_message_submitted(text: String)
 signal scoreboard_requested
 signal export_requested
 
+const UiMotion = preload("res://scripts/ui/ui_motion.gd")
+
 const TableChatPanel = preload("res://scripts/ui/components/chat_panel.gd")
 const TableHistoryPanel = preload("res://scripts/ui/components/history_panel.gd")
 const TableRailView = preload("res://scripts/ui/table_rail_view.gd")
@@ -23,6 +25,7 @@ const TableRailView = preload("res://scripts/ui/table_rail_view.gd")
 const SCOREBOARD_TAB := 2
 
 var _expanded := false
+var _reveal: Tween
 
 
 func _ready() -> void:
@@ -38,6 +41,7 @@ func _ready() -> void:
 
 
 func set_expanded(expanded: bool) -> void:
+	var opening := expanded and not _expanded
 	_expanded = expanded
 	TableRailView.set_info_expanded(
 		_right_rail_wrapper,
@@ -46,6 +50,8 @@ func set_expanded(expanded: bool) -> void:
 		_rail_collapse,
 		expanded
 	)
+	if opening:
+		_reveal = UiMotion.reveal(_info_tabs, _reveal)
 	expanded_changed.emit(expanded)
 
 

@@ -6,13 +6,16 @@ signal gift_impact(item: String)
 signal group_claim_requested(group_id: String)
 signal combo_choice_requested(key: String)
 signal seat_right_clicked(seat: int, anchor: Vector2)
+signal scoreboard_requested
 
 const SeatPanelFactory = preload("res://scripts/ui/seat_panel_factory.gd")
 const TableBoardFx = preload("res://scripts/ui/table_board_fx.gd")
 const TableBoardInteraction = preload("res://scripts/ui/table_board_interaction.gd")
 const TableCountdownController = preload("res://scripts/ui/table_countdown_controller.gd")
 const RoundTableLayout = preload("res://scripts/ui/round_table_layout.gd")
+const TableSpectatorView = preload("res://scripts/ui/table_spectator_view.gd")
 const TableRoundView = preload("res://scripts/ui/table_round_view.gd")
+const TableStatusView = preload("res://scripts/ui/table_status_view.gd")
 const TableCenterView = preload("res://scripts/ui/table_center_view.gd")
 const TableOpenHandView = preload("res://scripts/ui/table_open_hand_view.gd")
 const TableComboChoiceView = preload("res://scripts/ui/table_combo_choice_view.gd")
@@ -20,7 +23,7 @@ const AvatarAnimation = preload("res://scripts/ui/avatar_animation.gd")
 const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
 
 @onready var _table_area: Control = %TableArea
-@onready var _table_ring: Control = %TableRing
+@onready var _seat_spectator_layer: Control = %SeatSpectatorLayer
 @onready var _seat_layer: Control = %SeatLayer
 @onready var _felt_panel: PanelContainer = %FeltPanel
 @onready var _bottom_panel: PanelContainer = %BottomCardsPanel
@@ -32,6 +35,7 @@ const ComboEffectModel = preload("res://scripts/ui/combo_effect_model.gd")
 @onready var _played_row: HBoxContainer = %PlayedRow
 @onready var _played_combo: Label = %PlayedCombo
 @onready var _played_center: Control = %PlayedCenter
+@onready var _current_actor: Label = %CurrentActor
 @onready var _turn_timer_panel: PanelContainer = %TurnTimerPanel
 @onready var _turn_prompt: Label = %TurnPrompt
 @onready var _turn_seconds: Label = %TurnSeconds
@@ -51,10 +55,9 @@ var _bottom_expanded := false
 var _countdown_controller := TableCountdownController.new()
 var _fx_controller := TableBoardFx.new()
 var _interaction := TableBoardInteraction.new()
-var _avatar_animation := AvatarAnimation.new()
+var _witch_avatars: Dictionary = {}
 var _left_inset := RoundTableLayout.COLLAPSED_RAIL_INSET
 var _right_inset := RoundTableLayout.COLLAPSED_RAIL_INSET
-var _host_avatar: Control = null
 var _has_rendered_state := false
 var _last_avatar_action_seq := 0
 var _hover_rng := RandomNumberGenerator.new()
@@ -64,8 +67,11 @@ func _ready() -> void:
 	_hover_rng.randomize()
 	_bottom_toggle.pressed.connect(toggle_bottom_cards)
 	_settlement_close_button.pressed.connect(_dismiss_settlement)
+	%SettlementDetailsButton.pressed.connect(func() -> void:
+		_dismiss_settlement()
+		scoreboard_requested.emit())
 	_table_area.resized.connect(_layout_round_seats)
-	_table_ring.draw.connect(_draw_table_ring)
+	_felt_panel.resized.connect(_layout_spectator_tags)
 	_set_bottom_cards_expanded(false)
 	_fx_controller.build_fx_layer(_table_area)
 	_fx_controller.gifts.impact.connect(gift_impact.emit)
@@ -84,10 +90,10 @@ func render_state(
 	if state.get("roomCode") != _state.get("roomCode") or state.get("round") != _state.get("round"):
 		_fx_controller.gifts.reset()
 		_fx_controller.reset_combo_effects()
-		_avatar_animation.reset()
+		for entry in _witch_avatars.values():
+			entry.animation.reset()
 		_last_avatar_action_seq = 0
 		_has_rendered_state = false
-		_host_avatar = null
 	_state = state
 	_hide_open_hand()
 	TableRoundView.render(
@@ -102,9 +108,11 @@ func render_state(
 		_left_inset,
 		_right_inset
 	)
+	TableSpectatorView.render(_seat_spectator_layer, _state)
 	_fx_controller.update_combo_effects(_state, _table_area, _felt_panel)
-	_update_host_avatar_action()
-	_sync_host_avatar()
+	_sync_witch_avatars()
+	_update_avatar_action()
+	_has_rendered_state = true
 	_refresh_bottom_and_groups(seat_name)
 	_refresh_played(seat_name)
 	_refresh_settlement(player_name_by_id, format_score)
@@ -138,8 +146,9 @@ func update_countdowns(delta: float = 0.0) -> void:
 		_seat_name_from_state
 	)
 	_interaction.tick(_state, _settlement_overlay, delta)
-	if _avatar_animation.tick(delta):
-		_apply_avatar_animation_to_node()
+	for entry in _witch_avatars.values():
+		if entry.animation.tick(delta):
+			_apply_avatar_frame(entry)
 
 
 func show_open_hand(seat: int, seat_panel: Control) -> void:
@@ -194,7 +203,8 @@ func _refresh_bottom_and_groups(seat_name: Callable) -> void:
 
 
 func _refresh_played(seat_name: Callable) -> void:
-	%PlayedCenter.visible = _state.get("phase", "waiting") != "waiting"
+	var phase := str(_state.get("phase", "waiting"))
+	%PlayedCenter.visible = phase != "waiting" and phase != "landlordCardSelection"
 	var has_cards := not (_state.get("currentCards", []) as Array).is_empty()
 	TableCenterView.render_played(
 		_played_name,
@@ -211,9 +221,14 @@ func _refresh_played(seat_name: Callable) -> void:
 	tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_played_center, "scale", Vector2.ONE, 0.24)
 	_sync_turn_countdown(seat_name)
+	var actor_text := TableStatusView.current_actor_text(_state, seat_name)
+	_current_actor.visible = not _turn_timer_panel.visible and not actor_text.is_empty()
+	_current_actor.text = actor_text
+	_current_actor.tooltip_text = actor_text
 
 
 func _refresh_settlement(player_name_by_id: Callable, format_score: Callable) -> void:
+	%SettlementDetailsButton.visible = not bool(_state.get("isReplay", false))
 	_interaction.refresh_settlement(
 		_state,
 		_settlement_overlay,
@@ -260,17 +275,36 @@ func _hide_open_hand() -> void:
 
 
 func _host_seat() -> int:
-	var players = _state.get("players", [])
-	if typeof(players) != TYPE_ARRAY:
-		return -1
-	for player in players:
-		if typeof(player) == TYPE_DICTIONARY and ComboEffectModel.is_demon_princess(player):
+	for player in _state.get("players", []):
+		if bool(player.get("isHost", false)):
 			return int(player.get("seat", -1))
 	return -1
 
 
-## 只补播第一次基线之后的新动作；对手动作只推进序号，不驱动房主动画。
-func _update_host_avatar_action() -> void:
+func _sync_witch_avatars() -> void:
+	var previous := _witch_avatars
+	_witch_avatars = {}
+	var viewer_id := str(_state.get("viewerId", ""))
+	for player in _state.get("players", []):
+		if not ComboEffectModel.is_demon_princess(player):
+			continue
+		var seat := int(player.get("seat", -1))
+		var panel := get_seat_panel(seat)
+		if panel == null or not panel.has_meta("avatar"):
+			continue
+		var player_id := str(player.get("id", ""))
+		var avatar: Control = panel.get_meta("avatar")
+		var old: Dictionary = previous.get(seat, {})
+		var animation = old.animation if old.get("playerId") == player_id else AvatarAnimation.new()
+		var entry := {"playerId": player_id, "avatar": avatar, "animation": animation}
+		_witch_avatars[seat] = entry
+		if player_id != viewer_id:
+			avatar.mouse_entered.connect(_on_witch_hover.bind(seat))
+		_apply_avatar_frame(entry)
+
+
+## 首次快照仅建立基线，之后只有实际出牌或过牌的魔女席位播放动作。
+func _update_avatar_action() -> void:
 	var action = _state.get("lastAction", {})
 	var action_data: Dictionary = action if typeof(action) == TYPE_DICTIONARY else {}
 	var seq := int(action_data.get("seq", _state.get("lastActionSeq", 0)))
@@ -280,91 +314,41 @@ func _update_host_avatar_action() -> void:
 	if seq <= _last_avatar_action_seq:
 		return
 	_last_avatar_action_seq = seq
-	var host_seat := _host_seat()
-	if host_seat < 0 or int(action_data.get("seat", -1)) != host_seat:
+	var seat := int(action_data.get("seat", -1))
+	var entry: Dictionary = _witch_avatars.get(seat, {})
+	if entry.is_empty():
 		return
 	var clip := ""
 	match str(action_data.get("type", "")):
 		"pass":
 			clip = "no"
 		"play":
-			clip = "over" if _host_finished_after_play(host_seat) else "come"
+			clip = "over" if _seat_finished_after_play(seat) else "come"
 	if not clip.is_empty():
-		_avatar_animation.play(clip, true)
+		entry.animation.play(clip, true)
+		_apply_avatar_frame(entry)
 
 
-func _host_finished_after_play(host_seat: int) -> bool:
+func _seat_finished_after_play(seat: int) -> bool:
 	var finished_seats = _state.get("finishedSeats", [])
-	if typeof(finished_seats) == TYPE_ARRAY and finished_seats.has(host_seat):
+	if typeof(finished_seats) == TYPE_ARRAY and finished_seats.has(seat):
 		return true
-	var players = _state.get("players", [])
-	if typeof(players) != TYPE_ARRAY:
-		return false
-	for player in players:
-		if typeof(player) != TYPE_DICTIONARY or int(player.get("seat", -1)) != host_seat:
-			continue
-		return int(player.get("cardCount", 0)) <= 0 or player.get("finishedPosition") != null
+	for player in _state.get("players", []):
+		if int(player.get("seat", -1)) == seat:
+			return int(player.get("cardCount", 0)) <= 0 or player.get("finishedPosition") != null
 	return false
 
 
-func _sync_host_avatar() -> void:
-	if _host_avatar != null and is_instance_valid(_host_avatar) \
-			and _host_avatar.mouse_entered.is_connected(_on_host_avatar_mouse_entered):
-		_host_avatar.mouse_entered.disconnect(_on_host_avatar_mouse_entered)
-	_host_avatar = null
-	var host_seat := _host_seat()
-	if host_seat >= 0:
-		var panel := get_seat_panel(host_seat)
-		if panel != null and panel.has_meta("avatar"):
-			var candidate = panel.get_meta("avatar")
-			if candidate is Control:
-				var is_hero: bool = candidate.has_method("is_hero_avatar") \
-					and bool(candidate.call("is_hero_avatar"))
-				if is_hero:
-					_host_avatar = candidate
-					if not _viewer_uses_demon_princess() \
-							and not _host_avatar.mouse_entered.is_connected(_on_host_avatar_mouse_entered):
-						_host_avatar.mouse_entered.connect(_on_host_avatar_mouse_entered)
-	if _host_avatar == null:
-		_avatar_animation.reset()
-	_apply_avatar_animation_to_node()
-	_has_rendered_state = true
+func _apply_avatar_frame(entry: Dictionary) -> void:
+	var avatar: Control = entry.avatar
+	if is_instance_valid(avatar):
+		avatar.call("apply_animation_state", entry.animation.get_clip(), entry.animation.get_frame())
 
 
-func _viewer_uses_demon_princess() -> bool:
-	var viewer_seat := int(_state.get("viewerSeat", -1))
-	var players = _state.get("players", [])
-	if typeof(players) == TYPE_ARRAY:
-		for player in players:
-			if typeof(player) == TYPE_DICTIONARY and int(player.get("seat", -1)) == viewer_seat:
-				return ComboEffectModel.is_demon_princess(player)
-	return false
-
-
-func _apply_avatar_animation_to_node() -> void:
-	if _host_avatar == null or not is_instance_valid(_host_avatar):
-		return
-	if _host_avatar.has_method("is_hero_avatar") \
-			and not bool(_host_avatar.call("is_hero_avatar")):
-		return
-	if _host_avatar.has_method("apply_animation_state"):
-		_host_avatar.call(
-			"apply_animation_state",
-			_avatar_animation.get_clip(),
-			_avatar_animation.get_frame()
-		)
-
-
-func _on_host_avatar_mouse_entered() -> void:
-	if _host_avatar == null or not is_instance_valid(_host_avatar):
-		return
-	if _host_avatar.has_method("is_hero_avatar") \
-			and not bool(_host_avatar.call("is_hero_avatar")):
-		return
-	if _host_seat() < 0:
-		return
-	if _avatar_animation.play_hover(_hover_rng):
-		_apply_avatar_animation_to_node()
+func _on_witch_hover(seat: int) -> void:
+	var entry: Dictionary = _witch_avatars.get(seat, {})
+	if not entry.is_empty() and entry.animation.play_hover(_hover_rng):
+		_apply_avatar_frame(entry)
 
 
 ## 侧栏展开时只内收席位和公共区，不改变牌桌节点尺寸，避免整块桌布被挤压。
@@ -382,23 +366,20 @@ func get_rail_insets() -> Vector2:
 	return Vector2(_left_inset, _right_inset)
 
 
+func refresh_seat_layout() -> void:
+	_layout_round_seats()
+
+
 func _layout_round_seats() -> void:
 	TableRoundView.layout(
 		_seat_layer, _table_area, _felt_panel, _state, _left_inset, _right_inset
 	)
+	_layout_spectator_tags()
 	_layout_bottom_cards()
-	_queue_table_ring_redraw()
 
 
-func _queue_table_ring_redraw() -> void:
-	if _table_ring != null:
-		_table_ring.queue_redraw()
-
-
-func _draw_table_ring() -> void:
-	TableRoundView.draw(
-		_table_ring, _seat_layer, _table_area, _state, _left_inset, _right_inset
-	)
+func _layout_spectator_tags() -> void:
+	TableSpectatorView.layout(_seat_spectator_layer, _seat_layer, _felt_panel, _left_inset, _right_inset)
 
 
 func _set_bottom_cards_expanded(expanded: bool) -> void:
@@ -487,11 +468,11 @@ func get_seat_panel(seat: int) -> Control:
 
 
 func get_host_avatar() -> Control:
-	return _host_avatar
+	return _witch_avatars.get(_host_seat(), {}).get("avatar")
 
 
 func get_avatar_animation():
-	return _avatar_animation
+	return _witch_avatars.get(_host_seat(), {}).get("animation")
 
 
 func get_combo_fx():
@@ -504,10 +485,6 @@ func get_felt_panel() -> PanelContainer:
 
 func get_table_area() -> Control:
 	return _table_area
-
-
-func get_table_ring() -> Control:
-	return _table_ring
 
 
 func get_bottom_toggle() -> Button:
